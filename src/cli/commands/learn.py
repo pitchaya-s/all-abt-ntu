@@ -266,7 +266,7 @@ def cmd_attachments(
         False, "--json", "-j", help="Write JSON to stdout."
     ),
 ):
-    """List attachments using a course and content ID, or an NTULearn content URL."""
+    """List direct attachments and embedded Ultra Document files."""
     with application_scope() as application:
         course_id, content_id = content_reference(
             course_id, content_id, refresh=refresh
@@ -357,8 +357,8 @@ def cmd_files_download(
         "-o",
         help="The local destination path. Follow the command description for file or directory requirements.",
     ),
-    max_bytes: int = typer.Option(
-        20_000_000, help="Maximum file size in bytes (up to 20 MB)."
+    max_bytes: Optional[int] = typer.Option(
+        None, min=1, help="Optional maximum file size in bytes."
     ),
     json_output: bool = typer.Option(
         False, "--json", "-j", help="Write JSON to stdout."

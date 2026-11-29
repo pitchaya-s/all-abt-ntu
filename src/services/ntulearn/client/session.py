@@ -1,14 +1,15 @@
 """Lifecycle coordinator for authenticated, read-only NTULearn operations."""
 
 import asyncio
+import os
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from shared.credentials import credential_status
-from shared.private_files import private_opener
 
 from ..models import AuthStatus, Download, LearnError
 from .auth import Authenticator, SessionExpired
@@ -17,8 +18,9 @@ from .cache import ResponseCache
 from .config import SessionConfig
 from .http import (
     AuthGenerationChanged,
-    MAX_FILE_BYTES,
     LearnHTTP,
+    LearnHTTPError,
+    allowed_download_path,
     allowed_read_path,
     json_body,
 )
@@ -177,9 +179,7 @@ class Session:
                         "NTULearn is rate limited (HTTP 429); retry this read later."
                     )
                 if status != 200:
-                    raise LearnError(
-                        f"NTULearn could not complete this read request (HTTP {status})."
-                    )
+                    raise LearnHTTPError(status)
                 data = json_body(response)
                 now = datetime.now(timezone.utc)
                 # An account change can clear the cache while this request is
@@ -196,11 +196,18 @@ class Session:
         raise LearnError("NTULearn is temporarily unavailable.")
 
     async def download(
-        self, path: str, destination: str, max_bytes: int = MAX_FILE_BYTES
+        self,
+        path: str,
+        destination: str,
+        max_bytes: int | None = None,
+        *,
+        expected_generation: int | None = None,
     ) -> Download:
         await self._begin_operation()
         try:
-            return await self._download(path, destination, max_bytes)
+            return await self._download(
+                path, destination, max_bytes, expected_generation
+            )
         finally:
             await self._end_operation()
 
@@ -217,26 +224,63 @@ class Session:
             url, destination, max_bytes, referer
         )
 
-    async def _download(self, path: str, destination: str, max_bytes: int) -> Download:
-        if type(max_bytes) is not int or not 1 <= max_bytes <= MAX_FILE_BYTES:
-            raise LearnError(
-                "The remaining per-file byte limit must be between 1 and 20000000."
-            )
-        if not allowed_read_path(path) or not path.endswith("/download"):
+    async def _download(
+        self,
+        path: str,
+        destination: str,
+        max_bytes: int | None,
+        expected_generation: int | None,
+    ) -> Download:
+        if max_bytes is not None and (type(max_bytes) is not int or max_bytes < 1):
+            raise LearnError("The file size limit must be a positive number of bytes.")
+        if not allowed_download_path(path):
             raise LearnError("Use a Blackboard attachment download endpoint.")
         target = Path(destination).expanduser().absolute()
-        if target.exists() or not target.parent.is_dir():
+        if target.exists() or target.is_symlink() or not target.parent.is_dir():
             raise LearnError(
                 "Choose a new file path in an existing directory; existing files are never overwritten."
             )
 
+        try:
+            with TemporaryDirectory(prefix=".ntulearn-", dir=target.parent) as staging:
+                staged = Path(staging) / "attachment"
+                size = await self._fetch_attachment(
+                    path, staged, max_bytes, expected_generation
+                )
+                # Publish the complete file without replacing a concurrent download.
+                os.link(staged, target)
+        except OSError:
+            raise LearnError(
+                "Could not save the download. Check the destination and available space; existing files were not overwritten."
+            ) from None
+        return Download(
+            path=str(target),
+            bytes_written=size,
+            downloaded_at=datetime.now(timezone.utc),
+        )
+
+    async def _fetch_attachment(
+        self,
+        path: str,
+        staged: Path,
+        max_bytes: int | None,
+        expected_generation: int | None,
+    ) -> int:
         state = await self._ensure_authenticated()
         reauthenticated = False
         generation_changes = 0
         for _ in range(4):
+            if (
+                expected_generation is not None
+                and expected_generation != state.generation
+            ):
+                raise LearnError(
+                    "NTULearn authentication changed after resolving this file; retry the download."
+                )
             try:
-                body = await self.http.download_bytes(
+                size = await self.http.download_to(
                     path,
+                    staged,
                     max_bytes,
                     expected_generation=state.generation,
                 )
@@ -261,29 +305,14 @@ class Session:
                 "NTULearn could not complete the attachment download; retry later."
             )
 
-        try:
-            await asyncio.to_thread(self._write_new_file, target, body)
-        except OSError:
+        if (
+            expected_generation is not None
+            and expected_generation != self.auth.generation
+        ):
             raise LearnError(
-                "Could not save the download. Check the destination and available space; existing files were not overwritten."
-            ) from None
-        return Download(
-            path=str(target),
-            bytes_written=len(body),
-            downloaded_at=datetime.now(timezone.utc),
-        )
-
-    @staticmethod
-    def _write_new_file(target: Path, body: bytes) -> None:
-        created = False
-        try:
-            with open(target, "xb", opener=private_opener) as output:
-                created = True
-                output.write(body)
-        except OSError:
-            if created:
-                target.unlink(missing_ok=True)
-            raise
+                "NTULearn authentication changed during the download; retry the request."
+            )
+        return size
 
     async def _ensure_authenticated(self):
         try:

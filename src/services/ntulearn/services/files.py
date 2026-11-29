@@ -11,10 +11,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from ..client.client import identifier, model
+from ..client.embedded_files import DOCUMENT, EMBEDDED_ID
 from ..models import CourseDownload, CourseDownloadFile, FileContent, LearnError
 from ..parser.documents import SUPPORTED_EXTENSIONS, extract
 from .content import bounds, walk
 from .scan import LimitReached, Scan, pages, resolve_course_ids
+
+MAX_INLINE_FILE_BYTES = 20_000_000
 
 
 async def read_file_content(
@@ -54,7 +57,11 @@ async def read_file_content(
         with TemporaryDirectory(prefix="ntulearn-read-") as directory:
             path = Path(directory) / ("attachment" + extension)
             download = await client.download_file(
-                course_id, content_id, attachment_id, str(path)
+                course_id,
+                content_id,
+                attachment_id,
+                str(path),
+                max_bytes=MAX_INLINE_FILE_BYTES,
             )
             extraction = asyncio.create_task(
                 asyncio.to_thread(extract, path, max_chars, max_pages)
@@ -98,7 +105,7 @@ async def download_course(
     max_requests: RequestBudget = 200,
     refresh: bool = False,
 ) -> CourseDownload:
-    "Recursively save readable Blackboard attachments under destination/course_id with content folder names and stable file IDs. Creates local directories, skips existing regular files, rejects symlinks and never overwrites. Per-file limit 20 MB; batch limits and denied/external content are reported in issues. NTULearn is never modified."
+    "Recursively save readable Blackboard attachments under destination/course_id with content folder names and stable file IDs. Creates local directories, skips existing regular files, rejects symlinks and never overwrites. Batch limits and denied/external content are reported in issues. NTULearn is never modified."
     async with client.session.operation():
         bounds(max_depth, max_nodes)
         if (
@@ -133,6 +140,7 @@ async def download_course(
                         course_id,
                         node.id,
                         refresh=refresh,
+                        cost=2 if node.type == DOCUMENT else 1,
                     ):
                         identifier(node.id)
                         identifier(attachment.id)
@@ -174,10 +182,8 @@ async def download_course(
                                 node.id,
                                 attachment.id,
                                 str(path),
-                                cost=5,
-                                max_bytes=min(
-                                    20_000_000, max_total_mb * 1_000_000 - written
-                                ),
+                                cost=6 if EMBEDDED_ID.fullmatch(attachment.id) else 5,
+                                max_bytes=max_total_mb * 1_000_000 - written,
                             )
                             written += result.bytes_written
                             files.append(

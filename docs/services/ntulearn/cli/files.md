@@ -13,9 +13,9 @@
 <a id="cmd-learn-attachments"></a>
 ### `ntu learn attachments`
 
-List files attached to a course content item.
+List direct attachments and files embedded in Blackboard Ultra Documents.
 
-A supported NTULearn content URL can replace the course and content IDs.
+Use the Ultra Document page ID, an individual block ID, or a supported NTULearn content URL. Pass the same content reference and the returned attachment ID to `ntu learn files read` or `ntu learn files download`.
 
 #### Usage
 
@@ -106,7 +106,7 @@ For the corresponding MCP operation and its field types, see the [MCP schema](..
 <a id="cmd-learn-files-download"></a>
 ### `ntu learn files download`
 
-Download a Blackboard attachment to an explicit local file path, up to 20 MB.
+Download a Blackboard attachment or a file embedded in an Ultra Document to an explicit local file path. Pass `--max-bytes` to set a size limit.
 
 When using a supported content URL as the first argument, provide the attachment ID as the second argument; a separate content ID is not needed.
 
@@ -126,7 +126,7 @@ Replace the uppercase placeholders with values returned by the relevant listing 
 - `CONTENT_ID`: **Required.** The content ID returned when you browse the course. Where supported, a content URL can supply the course and content IDs.
 - `ATTACHMENT_ID`: The attachment ID returned by the attachment listing.
 - `--output`, `-o`: **Required.** The local destination path. Follow the command description for file or directory requirements.
-- `--max-bytes`: Maximum file size in bytes. Default: `20000000`.
+- `--max-bytes`: Optional maximum file size in bytes.
 - `--json`, `-j`: Write the result as JSON to stdout; diagnostics go to stderr.
 
 #### Result

@@ -28,6 +28,8 @@ from ..models import (
     LearnError,
 )
 from ..parser.response import records, required, text
+from .embedded_files import DOCUMENT, EMBEDDED_ID, embedded_files
+from .http import LearnHTTPError
 from .session import Session
 
 PREFIX = "/learn/api/public/v1"
@@ -35,6 +37,7 @@ _COURSE_CODE = re.compile(
     r"(?<![A-Za-z0-9])[A-Za-z]{2,4}[0-9]{4}[A-Za-z]?(?![A-Za-z0-9])"
 )
 _MAX_COURSE_PAGES = 20
+_MAX_DOCUMENT_CHILD_PAGES = 5
 
 
 def identifier(value):
@@ -260,13 +263,55 @@ class LearnClient:
 
     async def get_content_record(self, course_id, content_id):
         """Return a fresh content record for internal parsing of supported embeds."""
+        data, _ = await self._content_record(course_id, content_id, refresh=True)
+        return data
+
+    async def _content_record(self, course_id, content_id, refresh):
         course_id, content_id = identifier(course_id), identifier(content_id)
-        data, _ = await self.session.get(
-            f"{PREFIX}/courses/{course_id}/contents/{content_id}", refresh=True
+        data, freshness = await self.session.get(
+            f"{PREFIX}/courses/{course_id}/contents/{content_id}", refresh=refresh
         )
         if not isinstance(data, dict) or data.get("id") not in (None, content_id):
             raise LearnError("NTULearn returned an unfamiliar course content record.")
-        return data
+        return data, freshness
+
+    async def _document_files(self, course_id, content_id, refresh):
+        record, freshness = await self._content_record(course_id, content_id, refresh)
+        generation = self.session.auth.generation
+        handler = mapping(record, "contentHandler")
+        if handler.get("id") == DOCUMENT:
+            return embedded_files(record, content_id), freshness
+        if handler.get("isBbPage") is not True:
+            return None
+
+        path = f"{PREFIX}/courses/{course_id}/contents/{content_id}/children"
+        files = {}
+        offset = 0
+        for _ in range(_MAX_DOCUMENT_CHILD_PAGES):
+            rows, next_offset, page = await self.list_records(
+                path, 100, offset, refresh
+            )
+            if generation != self.session.auth.generation:
+                raise LearnError(
+                    "NTULearn authentication changed while listing document files; retry the request."
+                )
+            freshness = {
+                "retrieved_at": min(freshness["retrieved_at"], page["retrieved_at"]),
+                "from_cache": freshness["from_cache"] and page["from_cache"],
+                "cache_age_seconds": max(
+                    freshness["cache_age_seconds"], page["cache_age_seconds"]
+                ),
+            }
+            for row in rows:
+                if mapping(row, "contentHandler").get("id") == DOCUMENT:
+                    for file in embedded_files(row, identifier(required(row, "id"))):
+                        files.setdefault(file.attachment.id, file)
+            if next_offset is None:
+                return list(files.values()), freshness
+            offset = next_offset
+        raise LearnError(
+            "NTULearn document reached its child-page limit. List files from an individual content block."
+        )
 
     async def get_announcements(
         self,
@@ -433,24 +478,39 @@ class LearnClient:
         offset: Offset = 0,
         refresh: bool = False,
     ) -> Attachments:
-        "List files attached to a course content item. Use a leaf content ID rather than a folder. Some external/LTI content has no downloadable Blackboard attachment."
+        "List files attached to a course content item, including files embedded in Ultra Documents. An Ultra Document page or its content block ID works. External/LTI links are excluded."
         content_id = identifier(content_id)
+        page_parameters(limit, offset)
         course_id = await self.resolve_course_id(course_id, refresh)
-        rows, next_offset, freshness = await self.list_records(
-            f"{PREFIX}/courses/{course_id}/contents/{content_id}/attachments",
-            limit,
-            offset,
-            refresh,
-        )
-        attachments = [
-            model(
-                Attachment,
-                id=required(row, "id"),
-                file_name=required(row, "fileName"),
-                mime_type=row.get("mimeType"),
-            )
-            for row in rows
-        ]
+        async with self.session.operation():
+            try:
+                rows, next_offset, freshness = await self.list_records(
+                    f"{PREFIX}/courses/{course_id}/contents/{content_id}/attachments",
+                    limit,
+                    offset,
+                    refresh,
+                )
+            except LearnHTTPError as error:
+                # Blackboard rejects this endpoint for Ultra Document blocks and pages.
+                if error.status_code != 400:
+                    raise
+                document = await self._document_files(course_id, content_id, refresh)
+                if document is None:
+                    raise
+                files, freshness = document
+                end = offset + limit
+                attachments = [file.attachment for file in files[offset:end]]
+                next_offset = end if end < len(files) else None
+            else:
+                attachments = [
+                    model(
+                        Attachment,
+                        id=required(row, "id"),
+                        file_name=required(row, "fileName"),
+                        mime_type=row.get("mimeType"),
+                    )
+                    for row in rows
+                ]
         return model(
             Attachments,
             course_id=course_id,
@@ -467,10 +527,25 @@ class LearnClient:
         content_id: LearnID,
         attachment_id: LearnID,
         destination: str,
-        max_bytes: Annotated[int, Field(ge=1, le=20000000, strict=True)] = 20000000,
+        max_bytes: Annotated[int, Field(ge=1, strict=True)] | None = None,
     ) -> Download:
-        "Download a Blackboard attachment to an explicit local file path, up to 20 MB. Never overwrites an existing file. Does not modify NTULearn or forward university cookies to file-delivery hosts."
+        "Download a Blackboard attachment or an Ultra Document file to an explicit local path. Set max_bytes to impose a size limit. Never overwrites an existing file. Does not modify NTULearn or forward university cookies to file-delivery hosts."
         content_id, attachment_id = identifier(content_id), identifier(attachment_id)
         course_id = await self.resolve_course_id(course_id)
+        if EMBEDDED_ID.fullmatch(attachment_id):
+            async with self.session.operation():
+                document = await self._document_files(
+                    course_id, content_id, refresh=True
+                )
+                if document is not None:
+                    for file in document[0]:
+                        if file.attachment.id == attachment_id:
+                            return await self.session.download(
+                                file.path,
+                                destination,
+                                max_bytes=max_bytes,
+                                expected_generation=self.session.auth.generation,
+                            )
+                raise LearnError("Attachment not found on this content item.")
         path = f"{PREFIX}/courses/{course_id}/contents/{content_id}/attachments/{attachment_id}/download"
         return await self.session.download(path, destination, max_bytes=max_bytes)

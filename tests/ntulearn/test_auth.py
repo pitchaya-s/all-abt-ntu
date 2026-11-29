@@ -18,6 +18,7 @@ from services.ntulearn.client.browser_cookies import (
     playwright_cookies,
     read_browser_cookie_sets,
 )
+from services.ntulearn.client.client import LearnClient
 from services.ntulearn.client.config import SessionConfig
 from services.ntulearn.client.http import AuthGenerationChanged
 from services.ntulearn.client.session import Session
@@ -166,8 +167,9 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(AuthGenerationChanged):
             await session.http.get(COURSES, expected_generation=1)
         with self.assertRaises(AuthGenerationChanged):
-            await session.http.download_bytes(
+            await session.http.download_to(
                 PREFIX + "/courses/_1_1/contents/_2_1/attachments/_3_1/download",
+                Path("unused"),
                 1000,
                 expected_generation=1,
             )
@@ -1116,6 +1118,121 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             )
             with self.assertRaisesRegex(LearnError, "never overwritten"):
                 await session.download(path, str(Path(directory) / "first.pdf"))
+
+    async def test_ultra_document_files_are_scoped_to_the_document_and_refreshed(self):
+        base = f"{PREFIX}/courses/_1_1/contents"
+        resource = "/bbcswebdav/pid-3-dt-content-rid-72_1/xid-72_1"
+        signature = "first"
+        delivered = []
+
+        def document():
+            href = f"{resource}?signature={signature}&amp;encoding=1"
+            return {
+                "id": "_3_1",
+                "contentHandler": {"id": "resource/x-bb-document"},
+                "body": (
+                    f"""<a href="{href}" data-bbfile='{{"linkName":"handout.pdf","mimeType":"application/pdf"}}'>Reading</a>"""
+                    f'<a href="{href}">Duplicate</a>'
+                    f'<a href="https://outside.invalid{href}">External</a>'
+                    f'<a href="{href.replace("pid-3", "pid-9")}">Unrelated</a>'
+                    '<a href="/bbcswebdav/pid-3-dt-content-rid-73_1/xid-73_1?signature=example">Notes.txt</a>'
+                ),
+            }
+
+        def handler(request):
+            path = request.url.path
+            if path == PREFIX + "/users/me":
+                return self.authenticated_handler(request)
+            if path in (base + "/_2_1/attachments", base + "/_3_1/attachments"):
+                return api_response(request, status=400)
+            if path == base + "/_2_1":
+                return api_response(
+                    request,
+                    data={
+                        "id": "_2_1",
+                        "contentHandler": {
+                            "id": "resource/x-bb-folder",
+                            "isBbPage": True,
+                        },
+                    },
+                )
+            if path == base + "/_2_1/children":
+                return api_response(request, data={"results": [document()]})
+            if path == base + "/_3_1":
+                return api_response(request, data=document())
+            if path == resource:
+                self.assertEqual(request.url.params["signature"], "new")
+                self.assertEqual(request.url.params["encoding"], "1")
+                delivered.append(path)
+                return api_response(
+                    request,
+                    content=b"%PDF-fixture",
+                    headers={"Content-Type": "application/pdf"},
+                )
+            raise AssertionError("Unexpected request")
+
+        session = self.make_session(
+            handler, browser_reader=lambda: [cookies()], browser_cookies=True
+        )
+        client = LearnClient(session)
+        first = await client.get_content_attachments("_1_1", "_2_1", limit=1)
+        self.assertEqual(first.next_offset, 1)
+        attachment = first.attachments[0]
+        self.assertEqual(attachment.file_name, "handout.pdf")
+        self.assertEqual(attachment.mime_type, "application/pdf")
+        self.assertNotIn("signature=", first.model_dump_json())
+        more = await client.get_content_attachments("_1_1", "_2_1", offset=1)
+        self.assertEqual([file.file_name for file in more.attachments], ["Notes.txt"])
+        self.assertIsNone(more.next_offset)
+        block = await client.get_content_attachments("_1_1", "_3_1")
+        self.assertEqual(block.attachments[0], attachment)
+
+        signature = "new"
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "test.pdf"
+            with self.assertRaisesRegex(LearnError, "Attachment not found"):
+                await client.download_file("_1_1", "_2_1", "webdav-999_1", str(target))
+            self.assertEqual(delivered, [])
+            await client.download_file("_1_1", "_2_1", attachment.id, str(target))
+            self.assertEqual(target.read_bytes(), b"%PDF-fixture")
+            self.assertEqual(delivered, [resource])
+
+    async def test_attachment_download_without_a_limit_streams_and_optional_limit_cleans_up(
+        self,
+    ):
+        path = f"{PREFIX}/courses/_1_1/contents/_2_1/attachments/_3_1/download"
+        chunk = b"x" * (256 * 1024)
+        consumed = []
+
+        class LargeFile(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                for _ in range(81):
+                    consumed.append(len(chunk))
+                    yield chunk
+
+        def handler(request):
+            if request.url.path == PREFIX + "/users/me":
+                return self.authenticated_handler(request)
+            return httpx.Response(
+                200,
+                headers={"Content-Type": "application/pdf"},
+                stream=LargeFile(),
+                request=request,
+            )
+
+        session = self.make_session(
+            handler, browser_reader=lambda: [cookies()], browser_cookies=True
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "file.pdf"
+            with self.assertRaisesRegex(LearnError, "requested file size limit"):
+                await session.download(path, str(target), max_bytes=len(chunk))
+            self.assertEqual(len(consumed), 2)
+            self.assertEqual(list(Path(directory).iterdir()), [])
+            result = await session.download(path, str(target))
+            self.assertGreater(result.bytes_written, 20_000_000)
+            self.assertEqual(result.bytes_written, target.stat().st_size)
+            self.assertEqual(list(Path(directory).iterdir()), [target])
 
     async def test_untrusted_download_redirect_is_rejected_without_requesting_it(self):
         path = f"{PREFIX}/courses/_1_1/contents/_2_1/attachments/_3_1/download"

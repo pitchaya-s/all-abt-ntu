@@ -8,11 +8,11 @@ Inputs are required only where marked. A required output field may still be `nul
 
 ### `ntulearn_get_content_attachments`
 
-List files attached to a course content item. Use a leaf content ID rather than a folder. Some external/LTI content has no downloadable Blackboard attachment.
+List direct attachments and files embedded in Blackboard Ultra Documents. For an Ultra Document, use the page ID or an individual content block ID. External and LTI links are excluded.
 
-**Inputs:** `course_id`, `content_id`; common pagination and refresh parameters. Use a leaf content item rather than a folder.
+Pass the same `course_id` and `content_id` with the returned attachment ID to `ntulearn_read_file_content` or `ntulearn_download_file`.
 
-**Returns:** attachment IDs, filenames, and MIME types when provided. Some external/LTI items do not expose Blackboard attachment files.
+**Returns:** attachment IDs, filenames, and MIME types when available.
 
 **Inputs**
 
@@ -45,7 +45,7 @@ Read an attachment inline as text: PDF, DOCX, PPTX, XLSX and UTF text/code. Get 
 
 **Returns:** the filename, extracted `text`, `truncated`, retrieval time, and PDF page counts when applicable. Supports PDF, DOCX, PPTX including text notes, XLSX, and supported UTF-8/UTF-16 text/code files. PDFs are read from the beginning up to the page/character limit. Extraction is text-only: scanned images and diagrams are not interpreted, and OCR is not performed. Temporary files are removed after extraction.
 
-Unsupported, encrypted, malformed, or oversized documents produce an actionable error; download them for local viewing instead. Extraction has a 30-second worker timeout. Attachments remain subject to the 20 MB download limit.
+Unsupported, encrypted, malformed, or oversized documents produce an actionable error. Inline reading supports files up to 20 MB and has a 30-second extraction timeout. Use `ntulearn_download_file` to save larger files for local viewing.
 
 ```json
 {"course_id":"_100_1","content_id":"_200_1","attachment_id":"_300_1","max_pages":5,"max_chars":10000}
@@ -77,11 +77,11 @@ Unsupported, encrypted, malformed, or oversized documents produce an actionable 
 
 ### `ntulearn_download_file`
 
-Download a Blackboard attachment to an explicit local file path, up to 20 MB. Never overwrites an existing file. Does not modify NTULearn or forward university cookies to file-delivery hosts.
+Download a Blackboard attachment or a file embedded in an Ultra Document to an explicit local file path. Set `max_bytes` to impose a size limit.
 
 **Inputs:** `course_id`, `content_id`, `attachment_id`, and an explicit local `destination` file path. Its parent directory must already exist.
 
-**Returns:** saved path, bytes written, and download time. Saves at most 20 MB and never overwrites an existing file. It writes locally and does not modify NTULearn. Supported redirects stay on NTU or Blackboard delivery hosts; university cookies are not forwarded to delivery hosts. HTML/JSON attachments are unsupported.
+**Returns:** saved path, bytes written, and download time. Downloads never overwrite an existing file. Supported redirects stay on NTU or Blackboard delivery hosts. University cookies stay on NTULearn.
 
 MCP host confirmation is required before this action.
 
@@ -93,7 +93,7 @@ MCP host confirmation is required before this action.
 | `content_id` | `string` | Yes | NTULearn ID returned by another tool; pattern: `^[A-Za-z0-9_-]{1,80}$` |
 | `attachment_id` | `string` | Yes | NTULearn ID returned by another tool; pattern: `^[A-Za-z0-9_-]{1,80}$` |
 | `destination` | `string` | Yes | — |
-| `max_bytes` | `integer` | No | minimum: `1`; maximum: `20000000`; default: `20000000` |
+| `max_bytes` | `integer` or `null` | No | Minimum: `1`. Omit to download without a size limit. |
 
 **Output**
 
@@ -136,11 +136,11 @@ MCP host confirmation is required before this action.
 
 ### `ntulearn_download_course`
 
-Recursively save readable Blackboard attachments under destination/course_id with content folder names and stable file IDs. Creates local directories, skips existing regular files, rejects symlinks and never overwrites. Per-file limit 20 MB; batch limits and denied/external content are reported in issues. NTULearn is never modified.
+Recursively save readable Blackboard attachments under destination/course_id with content folder names and stable file IDs. Batch limits and inaccessible files are reported in issues.
 
 **Inputs:** `course_id`, `destination` directory; optional traversal limits and refresh; `max_files` of 1–500 with default 100, `max_total_mb` of 1–500 with default 200, and `max_requests` with default 200.
 
-**Returns:** destination, file statuses of `downloaded`, `skipped_existing`, or `failed`, bytes written, and coverage/issues. Files are saved beneath `destination/course_id` using content-folder names and stable IDs. Downloads run as the tree is traversed. Existing regular files are skipped, symbolic-link directories are rejected, and files are never overwritten. Each file is limited to 20 MB in addition to the total batch budget. External/LTI material may not be downloadable through these APIs.
+**Returns:** destination, file statuses of `downloaded`, `skipped_existing`, or `failed`, bytes written, and coverage/issues. Files are saved beneath `destination/course_id` using content-folder names and stable IDs. Downloads run as the tree is traversed. Existing regular files are skipped, symbolic-link directories are rejected, and files are never overwritten. Each download counts toward the total batch size limit.
 
 MCP host confirmation is required before this action.
 

@@ -227,7 +227,7 @@ class FixtureSession:
             cache_ttl_seconds=300,
         )
 
-    async def download(self, path, destination, max_bytes=20_000_000):
+    async def download(self, path, destination, max_bytes=None):
         with Path(destination).open("xb") as output:
             output.write(b"Example attachment")
         return Download(path=destination, bytes_written=18, downloaded_at=NOW)

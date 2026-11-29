@@ -24,14 +24,15 @@ from shared.http import (
     remaining_time,
     retry_after_seconds,
 )
+from shared.private_files import private_opener
 
 from ..models import LearnError
 from .browser_cookies import BASE_URL, NTULEARN_HOST, SessionCookie, install_cookies
 from .config import SessionConfig
+from .embedded_files import is_embedded_download_path
 from .videos.kaltura import download_kaltura_file as _download_kaltura_file
 
 MAX_JSON_BYTES = 5_000_000
-MAX_FILE_BYTES = 20_000_000
 MAX_RETRY_DELAY_SECONDS = 60
 MAX_ATTEMPTS = 3
 _ID = r"[A-Za-z0-9_-]{1,80}"
@@ -49,8 +50,24 @@ class AuthGenerationChanged(Exception):
     """Authentication changed before a queued request reached the transport."""
 
 
+class LearnHTTPError(LearnError):
+    """A sanitized HTTP failure that callers can distinguish by status."""
+
+    def __init__(self, status_code: int):
+        self.status_code = status_code
+        super().__init__(
+            f"NTULearn could not complete this read request (HTTP {status_code})."
+        )
+
+
 def allowed_read_path(path: str) -> bool:
     return READ_PATH.fullmatch(path) is not None
+
+
+def allowed_download_path(path: str) -> bool:
+    return (path.endswith("/download") and allowed_read_path(path)) or (
+        is_embedded_download_path(path)
+    )
 
 
 class RequestScheduler:
@@ -271,14 +288,15 @@ class LearnHTTP:
         if response.status_code in _RETRYABLE:
             self.scheduler.defer(host, server_cooldown(response))
 
-    async def download_bytes(
+    async def download_to(
         self,
         path: str,
-        max_bytes: int,
+        destination: Path,
+        max_bytes: int | None,
         *,
         expected_generation: int | None = None,
-    ) -> bytes:
-        if not allowed_read_path(path) or not path.endswith("/download"):
+    ) -> int:
+        if not allowed_download_path(path):
             raise LearnError("Use a Blackboard attachment download endpoint.")
         url = BASE_URL + path
         for _ in range(4):
@@ -317,7 +335,6 @@ class LearnHTTP:
                 response_status = None
                 retry_delay_seconds = None
                 redirect = None
-                body = bytearray()
                 async with self.stream(
                     request_client,
                     url,
@@ -338,29 +355,9 @@ class LearnHTTP:
                             f"NTULearn could not download this attachment (HTTP {response_status})."
                         )
                     else:
-                        content_type = response.headers.get("content-type", "").lower()
-                        if (
-                            "text/html" in content_type
-                            or "application/json" in content_type
-                        ):
-                            raise LearnError(
-                                "NTULearn returned a login/error page or unsupported HTML/JSON attachment; no file was saved."
-                            )
-                        length = response.headers.get("content-length")
-                        if (
-                            length
-                            and length.isdigit()
-                            and int(length) > min(MAX_FILE_BYTES, max_bytes)
-                        ):
-                            raise LearnError(
-                                "This attachment exceeds the 20 MB file limit or remaining batch limit; no file was saved."
-                            )
-                        async for chunk in response.aiter_bytes():
-                            body.extend(chunk)
-                            if len(body) > min(MAX_FILE_BYTES, max_bytes):
-                                raise LearnError(
-                                    "This attachment exceeds the 20 MB file limit or remaining batch limit; no file was saved."
-                                )
+                        return await self._save_attachment(
+                            response, destination, max_bytes
+                        )
                 if retry_delay_seconds is not None:
                     await asyncio.sleep(retry_delay_seconds)
                     continue
@@ -372,7 +369,6 @@ class LearnHTTP:
                     url = redirect
                     redirected = True
                     break
-                return bytes(body)
             if not redirected:
                 raise LearnError(
                     "NTULearn could not complete the attachment download; retry later."
@@ -380,6 +376,38 @@ class LearnHTTP:
         raise LearnError(
             "NTULearn returned too many file redirects; no file was saved."
         )
+
+    @staticmethod
+    async def _save_attachment(
+        response: httpx.Response, destination: Path, max_bytes: int | None
+    ) -> int:
+        content_type = response.headers.get("content-type", "").lower()
+        if "text/html" in content_type or "application/json" in content_type:
+            raise LearnError(
+                "NTULearn returned a login/error page or unsupported HTML/JSON attachment; no file was saved."
+            )
+        length = response.headers.get("content-length")
+        limit_error = (
+            "This attachment exceeds the requested file size limit; no file was saved."
+        )
+        if (
+            max_bytes is not None
+            and length
+            and length.isdigit()
+            and not response.headers.get("content-encoding")
+            and int(length) > max_bytes
+        ):
+            raise LearnError(limit_error)
+        total = 0
+        async with await anyio.open_file(
+            destination, "xb", opener=private_opener
+        ) as output:
+            async for chunk in response.aiter_bytes(chunk_size=256 * 1024):
+                total += len(chunk)
+                if max_bytes is not None and total > max_bytes:
+                    raise LearnError(limit_error)
+                await output.write(chunk)
+        return total
 
     async def download_kaltura_file(
         self,

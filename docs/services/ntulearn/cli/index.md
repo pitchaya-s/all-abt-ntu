@@ -50,7 +50,7 @@ List attachments to obtain an attachment ID. Downloads need an explicit destinat
 | [`ntu learn attachments`](files.md#cmd-learn-attachments) | List files attached to a course content item. |
 | [`ntu learn courses download`](files.md#cmd-learn-courses-download) | Recursively save readable Blackboard attachments under destination/course_id with content folder names and stable file IDs. |
 | [`ntu learn files read`](files.md#cmd-learn-files-read) | Read an attachment inline as text: PDF, DOCX, PPTX, XLSX and UTF text/code. |
-| [`ntu learn files download`](files.md#cmd-learn-files-download) | Download a Blackboard attachment to an explicit local file path, up to 20 MB. |
+| [`ntu learn files download`](files.md#cmd-learn-files-download) | Download a Blackboard attachment or Ultra Document file to an explicit local file path. |
 | [`ntu learn videos download`](files.md#cmd-learn-videos-download) | Download a Kaltura video embedded in an NTULearn content item to a new local file. |
 
 ### Announcements, calendar and grades
