@@ -1,5 +1,6 @@
 import re
 import unittest
+from importlib.util import find_spec
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -10,6 +11,7 @@ from services.stars.parser import NTUPageError, parse_stars_planner_page
 from services.stars.parser.planner import parse_saved_plan_timetable
 from services.stars.wish.models import NTUPersonalDataError
 from services.stars.wish.planner import PLANNER_VIEW_URL, read_stars_planner
+from tests.shared.browser import launch_chromium
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CALENDAR = (FIXTURES / "personal-planner-calendar-sanitized.html").read_text()
@@ -276,6 +278,63 @@ class PlannerNavigationTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(NTUPageError, "duplicate courses"):
             read_stars_planner(_Page(responses=[_Response(duplicate)]))
+
+
+@unittest.skipUnless(
+    find_spec("playwright"), "The optional personal extra is not installed"
+)
+class PlannerBrowserTests(unittest.TestCase):
+    def test_other_form_cannot_overwrite_saved_plan_flags(self):
+        from playwright.sync_api import sync_playwright
+
+        html = (
+            CALENDAR
+            + f"""
+          <form method="post" action="{PLANNER_VIEW_URL}">
+            <input type="button" value="Load">
+            <input type="hidden" name="acad" value="2026">
+            <input type="hidden" name="semester" value="2">
+            <input type="hidden" name="plan1_exists" value="Y">
+            <input type="hidden" name="plan2_exists" value="Y">
+            <input type="hidden" name="plan3_exists" value="N">
+          </form>
+          <form method="post" action="{PLANNER_VIEW_URL}">
+            <input type="hidden" name="plan1_exists" value="">
+            <input type="hidden" name="plan2_exists" value="">
+            <input type="hidden" name="plan3_exists" value="">
+          </form>
+        """
+        )
+        second_plan = LOAD.replace(
+            'name="plan_no" value="1"', 'name="plan_no" value="2"'
+        )
+        with (
+            sync_playwright() as p,
+            patch(
+                "services.stars.wish.planner._post",
+                side_effect=[LOAD, CALENDAR, second_plan, CALENDAR],
+            ) as post,
+        ):
+            browser = launch_chromium(p)
+            try:
+                page = browser.new_page()
+                page.route("**/*", lambda route: route.abort())
+                page.route(
+                    PLANNER_VIEW_URL,
+                    lambda route: route.fulfill(content_type="text/html", body=html),
+                )
+                page.goto(PLANNER_VIEW_URL)
+                result = read_stars_planner(page)
+            finally:
+                browser.close()
+        self.assertEqual(
+            [plan["status"] for plan in result["saved_plans"]],
+            ["loaded", "loaded", "not_saved"],
+        )
+        self.assertEqual(
+            [dict(call.args[2])["plan_no"] for call in post.call_args_list[::2]],
+            ["1", "2"],
+        )
 
 
 if __name__ == "__main__":
