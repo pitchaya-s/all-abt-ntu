@@ -27,7 +27,7 @@ ntu --help
 uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup
 ```
 
-Setup lets you choose a profile, enable tools, and configure Codex, Claude Code, or OpenCode. You can also [connect to the hosted public server](#hosted-public-server) without installing anything locally.
+Setup lets you choose a profile, enable tools, and configure Codex, Claude Code, or OpenCode. You can also [connect to the hosted endpoint](#hosted-endpoint) without installing anything locally.
 
 For personal services such as NTULearn and One Stop, use CLI setup to save your credentials and install Chromium. You can skip these steps if you only use public services; no NTU account is needed for those.
 
@@ -200,15 +200,13 @@ uv run --no-sync ntu mcp --profile public
 
 If you didn't save credentials during setup, use `uv run --no-sync ntu auth save`. The [manual MCP guide](https://pitchaya-s.github.io/all-abt-ntu/mcp/#manual-install) has more details.
 
-### Hosted public server
+### Hosted endpoint
 
-Add the following URL to a client that supports remote MCP servers, using Streamable HTTP and no authentication:
-
-```text
+```
 https://all-abt-ntu-mcp.vercel.app/mcp
 ```
 
-The hosted server provides public, read-only information. Personal services require the local server. See the [hosted MCP guide](https://pitchaya-s.github.io/all-abt-ntu/mcp/hosting/) for details.
+Add this URL to a client that supports remote MCP servers. Select **Streamable HTTP** and **No authentication**. The hosted server provides public, read-only information. Personal services require the local server. See the [hosted endpoint guide](https://pitchaya-s.github.io/all-abt-ntu/mcp/hosted-endpoint/) for setup.
 
 ## Documentation and contributing
 

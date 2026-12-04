@@ -15,4 +15,4 @@ The application creates clients and sessions when they are needed. Public and pe
 - [Profiles, confirmation and security boundaries](security.md)
 - [Credentials and Linux keyring access](credentials.md)
 - [Public HTTP reads, caching and request limits](public-http.md)
-- [Hosted public MCP server and HTTP tests](../mcp/hosting.md)
+- [Self-hosted MCP server](../mcp/hosting.md)

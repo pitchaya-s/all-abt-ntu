@@ -31,8 +31,9 @@ nav:
       - Configuration: cli/config.md
   - MCP:
       - Setup and clients: mcp/index.md
+      - Hosted endpoint: mcp/hosted-endpoint.md
+      - Hosting: mcp/hosting.md
       - Configuration: mcp/configuration.md
-      - Hosted server: mcp/hosting.md
       - Tool reference: mcp/tools.md
   - Services:
       - Overview: services/index.md

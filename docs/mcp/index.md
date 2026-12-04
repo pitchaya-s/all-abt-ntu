@@ -1,5 +1,7 @@
 # MCP setup
 
+Connect a cloud AI client to the [hosted endpoint](hosted-endpoint.md), or run your own HTTP server with the [hosting guide](hosting.md).
+
 ## Local setup
 
 Run MCP setup on demand with `uvx`.
@@ -58,26 +60,6 @@ Profiles limit which tools a local server can offer:
 - **personal:** public and authenticated tools, with action and download tools unchecked until you enable them. Newly added action tools also start unchecked.
 
 Setup saves your choice, so you do not need to pass `--profile` normally. The optional flag overrides the saved profile for a particular invocation; disabled tools remain disabled. Actions and downloads require MCP host confirmation; configure your client to show these requests, since a host may answer automatically.
-
-## Custom MCP for Cloud AI
-
-Use this server only if you trust the author of this repository.
-
-In a cloud AI client that supports custom remote MCP servers:
-
-1. Open the MCP or connector settings and add a server with any name you like.
-2. Enter this server URL:
-   ```text
-    https://all-abt-ntu-mcp.vercel.app/mcp
-   ```
-3. Select **No authentication** and, if asked, **Streamable HTTP** as the transport.
-4. Save and enable the server.
-
-The hosted server provides **public tools only**. No NTU credentials are needed. Personal tools, such as NTULearn and saving STARS plans, require the [local setup](#local-setup).
-
-For self-hosting, start with [Manual install](#manual-install). To connect a private server to ChatGPT or other supported OpenAI products, we recommend [OpenAI's `tunnel-client` (Secure MCP Tunnel)](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels). It supports the local stdio server without exposing a public HTTP endpoint.
-
-With other methods, use HTTPS and authentication and review how your data is handled. **Do not expose personal tools through an unauthenticated public endpoint**: they can access private NTU data and act through your saved account.
 
 ## Codex
 
@@ -181,15 +163,5 @@ ntu cli setup
 ```
 
 For a repository checkout, include `--extra personal` in the appropriate `uv sync` command above, then run `uv run --no-sync playwright install chromium`. Playwright versions can require different Chromium builds, so repeat the matching command after upgrading. NTULearn can reuse an existing validated browser session for reads without launching Chromium.
-
-## Run an HTTP server on localhost
-
-To connect an MCP client using Streamable HTTP, start the public server from the repository root:
-
-```sh
-uv run uvicorn api.index:app --host 127.0.0.1 --port 8000
-```
-
-Configure the client with `http://127.0.0.1:8000/mcp` and select **Streamable HTTP**. The server listens only on this computer. This HTTP endpoint provides public tools; personal tools require the local stdio command above.
 
 See the [configuration guide](configuration.md#configuration-file) for settings and environment variables.

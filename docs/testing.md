@@ -20,9 +20,33 @@ uv run node tests/mcp/typescript_smoke.mjs "$NTU_MCP_TEST_SDK"
 
 These interoperability checks use offline fixtures and never edit saved plans.
 
-Hosted HTTP checks cover public-only registration, rejected personal calls, output schemas, both modern and legacy Python SDK clients, Host/Origin validation, request-size limits, and independent serverless event loops. See the [HTTP test instructions](mcp/hosting.md#http-tests) for the TypeScript client and opt-in live smoke.
-
 Live checks and service-specific testing instructions: [STARS](services/stars/index.md#tests) · [NTULearn](services/ntulearn/index.md#tests) · [CareerAxis](services/careeraxis/index.md#validation) · [MazeMap](services/mazemap/index.md#tests) · [DR-NTU](services/drntu/index.md#tests) · [Library](services/library/index.md#tests) · [Faculty](services/faculty/index.md#tests) · [News](services/news/index.md#tests) · [Campus services](services/campus-services/index.md#tests) · [NTU Omnibus](services/omnibus/index.md#checks) · [One Stop @ SAC](services/one-stop/index.md#coverage-runtime-and-checks).
+
+## Hosted HTTP tests
+
+Offline HTTP checks cover public-only registration, rejected personal calls, output schemas, both modern and legacy Python SDK clients, Host/Origin validation, request-size limits, and independent serverless event loops.
+
+```sh
+uv run python -m unittest tests.hosted.test_http -v
+```
+
+For the offline TypeScript check, install the SDK in a temporary directory as described under [Tests](#tests). In one terminal, start the synthetic HTTP server.
+
+```sh
+uv run uvicorn tests.hosted.protocol_server:app --host 127.0.0.1 --port 8001
+```
+
+Then run the TypeScript check.
+
+```sh
+uv run node tests/hosted/typescript_smoke.mjs "$NTU_MCP_TEST_SDK" http://127.0.0.1:8001/mcp
+```
+
+For an opt-in live smoke test, start the [public HTTP server](mcp/hosting.md#run-the-public-http-server) and run this command in another terminal. Use your deployed `/mcp` URL to check a deployment.
+
+```sh
+uv run python -m tests.hosted.live_smoke http://127.0.0.1:8000/mcp
+```
 
 ## Read-only authenticated smoke tests
 
