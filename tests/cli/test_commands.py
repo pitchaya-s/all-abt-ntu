@@ -59,7 +59,7 @@ class UnifiedCLITests(unittest.TestCase):
             "sys.argv=['ntu','mcp','--profile','public']; p=patch('server.main'); p.start(); "
             "\ntry: main()\nexcept SystemExit as error: assert error.code == 0\n"
             "assert not any(n in sys.modules for n in "
-            "('services.ntulearn', 'services.onestop', 'services.careeraxis', 'playwright', 'services.stars.tools.personal'))"
+            "('services.ntulearn', 'services.onestop', 'services.careeraxis', 'playwright', 'services.stars.wish'))"
         )
         result = subprocess.run(
             [sys.executable, "-c", program], capture_output=True, text=True

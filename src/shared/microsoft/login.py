@@ -1,0 +1,283 @@
+"""Browser sign-in for NTU services that redirect to Microsoft."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection
+from contextlib import asynccontextmanager, nullcontext
+import re
+import time
+from typing import TYPE_CHECKING, Literal
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel
+
+from ..credentials import Credentials
+from ..errors import OperationError
+from .profile import MicrosoftProfile, MicrosoftProfileError
+
+if TYPE_CHECKING:
+    from playwright.async_api import BrowserContext, Locator, Page
+
+
+_TIMEOUT_MS = 30_000
+_MICROSOFT = "login.microsoftonline.com"
+_FEDERATION = "loginfs.ntu.edu.sg"
+_IDENTITY_HOSTS = {_MICROSOFT, _FEDERATION}
+AUTHENTICATOR_APPROVAL = "Microsoft Authenticator approval"
+_MATCH_NUMBER = re.compile(r"[0-9]{1,2}")
+_CHALLENGES = (
+    (re.compile(r"\bcaptcha\b", re.I), "CAPTCHA verification"),
+    (
+        re.compile(
+            r"approve (?:the )?sign[ -]in|approve a request|"
+            r"(?:open|check) (?:your|the) (?:microsoft )?authenticator app|"
+            r"enter (?:the|this) number",
+            re.I,
+        ),
+        AUTHENTICATOR_APPROVAL,
+    ),
+    (
+        re.compile(r"verification code|enter (?:the|your) code", re.I),
+        "Verification code entry",
+    ),
+    (
+        re.compile(
+            r"verify your identity|choose (?:a |another )?verification method|"
+            r"authenticator|multi.factor|security info|more information required|"
+            r"keep your account secure|scan (?:the|this) qr code",
+            re.I,
+        ),
+        "Interactive verification",
+    ),
+)
+_REJECTED = re.compile(
+    r"password (?:is )?incorrect|incorrect password|account.*locked|"
+    r"too many.*attempts|sign.in.*blocked|username may be incorrect",
+    re.I,
+)
+
+
+class MicrosoftLoginError(OperationError):
+    """A safe failure from the browser sign-in flow."""
+
+
+class MicrosoftInteractionRequired(MicrosoftLoginError):
+    """The sign-in has reached a challenge that needs the user."""
+
+    def __init__(self, message: str, *, method: str | None = None) -> None:
+        super().__init__(message)
+        self.method = method
+
+
+class MicrosoftAuthStatus(BaseModel):
+    """Sign-in state that can be reported to a local MCP client."""
+
+    state: Literal["signed_out", "signing_in", "approval_required", "signed_in"]
+    method: str | None = None
+    error: str | None = None
+    remembered: bool = False
+
+
+def _https_host(url: str) -> str | None:
+    try:
+        parsed = urlsplit(url)
+        if (
+            parsed.scheme == "https"
+            and parsed.port in (None, 443)
+            and parsed.username is None
+            and parsed.password is None
+        ):
+            return parsed.hostname
+    except ValueError:
+        return None
+    return None
+
+
+async def _check_form(page: Page, field: Locator, expected_host: str) -> None:
+    if expected_host not in _IDENTITY_HOSTS or _https_host(page.url) != expected_host:
+        raise MicrosoftLoginError("The sign-in page changed before submission.")
+    form = await field.evaluate(
+        """input => input.form && ({
+            action: input.getAttribute('formaction') ? input.formAction : input.form.action,
+            method: input.getAttribute('formmethod') ? input.formMethod : input.form.method
+        })"""
+    )
+    if (
+        not form
+        or form["method"] != "post"
+        or _https_host(form["action"]) != expected_host
+    ):
+        raise MicrosoftLoginError(
+            "The identity provider returned an unexpected sign-in form."
+        )
+
+
+async def _approval_number(page: Page, body: str) -> str | None:
+    number = page.locator("#idRichContext_DisplaySign")
+    if await number.is_visible():
+        value = (await number.inner_text(timeout=1000)).strip()
+        if _MATCH_NUMBER.fullmatch(value):
+            return value
+    candidates = {
+        line.strip()
+        for line in body.splitlines()
+        if _MATCH_NUMBER.fullmatch(line.strip())
+    }
+    return candidates.pop() if len(candidates) == 1 else None
+
+
+@asynccontextmanager
+async def microsoft_browser(
+    *, headless: bool, profile: MicrosoftProfile | None = None
+) -> AsyncIterator[BrowserContext]:
+    """Open an isolated browser context for sign-in and close it on exit."""
+    try:
+        from playwright.async_api import async_playwright
+    except ImportError:
+        raise MicrosoftLoginError(
+            "Microsoft sign-in requires the personal extra and Playwright Chromium."
+        ) from None
+
+    try:
+        with profile.own() if profile is not None else nullcontext():
+            async with async_playwright() as playwright:
+                if profile is not None:
+                    profile.prepare()
+                    context = await playwright.chromium.launch_persistent_context(
+                        user_data_dir=profile.directory,
+                        headless=headless,
+                        locale="en-US",
+                        ignore_default_args=[
+                            "--password-store=basic",
+                            "--use-mock-keychain",
+                        ],
+                    )
+                    try:
+                        yield context
+                    finally:
+                        await context.close()
+                else:
+                    browser = await playwright.chromium.launch(headless=headless)
+                    try:
+                        yield await browser.new_context(locale="en-US")
+                    finally:
+                        await browser.close()
+    except (MicrosoftLoginError, MicrosoftProfileError):
+        raise
+    except Exception:
+        # Browser errors may contain sign-in URLs, form details or tokens.
+        raise MicrosoftLoginError(
+            "The Microsoft browser sign-in failed or timed out."
+        ) from None
+
+
+async def sign_in(
+    page: Page,
+    credentials: Credentials,
+    *,
+    entry_url: str,
+    service_hosts: Collection[str],
+    signed_in: Callable[[Page], Awaitable[bool]],
+    allow_interaction: bool = False,
+    on_challenge: Callable[[str, str | None], None] | None = None,
+    remember: bool = False,
+    resume_only: bool = False,
+) -> None:
+    """Follow a service's sign-in flow in the supplied browser page."""
+    if _https_host(entry_url) not in service_hosts:
+        raise MicrosoftLoginError("The sign-in entry URL has an unexpected host.")
+    await page.goto(entry_url, wait_until="domcontentloaded", timeout=_TIMEOUT_MS)
+    timeout = 15 if resume_only else (180 if allow_interaction else 60)
+    deadline = time.monotonic() + timeout
+    username_sent = password_sent = False
+
+    while time.monotonic() < deadline:
+        host = _https_host(page.url)
+        if host in service_hosts:
+            if await signed_in(page) and _https_host(page.url) in service_hosts:
+                return
+            await page.wait_for_timeout(500)
+            continue
+        if host is None or host not in _IDENTITY_HOSTS:
+            raise MicrosoftLoginError("The login reached an unexpected host.")
+
+        body = await page.locator("body").inner_text(timeout=5000)
+        if _https_host(page.url) != host:
+            continue
+        method = next(
+            (label for pattern, label in _CHALLENGES if pattern.search(body)), None
+        )
+        if method is not None:
+            if resume_only or not allow_interaction:
+                raise MicrosoftInteractionRequired(
+                    f"{method} is required. Run `ntu auth microsoft login` in your terminal.",
+                    method=method,
+                )
+            if on_challenge is not None:
+                number = (
+                    await _approval_number(page, body)
+                    if method == AUTHENTICATOR_APPROVAL
+                    else None
+                )
+                if _https_host(page.url) == host:
+                    on_challenge(method, number)
+            await page.wait_for_timeout(500)
+            continue
+        if resume_only:
+            await page.wait_for_timeout(500)
+            continue
+        if (username_sent or password_sent) and _REJECTED.search(body):
+            raise MicrosoftLoginError("Microsoft or NTU rejected the account sign-in.")
+
+        if host == _FEDERATION:
+            email = page.locator("#userNameInput:visible")
+            password = page.locator("#passwordInput:visible")
+            next_button = submit = page.locator("#submitButton:visible")
+        else:
+            email = page.locator('input[name="loginfmt"]:visible')
+            password = page.locator('input[name="passwd"]:visible')
+            next_button = page.get_by_role("button", name="Next", exact=True)
+            submit = page.get_by_role("button", name="Sign in", exact=True)
+
+        if host == _FEDERATION and not password_sent and await password.count():
+            await _check_form(page, email, host)
+            await _check_form(page, password, host)
+            await email.fill(credentials.email)
+            await password.fill(credentials.password)
+            password_sent = True
+            await _check_form(page, password, host)
+            await _check_form(page, submit, host)
+            await submit.click()
+        elif not username_sent and await email.count():
+            await _check_form(page, email, host)
+            await email.fill(credentials.email)
+            username_sent = True
+            await _check_form(page, email, host)
+            await _check_form(page, next_button, host)
+            await next_button.click()
+        elif not password_sent and await password.count():
+            await submit.wait_for(state="visible", timeout=_TIMEOUT_MS)
+            await _check_form(page, password, host)
+            await password.fill(credentials.password)
+            password_sent = True
+            await _check_form(page, password, host)
+            await _check_form(page, submit, host)
+            await submit.click()
+        elif "Stay signed in?" in body and host == _MICROSOFT:
+            if remember:
+                stay = page.get_by_role("button", name="Yes", exact=True)
+                if await stay.is_visible():
+                    await _check_form(page, stay, host)
+                    await stay.click()
+            elif await page.locator("#idBtn_Back:visible").count():
+                await page.locator("#idBtn_Back").click()
+        await page.wait_for_timeout(500)
+
+    if resume_only:
+        raise MicrosoftInteractionRequired(
+            "The saved Microsoft sign-in needs to be renewed. "
+            "Run `ntu auth microsoft login` in your terminal."
+        )
+    raise MicrosoftLoginError(
+        "Microsoft sign-in did not reach the service before it timed out."
+    )

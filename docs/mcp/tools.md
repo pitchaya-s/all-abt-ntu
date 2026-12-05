@@ -52,6 +52,27 @@ See the [STARS guide](../services/stars/mcp/index.md) for details, parameters, a
 
 See the [NTULearn guide](../services/ntulearn/mcp/index.md) for details, parameters, and limitations.
 
+## Microsoft sign-in
+
+| Tool | Purpose | Credentials |
+| --- | --- | --- |
+| `microsoft_auth_start` | Open Microsoft sign-in through Outlook and report the verification method when prompted. Accepts optional `remember` (default `false`) | Yes |
+| `microsoft_auth_status` | Report the local sign-in state and whether an account has a saved profile | Yes |
+| `microsoft_auth_logout` | Remove the current account's saved Microsoft profile after confirmation | Yes |
+
+These tools use the personal profile. Run `ntu mcp --profile personal tools enable microsoft_auth_start` to make sign-in available and restart the local MCP server. A response can contain `state`, `method`, `remembered`, and an `error` message. If the state is `signing_in`, check `microsoft_auth_status` for the result. `remembered` describes the saved profile. Microsoft can require a fresh sign-in before that profile can be used again.
+
+Report the verification method when provided and have the user run `ntu auth microsoft login` in their local terminal. The local server reads the OS keyring while signing in. Keep approval numbers, passwords, verification codes, and cookies local. [Shared Microsoft sign-in](../cli/auth.md#remember-microsoft-sign-in)
+
+## Outlook
+
+| Tool | Purpose | Credentials |
+| --- | --- | --- |
+| [`outlook_list_inbox`](../services/outlook/mcp/index.md#tools) | List loaded messages from the selected Outlook inbox view | Yes |
+| [`outlook_list_folders`, `outlook_list_messages`, `outlook_search_messages`](../services/outlook/mcp/index.md#tools) | Explore folders and search Outlook mail | Yes |
+| [`outlook_read_message`, `outlook_send_message`](../services/outlook/mcp/index.md#tools) | Open conversations and send reviewed email | Yes |
+| [`outlook_workspace`, `outlook_workspace_action`](../services/outlook/mcp/index.md#workspace-actions) | Inspect and operate Outlook workspaces | Yes |
+
 ## CareerAxis
 
 | Tool | Purpose | Credentials |

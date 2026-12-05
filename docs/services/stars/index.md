@@ -9,7 +9,7 @@ Search undergraduate courses, inspect schedules and indexes, and explore prerequ
 
 These tools run in the shared `all-abt-ntu-mcp` server. See the [getting started guide](../../getting-started.md) for installation and client configuration.
 
-Public academic and room operations are implemented in `tools/academic.py` and `tools/rooms.py`; `mcp.py` registers the MCP tools and their agent guidance. Authenticated operations live in `tools/personal.py` and are available only with the local personal profile; the hosted HTTP server exposes public tools only. Tool schemas are grouped in `schemas/`, with room-specific schemas in `schemas/rooms.py`.
+The CLI and MCP use two application-owned clients. `StarsClient` in `client/public.py` owns the HTTP pool and cache for the public operations in `tools/academic.py` and `tools/rooms.py`. `StarsPlannerClient` in `wish/client.py` reads and saves plans and reads Degree Audit through the existing WISH session in the local personal profile. The hosted MCP server uses the public client. `mcp.py` registers the tools and agent guidance, and `schemas/` defines their public result types.
 
 ### Inputs and results
 

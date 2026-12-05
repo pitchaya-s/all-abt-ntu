@@ -48,6 +48,8 @@ def register_personal(registrar):
     from services.library import personal_tools as library_personal_tools
     from services.ntulearn import mcp as ntulearn_mcp
     from services.onestop import mcp as onestop_mcp
+    from services.outlook import mcp as outlook_mcp
+    from shared.microsoft import mcp as microsoft_mcp
 
     for register in (
         ntulearn_mcp.register_tools,
@@ -55,5 +57,7 @@ def register_personal(registrar):
         library_personal_tools.register_tools,
         onestop_mcp.register_tools,
         careeraxis_mcp.register_tools,
+        microsoft_mcp.register_tools,
+        outlook_mcp.register_tools,
     ):
         _register(registrar, register)

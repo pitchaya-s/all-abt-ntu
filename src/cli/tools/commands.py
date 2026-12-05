@@ -14,10 +14,12 @@ FAMILY_LABELS = {
     "faculty": "Faculty",
     "library": "Library",
     "mazemap": "MazeMap",
+    "microsoft": "Microsoft sign-in",
     "news": "NTU News",
     "ntulearn": "NTULearn",
     "omnibus": "NTU Omnibus",
     "onestop": "One Stop @ SAC",
+    "outlook": "Outlook",
     "service": "Campus services",
     "stars": "STARS",
 }

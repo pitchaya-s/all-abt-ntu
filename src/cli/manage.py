@@ -1,5 +1,6 @@
 """MCP, authentication, and configuration commands."""
 
+import asyncio
 import sys
 import subprocess
 import warnings
@@ -13,6 +14,7 @@ from shared.credentials import (
     CredentialError,
     credential_status,
     delete_credentials,
+    read_credentials,
     save_credentials,
 )
 from .common import fail
@@ -30,8 +32,12 @@ from .output import render
 
 mcp = typer.Typer(invoke_without_command=True, help="Run and configure the MCP server.")
 auth = typer.Typer(
-    no_args_is_help=True, help="Manage credentials in the native OS keyring."
+    no_args_is_help=True, help="Manage saved credentials and check service sign-in."
 )
+microsoft_auth = typer.Typer(
+    no_args_is_help=True, help="Manage the shared Microsoft browser sign-in."
+)
+auth.add_typer(microsoft_auth, name="microsoft")
 config_app = typer.Typer(
     no_args_is_help=True, help="Manage settings shared by the CLI and MCP."
 )
@@ -228,6 +234,24 @@ def auth_status(
         fail(error)
 
 
+@auth.command("login")
+def auth_login(
+    service: Annotated[str, typer.Argument(help="Service to check (outlook).")],
+):
+    """Try Microsoft sign-in with the saved NTU account and stop at verification."""
+    if service != "outlook":
+        raise typer.BadParameter("Choose outlook.")
+
+    from services.outlook.session import verify_login
+    from shared.microsoft.login import MicrosoftLoginError
+
+    try:
+        asyncio.run(verify_login(read_credentials()))
+    except (CredentialError, MicrosoftLoginError) as error:
+        fail(error)
+    typer.echo("Outlook sign-in verified.")
+
+
 @auth.command("delete")
 def auth_delete():
     """Confirm and delete the saved NTU account credentials."""
@@ -238,6 +262,51 @@ def auth_delete():
         print("Credentials deleted from the OS keyring.")
     except CredentialError as error:
         fail(error)
+
+
+@microsoft_auth.command("login")
+def microsoft_login():
+    """Sign in through Outlook and remember Microsoft sign-in for future services."""
+    from .commands.outlook import sign_in_terminal
+    from .execution import application_scope
+    from .services import invoke
+
+    with application_scope() as application:
+
+        async def remember():
+            return await sign_in_terminal(application.outlook_session, remember=True)
+
+        invoke(remember, {}, False, show_result=False)
+        typer.echo("Microsoft sign-in saved in the shared local browser profile.")
+
+
+@microsoft_auth.command("status")
+def microsoft_status(
+    json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
+):
+    """Report whether the account has a remembered Microsoft browser profile."""
+    from .execution import application_scope
+    from .services import invoke
+
+    with application_scope() as application:
+        invoke(application.outlook_session.auth_status, {}, json_output)
+
+
+@microsoft_auth.command("logout")
+def microsoft_logout():
+    """Remove the saved Microsoft browser profile for the current account."""
+    from .execution import application_scope
+    from .services import invoke
+
+    with application_scope() as application:
+        invoke(
+            application.outlook_session.forget_microsoft_login,
+            {},
+            False,
+            side_effect=True,
+            show_result=False,
+        )
+        typer.echo("Saved Microsoft browser profile removed.")
 
 
 @config_app.command("list")

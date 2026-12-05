@@ -1,0 +1,115 @@
+"""Check review, confirmation, and cleanup for guided Outlook commands."""
+
+from contextlib import nullcontext
+from importlib.util import find_spec
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, Mock, patch
+
+import typer
+
+from cli.commands.outlook import compose, create_event
+from services.outlook.models import OutlookEvent, OutlookEventPreview
+from services.outlook.session import OutlookError
+
+
+class OutlookWorkflowTests(unittest.TestCase):
+    def test_compose_collects_a_multiline_body_for_confirmation(self):
+        with (
+            patch("cli.commands.outlook.session_scope", return_value=nullcontext()),
+            patch(
+                "typer.prompt",
+                side_effect=[
+                    "first@example.com, second@example.com",
+                    "Example message",
+                ],
+            ),
+            patch(
+                "builtins.input",
+                side_effect=["First paragraph", "", "Second paragraph", "."],
+            ),
+            patch("cli.commands.outlook.Console"),
+            patch("cli.commands.outlook._call") as call,
+        ):
+            compose(None, False)
+
+        call.assert_called_once_with(
+            "send_message",
+            {
+                "to": ["first@example.com", "second@example.com"],
+                "subject": "Example message",
+                "body": "First paragraph\n\nSecond paragraph",
+            },
+            False,
+            side_effect=True,
+        )
+
+    def test_calendar_decline_discards_the_preview_without_saving(self):
+        event = OutlookEvent.model_validate(
+            {
+                "title": "Review event",
+                "start": "2026-12-10 14:20",
+                "end": "2026-12-10 15:30",
+            }
+        )
+        review = OutlookEventPreview(
+            event=event, start_zone="UTC+08:00", end_zone="UTC+08:00"
+        )
+        client = SimpleNamespace(save_prepared_event=object())
+        session = SimpleNamespace(discard_prepared_event=object())
+        with (
+            patch(
+                "cli.commands.outlook.session_scope",
+                return_value=nullcontext(
+                    SimpleNamespace(outlook=client, outlook_session=session)
+                ),
+            ),
+            patch(
+                "typer.prompt",
+                side_effect=["Review event", "2026-12-10 14:20", "2026-12-10 15:30"],
+            ),
+            patch("cli.commands.outlook._call", return_value=review) as prepare,
+            patch("cli.commands.outlook.Console"),
+            patch("cli.services.sys.stdin.isatty", return_value=True),
+            patch("cli.services.sys.stderr.isatty", return_value=True),
+            patch("typer.confirm", return_value=False),
+            patch("cli.services.run") as save,
+            patch("cli.commands.outlook.run") as cleanup,
+            self.assertRaises(typer.Exit),
+        ):
+            create_event(False)
+
+        prepare.assert_called_once_with(
+            "prepare_event", {"event": event}, False, show_result=False
+        )
+        save.assert_not_called()
+        cleanup.assert_called_once_with(session.discard_prepared_event, {})
+
+
+@unittest.skipUnless(find_spec("playwright"), "Outlook calendar uses Playwright")
+class OutlookCalendarSaveTests(unittest.IsolatedAsyncioTestCase):
+    async def test_changed_calendar_review_is_rejected_before_save(self):
+        from services.outlook.calendar import save_prepared_event
+
+        event = OutlookEvent.model_validate(
+            {
+                "title": "Review event",
+                "start": "2026-12-10 14:20",
+                "end": "2026-12-10 15:30",
+            }
+        )
+        review = OutlookEventPreview(
+            event=event, start_zone="UTC+08:00", end_zone="UTC+08:00"
+        )
+        changed = review.model_copy(update={"end_zone": "UTC+09:00"})
+        editor = Mock()
+        with (
+            patch("services.outlook.calendar._editor", return_value=editor),
+            patch(
+                "services.outlook.calendar._readback", AsyncMock(return_value=changed)
+            ),
+            self.assertRaisesRegex(OutlookError, "changed after review"),
+        ):
+            await save_prepared_event(Mock(), review)
+
+        editor.get_by_role.assert_not_called()

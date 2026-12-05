@@ -267,7 +267,7 @@ import importlib.abc
 import sys
 class RejectPersonal(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname in {"keyring", "shared.credentials", "server", "services.stars.tools.personal", "services.library.personal_tools", "services.library.facilities.session"} or fullname.startswith(("services.ntulearn", "services.stars.wish", "playwright", "services.onestop", "services.careeraxis")):
+        if fullname in {"keyring", "shared.credentials", "server", "services.library.personal_tools", "services.library.facilities.session"} or fullname.startswith(("services.ntulearn", "services.stars.wish", "playwright", "services.onestop", "services.careeraxis")):
             raise AssertionError("Hosted entrypoint imported a personal module: " + fullname)
 sys.meta_path.insert(0, RejectPersonal())
 from api.index import app

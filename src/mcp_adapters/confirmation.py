@@ -45,12 +45,48 @@ def _target_summary(arguments) -> str:
             entries.append(
                 "File " + "".join(char for char in name if char.isprintable())[:90]
             )
+    action = arguments.get("action")
+    if isinstance(action, BaseModel):
+        action = action.model_dump()
+    if isinstance(action, dict) and all(
+        isinstance(action.get(key), str) for key in ("kind", "role", "name")
+    ):
+        target = " ".join(str(action[key]) for key in ("kind", "role", "name"))
+        if action.get("occurrence"):
+            target += f" (occurrence {action['occurrence']})"
+        value = action.get("value")
+        if isinstance(value, str) and value:
+            target += " with " + value[:160]
+        entries.append("".join(char for char in target if char.isprintable())[:330])
+    recipients = arguments.get("to")
+    if isinstance(recipients, list) and all(
+        isinstance(address, str) for address in recipients
+    ):
+        entries.append("To " + ", ".join(recipients)[:240])
+        subject = arguments.get("subject")
+        if isinstance(subject, str):
+            entries.append("Subject " + subject[:130])
+        body = arguments.get("body")
+        if isinstance(body, str):
+            entries.append(
+                ("Body preview " if len(body) > 200 else "Body ") + body[:200]
+            )
     return ", ".join(entries)
 
 
 def confirmed_tool(function, name, *, review=None, serialize=None, scope=nullcontext):
     """Require host confirmation without exposing a confirmation argument to the model."""
     signature = inspect.signature(function)
+    hints = get_type_hints(function, include_extras=True)
+    signature = signature.replace(
+        parameters=[
+            parameter.replace(
+                annotation=hints.get(parameter.name, parameter.annotation)
+            )
+            for parameter in signature.parameters.values()
+        ],
+        return_annotation=hints.get("return", signature.return_annotation),
+    )
     confirmation_name = "confirmation_result"
     if confirmation_name in signature.parameters:
         raise ValueError("Confirmation result conflicts with tool arguments")
@@ -94,7 +130,7 @@ def confirmed_tool(function, name, *, review=None, serialize=None, scope=nullcon
 
     ask.__signature__ = signature.replace(return_annotation=Elicit[Confirmation])
     ask.__annotations__ = {
-        **get_type_hints(function, include_extras=True),
+        **hints,
         "return": Elicit[Confirmation],
     }
     confirmation_type = Annotated[Confirmation, Resolve(ask)]
@@ -123,7 +159,7 @@ def confirmed_tool(function, name, *, review=None, serialize=None, scope=nullcon
         return await anyio.to_thread.run_sync(partial(function, *args, **kwargs))
 
     guarded.__annotations__ = {
-        **get_type_hints(function, include_extras=True),
+        **hints,
         confirmation_name: confirmation_type,
     }
     guarded.__signature__ = signature.replace(

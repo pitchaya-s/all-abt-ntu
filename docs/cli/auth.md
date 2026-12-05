@@ -4,6 +4,8 @@
 
 - [`ntu auth save`](#cmd-auth-save)
 - [`ntu auth status`](#cmd-auth-status)
+- [`ntu auth login outlook`](#cmd-auth-login)
+- [Remember Microsoft sign-in](#remember-microsoft-sign-in)
 - [`ntu auth delete`](#cmd-auth-delete)
 
 ## Command details
@@ -47,6 +49,23 @@ ntu auth status --json
 #### Notes
 
 This checks credential storage without revealing the account or password; it does not verify a service login.
+
+<a id="cmd-auth-login"></a>
+### `ntu auth login outlook`
+
+Check Outlook sign-in with the NTU account saved in the native OS keyring. Install the `personal` extra and Playwright Chromium before running the check.
+
+```sh
+ntu auth login outlook
+```
+
+The headless browser stops at the first interactive verification prompt and reports the detected method. It closes after the check. The command exits successfully when the Outlook mailbox opens and returns a nonzero exit code for a prompt or sign-in failure.
+
+### Remember Microsoft sign-in
+
+Run `ntu auth microsoft login` to sign in through Outlook and save browser sign-in in the shared local Microsoft profile. `ntu auth microsoft status` reports whether a profile was saved. `ntu auth microsoft logout` removes the current account's saved profile. See the [Outlook guide](../services/outlook/index.md#reusable-microsoft-sign-in) for profile reuse and browser ownership.
+
+If the saved sign-in expires, a command such as `ntu outlook inbox` starts renewal and prompts for Authenticator approval in your terminal. After you approve, the command continues. Personal MCP tools report the verification method if available. [Microsoft sign-in tools](../mcp/tools.md#microsoft-sign-in)
 
 <a id="cmd-auth-delete"></a>
 ### `ntu auth delete`

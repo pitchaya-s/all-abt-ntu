@@ -9,6 +9,7 @@ from . import (
     map,
     news,
     onestop,
+    outlook,
     research,
     services,
     stars,
@@ -28,5 +29,6 @@ def register(app):
         ("services", services),
         ("bus", bus),
         ("onestop", onestop),
+        ("outlook", outlook),
     ):
         app.add_typer(module.app, name=name)

@@ -30,6 +30,8 @@ def create_server(profile: str = "public", *, application=None) -> MCPServer:
         from services.library import personal_tools as library_personal_tools
         from services.ntulearn import mcp as ntulearn_mcp
         from services.onestop import mcp as onestop_mcp
+        from services.outlook import mcp as outlook_mcp
+        from shared.microsoft import mcp as microsoft_mcp
 
         instructions += " " + PERSONAL_INSTRUCTIONS
         instructions += " " + " ".join(
@@ -38,6 +40,8 @@ def create_server(profile: str = "public", *, application=None) -> MCPServer:
                 library_personal_tools.INSTRUCTIONS,
                 onestop_mcp.INSTRUCTIONS,
                 careeraxis_mcp.INSTRUCTIONS,
+                microsoft_mcp.INSTRUCTIONS,
+                outlook_mcp.INSTRUCTIONS,
             )
         )
     server = NTUMCPServer(

@@ -44,17 +44,23 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
                 )
                 by_name = {tool.name: tool for tool in listing.tools}
                 self.assertNotIn("register_courses", by_name)
-                writes = {
+                side_effects = {
                     "ntulearn_download_file",
                     "ntulearn_download_video",
                     "ntulearn_download_course",
                     "stars_save_stars_plan",
+                    "microsoft_auth_start",
+                    "microsoft_auth_logout",
+                    "outlook_read_message",
+                    "outlook_send_message",
+                    "outlook_workspace_action",
                 }
                 for tool in listing.tools:
                     Draft202012Validator.check_schema(tool.output_schema)
                     if not tool.name.startswith("onestop_"):
                         self.assertEqual(
-                            tool.annotations.read_only_hint, tool.name not in writes
+                            tool.annotations.read_only_hint,
+                            tool.name not in side_effects,
                         )
                 for name, arguments in [
                     ("ntulearn_auth_status", {}),

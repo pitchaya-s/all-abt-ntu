@@ -35,20 +35,21 @@ class Application:
 
     @contextmanager
     def operation(self):
-        from services.stars.runtime import stars_scope
-
-        with settings_scope(self._settings), stars_scope(lambda: self.stars_public):
+        with settings_scope(self._settings):
             yield
 
     @property
-    def stars_public(self):
-        from services.stars.client.http import create_public_client
-        from services.stars.runtime import StarsResources
+    def stars(self):
+        from services.stars.client.public import StarsClient
+
+        return self._get("stars", StarsClient, StarsClient.close)
+
+    @property
+    def stars_planner(self):
+        from services.stars.wish.client import StarsPlannerClient
 
         return self._get(
-            "stars_public",
-            lambda: StarsResources(create_public_client()),
-            StarsResources.close,
+            "stars_planner", lambda: StarsPlannerClient(self.stars_personal)
         )
 
     @property
@@ -144,6 +145,20 @@ class Application:
         from services.ntulearn.client import LearnClient
 
         return self._get("learn", lambda: LearnClient(self.learn_session))
+
+    @property
+    def outlook_session(self):
+        from services.outlook.session import OutlookSession
+
+        return self._get(
+            "outlook_session", OutlookSession, OutlookSession.close, asynchronous=True
+        )
+
+    @property
+    def outlook(self):
+        from services.outlook.client import OutlookClient
+
+        return self._get("outlook", lambda: OutlookClient(self.outlook_session))
 
     @property
     def onestop_session(self):

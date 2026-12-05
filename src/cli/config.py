@@ -19,6 +19,11 @@ _SECRET_NAME = re.compile(
     re.IGNORECASE,
 )
 _CONFIG_LOCATION_VARS = {"XDG_CONFIG_HOME", "APPDATA", "HOME", "USERPROFILE"}
+_RENAMED_TOOLS = {
+    "outlook_auth_start": "microsoft_auth_start",
+    "outlook_auth_status": "microsoft_auth_status",
+    "outlook_auth_logout": "microsoft_auth_logout",
+}
 
 
 class ConfigError(Exception):
@@ -157,6 +162,13 @@ def load_config(*, validate_mcp: bool = True) -> dict:
         or set(families["enabled"]) & set(families["disabled"])
     ):
         raise ConfigError(f"Invalid configuration at {path}; fix or remove the file.")
+    selected = set(tools["enabled"]) | set(tools["disabled"])
+    for key in ("enabled", "disabled"):
+        tools[key] = [
+            _RENAMED_TOOLS.get(name, name)
+            for name in tools[key]
+            if name not in _RENAMED_TOOLS or _RENAMED_TOOLS[name] not in selected
+        ]
     return data
 
 

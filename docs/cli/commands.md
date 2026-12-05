@@ -32,6 +32,8 @@ One Stop request applications, appointment bookings and cart checkout run as sta
 | --- | --- |
 | [`ntu auth save`](auth.md#cmd-auth-save) | Prompt for an account and password and save them in the native OS keyring. |
 | [`ntu auth status`](auth.md#cmd-auth-status) | Check whether credentials are stored without displaying them. |
+| [`ntu auth login outlook`](auth.md#cmd-auth-login) | Check Microsoft sign-in to Outlook and stop at the first verification prompt. |
+| [`ntu auth microsoft login/status/logout`](auth.md#remember-microsoft-sign-in) | Save, inspect, or remove the shared Microsoft browser sign-in. |
 | [`ntu auth delete`](auth.md#cmd-auth-delete) | Confirm and remove the saved credentials from the keyring. |
 
 ## config
@@ -91,6 +93,17 @@ One Stop request applications, appointment bookings and cart checkout run as sta
 | [`ntu learn search all`](../services/ntulearn/cli/courses.md#cmd-learn-search-all) | Recursively search content across available enrolled courses, or selected course_ids. |
 | [`ntu learn search course`](../services/ntulearn/cli/courses.md#cmd-learn-search-course) | Recursively search one course's content titles, body and description for a case-insensitive substring. |
 | [`ntu learn videos download`](../services/ntulearn/cli/files.md#cmd-learn-videos-download) | Download a Kaltura video embedded in an NTULearn content item to a new local file. |
+
+## outlook
+
+| Command | What it does |
+| --- | --- |
+| [`ntu outlook inbox`](../services/outlook/cli/index.md#commands) | Sign in and read the loaded Outlook inbox rows. |
+| [`ntu outlook folders`, `messages`, `search`, `read`](../services/outlook/cli/index.md#commands) | Browse Outlook folders and conversations. |
+| [`ntu outlook send`](../services/outlook/cli/index.md#guided-workflows) | Review and send an Outlook email. |
+| [`ntu outlook compose`, `calendar create`](../services/outlook/cli/index.md#guided-workflows) | Complete a guided email or calendar workflow in one command. |
+| [`ntu outlook calendar`, `people`, `tasks`, `settings`](../services/outlook/cli/index.md#commands) | Open a specific Outlook workspace. |
+| [`ntu outlook workspace`, `interact`, `shell`](../services/outlook/cli/index.md#workspace-actions) | Inspect and operate Outlook's native controls. |
 
 ## career
 

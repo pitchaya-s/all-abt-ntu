@@ -3,12 +3,14 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs
 
+import httpx
 from mcp import Client
 
 from server import create_server
 
 from services.stars.client import NTURequestError, search, search_courses
 from services.stars.client.courses import _fetch_html
+from services.stars.client.public import StarsClient
 from services.stars.parser import NTUPageError, parse_course_search
 
 mcp = create_server()
@@ -94,6 +96,44 @@ class SearchClientTests(unittest.TestCase):
             self.assertFalse(search_courses("ZZ00", 2026, 1, offset=5)["has_more"])
             self.assertEqual(search_courses("ZZ00", 2026, 1, offset=99)["courses"], [])
         fetch.assert_called_once_with("2026;1", "ZZ00", study_mode="F")
+
+    def test_public_clients_use_separate_connections_and_cached_results(self):
+        requests = []
+
+        def make_http(label, html):
+            def respond(request):
+                requests.append((label, str(request.url)))
+                return httpx.Response(
+                    200, headers={"Content-Type": "text/html"}, text=html
+                )
+
+            return httpx.Client(transport=httpx.MockTransport(respond))
+
+        first_http = make_http("first", HTML)
+        second_http = make_http("second", EMPTY_HTML)
+        with patch(
+            "services.stars.client.public.create_public_client",
+            side_effect=[first_http, second_http],
+        ):
+            first, second = StarsClient(), StarsClient()
+        self.addCleanup(first.close)
+        self.addCleanup(second.close)
+
+        with (
+            patch.object(search, "cache_ttl_seconds", return_value=3600),
+            patch("services.stars.client.http.MIN_REQUEST_INTERVAL_SECONDS", 0),
+            patch("public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+        ):
+            self.assertEqual(first.search_courses("ZZ00", 2026, 1)["total_count"], 6)
+            self.assertEqual(
+                first.search_courses("ZZ00", 2026, 1, offset=2)["total_count"], 6
+            )
+            self.assertEqual(second.search_courses("ZZ00", 2026, 1)["total_count"], 0)
+
+        self.assertEqual(requests, [("first", SOURCE), ("second", SOURCE)])
+        first.close()
+        self.assertTrue(first_http.is_closed)
+        self.assertFalse(second_http.is_closed)
 
     def test_part_time_uses_a_separate_cache_key(self):
         with patch.object(

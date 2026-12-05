@@ -376,6 +376,20 @@ class ToolConfigTests(unittest.TestCase):
         self.call("tools", "enable", "news")
         self.assertIn("[x] news_search", self.call("tools", "list", "--all"))
 
+    def test_microsoft_tool_rename_preserves_saved_selections(self):
+        self.seed(
+            "personal",
+            {"outlook_auth_status", "microsoft_auth_logout"},
+            enabled={"outlook_auth_start", "outlook_auth_logout"},
+        )
+        output = self.call("tools", "list", "--all")
+        self.assertIn("[x] microsoft_auth_start", output)
+        self.assertIn("[ ] microsoft_auth_status", output)
+        self.assertIn("[ ] microsoft_auth_logout", output)
+        self.assertNotIn("outlook_auth_", output)
+        self.call("tools", "disable", "microsoft_auth_start")
+        self.assertIn("[ ] microsoft_auth_start", self.call("tools", "list", "--all"))
+
     def test_explicitly_enabling_personal_family_includes_its_actions(self):
         with patch("cli.tools.commands.prepare_upload_directory") as prepare:
             self.call("--profile", "personal", "tools", "enable", "onestop")

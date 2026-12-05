@@ -44,6 +44,10 @@ class ProfileBoundaryTests(unittest.IsolatedAsyncioTestCase):
                     "stars_save_stars_plan",
                     "ntulearn_download_file",
                     "ntulearn_download_course",
+                    "microsoft_auth_start",
+                    "microsoft_auth_status",
+                    "microsoft_auth_logout",
+                    "outlook_list_inbox",
                 ):
                     self.assertNotIn(name, names)
 
@@ -128,7 +132,7 @@ class ProfileBoundaryTests(unittest.IsolatedAsyncioTestCase):
             "import sys; import server; "
             "assert not any(name in sys.modules for name in "
             "('services.ntulearn', 'services.onestop', 'services.careeraxis', 'playwright', "
-            "'services.stars.tools.personal', 'services.library.personal_tools'))"
+            "'services.stars.wish', 'services.library.personal_tools'))"
         )
         completed = subprocess.run(
             [sys.executable, "-c", program], cwd=root, capture_output=True, text=True

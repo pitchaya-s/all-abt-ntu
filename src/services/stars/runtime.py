@@ -1,6 +1,6 @@
 """Runtime state for public STARS operations."""
 
-from collections.abc import Callable, MutableMapping
+from collections.abc import MutableMapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from threading import Lock
@@ -26,14 +26,14 @@ class StarsResources:
         self._caches.clear()
 
 
-_CURRENT: ContextVar[Callable[[], StarsResources] | None] = ContextVar(
+_CURRENT: ContextVar[StarsResources | None] = ContextVar(
     "stars_resources", default=None
 )
 _Cache = TypeVar("_Cache", bound=MutableMapping)
 
 
 @contextmanager
-def stars_scope(resources: Callable[[], StarsResources]):
+def stars_scope(resources: StarsResources):
     token = _CURRENT.set(resources)
     try:
         yield
@@ -42,8 +42,7 @@ def stars_scope(resources: Callable[[], StarsResources]):
 
 
 def current_resources() -> StarsResources | None:
-    current = _CURRENT.get()
-    return current() if current else None
+    return _CURRENT.get()
 
 
 def scoped_cache(name, default_lock, default_cache: _Cache) -> tuple[Any, _Cache]:

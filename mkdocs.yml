@@ -67,6 +67,12 @@ nav:
               - Announcements and grades: services/ntulearn/mcp/activity.md
               - Messages and people: services/ntulearn/mcp/people.md
               - Data types: services/ntulearn/mcp/types.md
+      - Outlook:
+          - Overview: services/outlook/index.md
+          - CLI:
+              - Overview: services/outlook/cli/index.md
+          - MCP:
+              - Overview: services/outlook/mcp/index.md
       - CareerAxis:
           - Overview: services/careeraxis/index.md
           - CLI:
