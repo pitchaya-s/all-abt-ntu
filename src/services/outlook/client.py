@@ -107,13 +107,13 @@ class OutlookClient:
             return await send_mail(browser.page, to, subject, body)
 
     async def mark_as_read(self, message_id: MessageID) -> OutlookMessageUpdate:
-        """Mark the selected Outlook message or conversation as read."""
+        """Mark an Outlook message or conversation as read, using its current list or search row when available."""
         async with self.session.operation() as browser:
             browser.active_area = "mail"
             return await mail_actions.mark_read_state(browser.page, message_id, "read")
 
     async def mark_as_unread(self, message_id: MessageID) -> OutlookMessageUpdate:
-        """Mark the selected Outlook message or conversation as unread."""
+        """Mark an Outlook message or conversation as unread, using its current list or search row when available."""
         async with self.session.operation() as browser:
             browser.active_area = "mail"
             return await mail_actions.mark_read_state(

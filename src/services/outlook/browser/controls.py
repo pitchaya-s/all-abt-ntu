@@ -47,12 +47,14 @@ def named(
     return visible(control)
 
 
-async def unique_control(control: Locator, description: str) -> Locator:
+async def unique_control(
+    control: Locator, description: str, *, timeout: int = 8000
+) -> Locator:
     from playwright.async_api import TimeoutError as BrowserTimeout
 
     control = visible(control)
     try:
-        await control.first.wait_for(timeout=8_000)
+        await control.first.wait_for(timeout=timeout)
     except BrowserTimeout:
         raise OutlookError(f"Outlook did not show {description}.") from None
     if await control.count() != 1:

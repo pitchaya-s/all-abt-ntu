@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from contextlib import suppress
 from typing import TYPE_CHECKING
@@ -14,7 +15,7 @@ from ..controls import visible
 from ..session import OutlookError, _OUTLOOK_HOSTS, _mailbox_open
 
 if TYPE_CHECKING:
-    from playwright.async_api import ElementHandle, JSHandle, Page
+    from playwright.async_api import ElementHandle, JSHandle, Locator, Page
 
 
 _INBOX = re.compile(r"^/mail/(?:\d+/)?inbox(?:/|$)", re.I)
@@ -62,6 +63,36 @@ _SCROLL_CONTAINER = """list => {
     return null;
 }"""
 
+_SCROLL = """(node, target) => {
+    const top = node.scrollTop;
+    const next = target ?? top + Math.max(1, Math.floor(node.clientHeight * 0.8));
+    if (!node.matches('[data-testid="virtuoso-scroller"]')) {
+        node.scrollTop = next;
+        return node.scrollTop !== top;
+    }
+    const rows = () => Array.from(node.querySelectorAll('[role=option]'), row =>
+        row.getAttribute('data-convid') || row.id ||
+        row.getAttribute('aria-posinset') || row.getAttribute('aria-label')).join('|');
+    const previous = rows();
+    return new Promise(resolve => {
+        const finish = moved => {
+            observer.disconnect();
+            clearTimeout(deadline);
+            resolve(moved);
+        };
+        const observer = new MutationObserver(() => {
+            if (rows() !== previous) finish(true);
+        });
+        const deadline = setTimeout(() => finish(node.scrollTop !== top), 250);
+        observer.observe(node, {
+            childList: true, subtree: true, attributes: true,
+            attributeFilter: ['data-convid', 'aria-posinset', 'aria-label', 'id']
+        });
+        node.scrollTop = next;
+        if (node.scrollTop === top) finish(false);
+    });
+}"""
+
 _READ_ROWS = r"""(list, scroller) => {
     const visible = node => node && node.getClientRects().length > 0 &&
         getComputedStyle(node).visibility === 'visible';
@@ -89,6 +120,7 @@ _READ_ROWS = r"""(list, scroller) => {
     const positive = value => /^[1-9]\d*$/.test(value || '') && Number.isSafeInteger(Number(value));
     const viewportTop = scroller ? scroller.getBoundingClientRect().top - scroller.scrollTop : 0;
     return {
+        at_end: !scroller || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2,
         busy: !!list.closest('[aria-busy=true]') ||
             [...list.querySelectorAll('[aria-busy=true], [role=progressbar]')].some(visible),
         totals: rows.map(row => row.getAttribute('aria-setsize')).filter(positive).map(Number),
@@ -122,7 +154,7 @@ _READ_ROWS = r"""(list, scroller) => {
     };
 }"""
 
-_SEARCH_READY = r"""({selector, previous, emptyPattern}) => {
+_LIST_READY = r"""({selector, previous, emptyPattern}) => {
     const visible = node => node.getClientRects().length > 0 &&
         getComputedStyle(node).visibility === 'visible';
     const lists = [...document.querySelectorAll(selector)].filter(visible);
@@ -190,8 +222,7 @@ async def _collect(
     end_observed = False
     try:
         if scroller and original_top:
-            await scroller.evaluate("node => node.scrollTop = 0")
-            await page.wait_for_timeout(250)
+            await scroller.evaluate(_SCROLL, 0)
         for _ in range(limit + 3):
             batch = await listing.evaluate(_READ_ROWS, scroller)
             totals.update(batch["totals"])
@@ -199,9 +230,7 @@ async def _collect(
             for row in batch["rows"]:
                 records.setdefault(row.pop("key"), row)
 
-            at_end = not scroller or await scroller.evaluate(
-                "node => node.scrollTop + node.clientHeight >= node.scrollHeight - 2"
-            )
+            at_end = batch["at_end"]
             if len(records) > limit or (len(records) == limit and not at_end):
                 break
             if at_end:
@@ -218,17 +247,11 @@ async def _collect(
 
             end_observed = False
             if scroller:
-                await scroller.evaluate(
-                    "node => node.scrollTop += Math.max(1, Math.floor(node.clientHeight * 0.8))"
-                )
-                await page.wait_for_timeout(200)
+                await scroller.evaluate(_SCROLL)
     finally:
         if scroller:
             with suppress(BrowserError):
-                await scroller.evaluate(
-                    "(node, top) => { if (node.isConnected) node.scrollTop = top; }",
-                    original_top,
-                )
+                await scroller.evaluate(_SCROLL, original_top)
         await scroll_handle.dispose()
 
     _require_mail(page)
@@ -247,6 +270,46 @@ async def _collect(
     )
 
 
+def message_row(page: Page, message_id: str) -> Locator:
+    return page.locator(
+        f':is({_LIST}):visible [role="option"][data-convid={json.dumps(message_id)}]'
+        ':not([role="option"] [role="option"]):visible'
+    )
+
+
+async def seek_message_row(page: Page, row: Locator) -> bool:
+    """Bring an exact row in the active list into the virtualized viewport."""
+    from playwright.async_api import Error as BrowserError
+
+    if await row.count():
+        return True
+    listing = page.locator(f":is({_LIST}):visible")
+    if await listing.count() != 1:
+        return False
+    handle = await listing.evaluate_handle(_SCROLL_CONTAINER, timeout=2000)
+    try:
+        scroller = handle.as_element()
+        if scroller is None:
+            return False
+        original_top = await scroller.evaluate("node => node.scrollTop")
+        found = False
+        try:
+            if original_top:
+                await scroller.evaluate(_SCROLL, 0)
+            # Listings expose up to 25 rows. Allow a viewport overlap as in _collect.
+            for _ in range(28):
+                found = bool(await row.count())
+                if found or not await scroller.evaluate(_SCROLL):
+                    break
+        finally:
+            if not found:
+                with suppress(BrowserError):
+                    await scroller.evaluate(_SCROLL, original_top)
+        return found
+    finally:
+        await handle.dispose()
+
+
 async def read_inbox(
     page: Page, limit: int, *, current_list: bool = False
 ) -> InboxSnapshot:
@@ -254,15 +317,11 @@ async def read_inbox(
     from playwright.async_api import Error as BrowserError
 
     host = _https_host(page.url)
-    if host not in _OUTLOOK_HOSTS:
+    if host is None or host not in _OUTLOOK_HOSTS:
         raise OutlookError("Outlook requires sign-in again.")
     try:
         if not current_list and not await _inbox_selected(page):
-            await page.goto(
-                f"https://{host}/mail/0/inbox/",
-                wait_until="domcontentloaded",
-                timeout=20_000,
-            )
+            await _open_inbox(page, host)
         listing = page.locator(f":is({_LIST}):visible").first
         empty = visible(page.get_by_text(_EMPTY)).first
         rows = listing.locator(f"{_ROW}:visible")
@@ -281,8 +340,8 @@ async def read_inbox(
         raise OutlookError("Outlook's message list did not finish loading.") from None
 
 
-async def search_baseline(page: Page) -> JSHandle:
-    """Capture the visible lists and row identities before submitting a query."""
+async def list_baseline(page: Page) -> JSHandle:
+    """Capture the visible lists and row identities before changing views."""
     return await page.evaluate_handle(
         """selector => new Map([...document.querySelectorAll(selector)]
             .filter(list => list.getClientRects().length && getComputedStyle(list).visibility === 'visible')
@@ -293,19 +352,53 @@ async def search_baseline(page: Page) -> JSHandle:
     )
 
 
+async def _fresh_list(
+    page: Page, previous: JSHandle, empty: re.Pattern[str], *, timeout: int
+) -> JSHandle:
+    return await page.wait_for_function(
+        _LIST_READY,
+        arg={
+            "selector": _LIST,
+            "previous": previous,
+            "emptyPattern": empty.pattern,
+        },
+        timeout=timeout,
+    )
+
+
+async def _open_inbox(page: Page, host: str) -> None:
+    from playwright.async_api import TimeoutError as BrowserTimeout
+
+    folder = visible(page.get_by_role("treeitem", name=_INBOX_FOLDER))
+    if await folder.count() == 1:
+        previous = await list_baseline(page)
+        try:
+            await folder.click(timeout=3500)
+            loaded = await _fresh_list(page, previous, _EMPTY, timeout=3500)
+        except BrowserTimeout:
+            pass
+        else:
+            await loaded.dispose()
+            path = urlsplit(page.url).path
+            if _INBOX.match(path) or (
+                re.fullmatch(r"/mail/(?:\d+/)?", path)
+                and await folder.get_attribute("aria-selected") == "true"
+            ):
+                return
+        finally:
+            await previous.dispose()
+    await page.goto(
+        f"https://{host}/mail/0/inbox/",
+        wait_until="domcontentloaded",
+        timeout=20_000,
+    )
+
+
 async def read_search_results(
     page: Page, limit: int, previous: JSHandle
 ) -> InboxSnapshot:
     """Wait for fresh Outlook search results or a visible no-results state."""
-    result = await page.wait_for_function(
-        _SEARCH_READY,
-        arg={
-            "selector": _LIST,
-            "previous": previous,
-            "emptyPattern": _NO_SEARCH_RESULTS.pattern,
-        },
-        timeout=12_000,
-    )
+    result = await _fresh_list(page, previous, _NO_SEARCH_RESULTS, timeout=12_000)
     try:
         return await _collect(page, result.as_element(), limit, searching=True)
     finally:

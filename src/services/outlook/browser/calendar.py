@@ -150,15 +150,17 @@ async def _open_existing_event(page: Page, target: OutlookEventTarget) -> Locato
     )
     await event.click(timeout=8000)
     editor = _editor(page)
-    if not await wait_visible(editor, timeout=1500):
-        details = visible(page.get_by_role("dialog")).filter(
-            has=page.get_by_text(target.title, exact=True)
+    details = visible(page.get_by_role("dialog")).filter(
+        has=page.get_by_text(target.title, exact=True)
+    )
+    edit = named(details, re.compile(r"^Edit(?: event)?$", re.I), "button")
+    if not await wait_visible(editor.or_(edit), timeout=8000):
+        raise OutlookError(
+            "Outlook did not show the editor or Edit control for the selected event."
         )
-        edit = await unique_control(
-            named(details, re.compile(r"^Edit(?: event)?$", re.I), "button"),
-            "an Edit control for the selected event",
-        )
-        await edit.click(timeout=8000)
+    if not await editor.is_visible():
+        control = await unique_control(edit, "an Edit control for the selected event")
+        await control.click(timeout=8000)
     title = await editor.locator(_TITLE).input_value(timeout=8000)
     if title.strip() != target.title:
         with suppress(BrowserError):

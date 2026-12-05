@@ -30,7 +30,11 @@ MAILBOX = """
   <button onclick="followup('send')">Reply</button>
   <button onclick="followup('reply-all')">Reply all</button>
   <button onclick="followup('forward')">Forward</button>
-  <button aria-label="Attachment notes.txt" oncontextmenu="attachmentMenu(event)">notes.txt</button>
+  <div role="listbox" aria-label="Download attachments">
+    <div role="option" aria-label="notes.txt 25 bytes" oncontextmenu="attachmentMenu(event)">
+      <span title="notes.txt">notes.txt</span>
+    </div>
+  </div>
 </section>
 <button onclick="document.querySelector('#folders').hidden = false">Move to</button>
 <button onclick="record('wrong-delete')">Delete</button>

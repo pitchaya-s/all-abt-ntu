@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import json
 import re
+from contextlib import suppress
 from typing import TYPE_CHECKING, Literal
 
 from shared.microsoft.login import _https_host
 
-from ..controls import named, notice, unique_control, wait_visible
-from .inbox import _LIST
+from ..controls import named, notice, unique_control, visible, wait_visible
+from .inbox import _LIST, _require_mail, message_row, seek_message_row
 from .messages import (
+    ATTACHMENT_OPTIONS,
     ATTACHMENT_SIZE,
+    _MESSAGE,
     compose_mail,
     fill_recipients,
     open_conversation,
+    open_mail,
     require_conversation,
     send_composed,
 )
@@ -40,43 +44,97 @@ def _menu_item(page: Page, name: str) -> Locator:
     return named(page, name, "menuitem", "option")
 
 
-def _message_row(page: Page, message_id: str) -> Locator:
-    return page.locator(
-        f':is({_LIST}) [role="option"][data-convid={json.dumps(message_id)}]'
+def _read_toggle(name: str) -> str:
+    return (
+        f':is(button, [role="button"]):is([title="{name}" i], [aria-label="{name}" i])'
+        ':not([role="option"] [role="option"] *)'
     )
+
+
+async def _verify_read_change(control: Locator, proof: Locator) -> bool:
+    from playwright.async_api import Error as BrowserError
+
+    # A timeout during the click can occur after Outlook receives it.
+    with suppress(BrowserError):
+        await control.click(timeout=3500)
+    try:
+        return await wait_visible(proof, timeout=3000)
+    except BrowserError:
+        return False
+
+
+async def _mark_list_row(row: Locator, state: str, action: str, inverse: str) -> bool:
+    if await row.count() != 1:
+        raise OutlookError("Outlook could not identify a single message row.")
+    page = row.page
+    label = row.and_(page.locator(f'[aria-label^="{state} " i]'))
+    toggle = page.locator(_read_toggle(action))
+    proof = row.filter(has=page.locator(_read_toggle(inverse))).or_(
+        label.filter(has_not=toggle)
+    )
+    if await proof.count():
+        return True
+
+    control = row.locator(_read_toggle(action))
+    if await control.count():
+        await row.hover(timeout=3500)
+    control = visible(control)
+    # Outlook can expose two inline buttons for the same action on hover.
+    if await control.count() != 1:
+        await row.click(button="right", timeout=3500)
+        selected = page.locator(
+            f':is({_LIST}):visible [role="option"][data-convid][aria-selected="true"]:visible'
+        )
+        if await selected.count() > await selected.and_(row).count():
+            await page.keyboard.press("Escape")
+            raise OutlookError(
+                "Outlook selected additional messages. Select one message first."
+            )
+        control = await unique_control(
+            named(page.get_by_role("menu"), action, "menuitem"),
+            f"the {action} menu item",
+            timeout=3000,
+        )
+    _require_mail(page)
+    return await _verify_read_change(control, proof)
 
 
 async def mark_read_state(
     page: Page, message_id: str, state: Literal["read", "unread"]
 ) -> OutlookMessageUpdate:
-    await open_conversation(page, message_id)
-    row = _message_row(page, message_id)
+    from playwright.async_api import Error as BrowserError
+
+    await open_mail(page)
+    _require_mail(page)
+    row = message_row(page, message_id)
     action = f"Mark as {state}"
     inverse = "Mark as unread" if state == "read" else "Mark as read"
-    proof = row.locator(
-        f'button[title="{inverse}" i], button[aria-label="{inverse}" i]'
-    )
-    label = row.and_(page.locator(f'[aria-label^="{state} " i]'))
-    if await proof.count() or await label.count():
-        return OutlookMessageUpdate(message_id=message_id, outcome=state)
-
-    toggle = row.locator(f'button[title="{action}" i], button[aria-label="{action}" i]')
-    if await toggle.count() == 1:
-        await row.hover(timeout=8000)
-    elif await row.count() == 1:
-        await row.click(button="right", timeout=8000)
-        toggle = _menu_item(page, action)
+    if await seek_message_row(page, row):
+        observed = await _mark_list_row(row, state, action, inverse)
     else:
-        outside_rows = page.locator(':not([role="option"] *)')
-        toggle = _button(page, action).and_(outside_rows)
-        proof = _button(page, inverse).and_(outside_rows)
-        if await proof.count() == 1:
-            return OutlookMessageUpdate(message_id=message_id, outcome=state)
-
-    control = await unique_control(toggle, f"the {action} control")
-    require_conversation(page, message_id)
-    await control.click(timeout=8000)
-    observed = await wait_visible(proof.or_(label))
+        # Opening a conversation can itself mark it as read. If Outlook loses
+        # the target or its controls after navigation, the state is uncertain.
+        observed = False
+        try:
+            await open_conversation(page, message_id)
+            if await row.count():
+                observed = await _mark_list_row(row, state, action, inverse)
+            else:
+                outside_message = page.locator(
+                    ':not([role="option"] *, [aria-label="Message body"] *)'
+                )
+                proof = _button(page, inverse).and_(outside_message)
+                observed = await proof.count() == 1
+                if not observed:
+                    control = await unique_control(
+                        _button(page, action).and_(outside_message),
+                        f"the {action} control",
+                        timeout=3000,
+                    )
+                    require_conversation(page, message_id)
+                    observed = await _verify_read_change(control, proof)
+        except (BrowserError, OutlookError):
+            _require_mail(page)
     return OutlookMessageUpdate(
         message_id=message_id, outcome=state if observed else "unconfirmed"
     )
@@ -228,8 +286,12 @@ async def download_attachment(
             rf"^(?:Attachment[\s,:]+)?{re.escape(attachment_name)}{ATTACHMENT_SIZE}$",
             re.I,
         )
+        native_card = page.locator(f"{_MESSAGE} {ATTACHMENT_OPTIONS}").filter(
+            has=page.get_by_title(attachment_name, exact=True)
+        )
         attachment = await unique_control(
-            page.get_by_role("button", name=attachment_label), "the named attachment"
+            native_card.or_(page.get_by_role("button", name=attachment_label)),
+            "the named attachment",
         )
         await attachment.click(button="right", timeout=8000)
         download = _menu_item(page, "Download").or_(_button(page, "Download"))

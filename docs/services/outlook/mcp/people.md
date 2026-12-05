@@ -17,7 +17,7 @@ Use the Outlook workspace for contact details, directory search, contact lists, 
 
 ### `outlook_list_contacts`
 
-List the personal contact names exposed in the current Outlook People list. Use an exact visible name as `target` for updating or deleting a contact. Advanced fields and directory results are available through the People workspace.
+List the personal contact names exposed in the current Outlook People list. The tool returns an empty array when Outlook shows that the list is empty. Use an exact visible name as `target` for updating or deleting a contact. Advanced fields and directory results are available through the People workspace.
 
 **Example arguments**
 

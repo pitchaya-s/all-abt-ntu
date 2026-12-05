@@ -57,20 +57,11 @@ def require_area(page: Page, area: OutlookArea) -> None:
 async def open_area(page: Page, area: OutlookArea) -> None:
     if area not in _AREA_URLS:
         raise OutlookError("Choose mail, calendar, people, tasks, or settings.")
-    if area == "settings" and area_of(page) not in ("mail", "settings"):
-        await page.goto(
-            _AREA_URLS["mail"], wait_until="domcontentloaded", timeout=20_000
-        )
-        await page.get_by_role("button", name="New mail", exact=True).first.wait_for(
-            timeout=12_000
-        )
     if _https_host(page.url) not in _WORKSPACE_HOSTS or area_of(page) != area:
         await page.goto(_AREA_URLS[area], wait_until="domcontentloaded", timeout=20_000)
     if area == "settings":
         settings = page.locator('[role="dialog"]:visible').or_(
-            page.locator('[role="heading"]:visible').filter(
-                has_text=re.compile(r"^Settings$", re.I)
-            )
+            page.get_by_role("heading", name=re.compile(r"^Settings$", re.I))
         )
         await settings.first.wait_for(timeout=12_000)
     elif area == "calendar":

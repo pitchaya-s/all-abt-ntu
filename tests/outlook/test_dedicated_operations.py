@@ -17,14 +17,49 @@ from shared.browser import chromium_installed
 SEARCH = """
 <button>New mail</button>
 <div role="treeitem" aria-label="Inbox folder, 17 unread messages" aria-selected="true">Inbox</div>
-<input role="combobox" aria-label="Search for email" aria-expanded="false">
+<div role="search">
+  <input role="combobox" aria-label="Search for email" aria-expanded="false">
+  <button id="submit-search" hidden onclick="submitQuery()">Search</button>
+</div>
 <button id="exit" hidden onclick="showInbox()">Exit search</button>
+<div id="read-menu" role="menu" hidden>
+  <button role="menuitem" onclick="changeReadState()"></button>
+</div>
 <main id="view"></main>
+<div id="reader"></div>
 <script>
 const view = document.querySelector('#view');
 const searchBox = document.querySelector('input');
+const searchButton = document.querySelector('#submit-search');
 const exit = document.querySelector('#exit');
+const menu = document.querySelector('#read-menu');
+const read = new Set();
+let target;
+let mount;
 let firstSubmit = true;
+function markLabel(id) {
+  return read.has(id) ? 'Mark as unread' : 'Mark as read';
+}
+function openReadMenu(event, id) {
+  event.preventDefault();
+  target = id;
+  menu.firstElementChild.innerText = markLabel(id);
+  menu.hidden = false;
+}
+function changeReadState() {
+  if (read.has(target)) read.delete(target);
+  else read.add(target);
+  menu.hidden = true;
+  mount();
+}
+function openResult(id) {
+  history.replaceState(null, "", "/mail/0/search/id/result-" + id);
+  setTimeout(() => {
+    document.querySelector("#reader").innerHTML =
+      '<section aria-label="Email message"><div aria-label="Message body">Body ' +
+      id + '</div></section>';
+  }, 60);
+}
 function showInbox() {
   exit.hidden = true;
   view.innerHTML = '<div role="listbox" aria-label="Message list">' +
@@ -37,26 +72,34 @@ function showResults() {
   const scroller = view.querySelector('[data-testid="virtuoso-scroller"]');
   const content = scroller.firstElementChild;
   const ids = [0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
-  function mount() {
+  mount = () => {
     const offset = Math.floor(scroller.scrollTop / 50);
     content.innerHTML = ids.slice(offset, offset + 4).map((id, index) =>
-      '<div role="option" aria-setsize="0" data-convid="result-' + id +
+      id === 10 && read.has(id) && searchBox.value === 'isread:no' ? '' :
+      '<div role="option" aria-setsize="0" oncontextmenu="openReadMenu(event,' + id +
+      ')" onclick="openResult(' + id + ')" data-convid="result-' + id +
       '" aria-label="Collapsed search result ' + id +
-      '" style="position:absolute; height:50px;top:' + ((offset + index) * 50) + 'px">Result ' + id + '</div>'
+      '" style="position:absolute; height:50px;top:' + ((offset + index) * 50) + 'px">Result ' + id +
+      '<button title="' + markLabel(id) + '">Toggle</button>' +
+      '<button aria-label="' + markLabel(id) + '">Toggle</button></div>'
     ).join('');
-  }
-  scroller.addEventListener('scroll', mount);
+  };
+  scroller.addEventListener('scroll', () => setTimeout(mount, 60));
   mount();
 }
-searchBox.addEventListener('keydown', event => {
-  if (event.key !== 'Enter') return;
-  if (firstSubmit) { firstSubmit = false; return; }
+function submitQuery() {
   const query = searchBox.value;
   exit.hidden = false;
   setTimeout(() => {
     if (query.includes('folder:')) view.innerHTML = "<p>We didn't find anything</p>";
     else showResults();
   }, 250);
+}
+searchBox.addEventListener('input', () => { searchButton.hidden = searchBox.value !== 'isread:yes'; });
+searchBox.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || !searchButton.hidden) return;
+  if (firstSubmit) { firstSubmit = false; return; }
+  submitQuery();
 });
 showInbox();
 </script>
@@ -66,12 +109,16 @@ showInbox();
 CALENDAR = """
 <button onclick="openEvent(true)">New event</button>
 <div role="grid"><button id="event" aria-label="Workshop, Monday at 9 AM"
-  onclick="openEvent(false)">Workshop</button></div>
+  onclick="showEvent()">Workshop</button></div>
 <div id="pane"></div><div role="status"></div>
 <script>
 const pane = document.querySelector("#pane");
 const status = document.querySelector('[role="status"]');
 let title = "Workshop";
+function showEvent() {
+  pane.innerHTML = '<div role="dialog"><h2></h2><button onclick="openEvent(false)">Edit</button></div>';
+  pane.querySelector("h2").textContent = title;
+}
 function openEvent(fresh) {
   pane.innerHTML = '<div role="dialog">' +
     '<input placeholder="Add a title for the event">' +
@@ -283,6 +330,101 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(empty["messages"], [])
             self.assertEqual(empty["total_in_view"], 0)
             self.assertTrue(empty["complete"])
+
+    async def test_marks_virtualized_search_row_and_handles_missing_proof(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/"): SEARCH}
+        async with self.connect(pages) as client:
+            results = await self.invoke(
+                client, "search_messages", query="isread:no", limit=25
+            )
+            target = results["messages"][-1]["message_id"]
+            for operation, state in (
+                ("mark_as_read", "read"),
+                ("mark_as_read", "read"),
+                ("mark_as_unread", "unread"),
+            ):
+                update = await self.invoke(client, operation, message_id=target)
+                self.assertEqual(update["outcome"], state)
+
+            hidden_target = results["messages"][-2]["message_id"]
+            update = await self.invoke(client, "mark_as_read", message_id=hidden_target)
+            self.assertEqual(update["outcome"], "unconfirmed")
+            results = await self.invoke(
+                client, "search_messages", query="result", limit=25
+            )
+            changed = next(
+                row for row in results["messages"] if row["message_id"] == hidden_target
+            )
+            self.assertIs(changed["unread"], False)
+
+    async def test_reads_virtualized_search_rows_without_reloading(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/"): SEARCH}
+        async with self.connect(pages) as client:
+            results = await self.invoke(
+                client, "search_messages", query="isread:yes", limit=25
+            )
+            first, last = results["messages"][0], results["messages"][-1]
+            for row, body in ((first, "Body 0"), (last, "Body 11"), (last, "Body 11")):
+                result = await self.invoke(
+                    client, "read_message", message_id=row["message_id"]
+                )
+                self.assertEqual(result["messages"][0]["body"], body)
+
+    async def test_empty_personal_contacts_reads_the_outlook_empty_state(self):
+        pages = {
+            ("outlook.cloud.microsoft", "/mail/0/"): "<button>New mail</button>",
+            ("outlook.office.com", "/people/"): """
+                <button>New contact</button>
+                <h1>Your contacts</h1>
+                <h2>You haven't added any contacts yet</h2>
+            """,
+        }
+        async with self.connect(pages) as client:
+            result = await self.invoke(client, "list_contacts")
+            self.assertEqual(result["contacts"], [])
+
+    async def test_inbox_switch_waits_for_the_new_folder_rows(self):
+        pages = {
+            ("outlook.cloud.microsoft", "/mail/0/"): """
+                <button>New mail</button>
+                <div role="treeitem" aria-selected="true">Sent Items</div>
+                <div role="treeitem" aria-selected="false" onclick="openInbox(this)">Inbox</div>
+                <div role="listbox" aria-label="Message list">
+                    <div role="option" data-convid="sent-mail">Sent mail</div>
+                </div>
+                <script>
+                history.replaceState(null, "", "/mail/0/sentitems/");
+                function openInbox(folder) {
+                    folder.previousElementSibling.ariaSelected = "false";
+                    folder.ariaSelected = "true";
+                    history.replaceState(null, "", "/mail/0/");
+                    setTimeout(() => {
+                        document.querySelector('[role=listbox]').innerHTML =
+                            '<div role="option" data-convid="inbox-mail">Inbox mail</div>';
+                    }, 60);
+                }
+                </script>
+            """,
+        }
+        async with self.connect(pages) as client:
+            result = await self.invoke(client, "list_inbox")
+            self.assertEqual(
+                [row["message_id"] for row in result["messages"]], ["inbox-mail"]
+            )
+
+    async def test_settings_opens_directly_from_tasks(self):
+        pages = {
+            ("outlook.cloud.microsoft", "/mail/0/"): "<button>New mail</button>",
+            ("to-do.office.com", "/tasks/"): "<button>Tasks</button>",
+            (
+                "outlook.cloud.microsoft",
+                "/mail/0/options/mail/layout",
+            ): "<h1>Settings</h1>",
+        }
+        async with self.connect(pages) as client:
+            await self.invoke(client, "workspace", area="tasks")
+            result = await self.invoke(client, "workspace", area="settings")
+            self.assertEqual(result["area"], "settings")
 
     async def test_full_body_continuation_and_collapsed_conversation(self):
         body = "Long email content. " * 1900 + "This is the exact end of the email."

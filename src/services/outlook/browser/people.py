@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 
 _CONTACTS = re.compile(r"^(?:Your |All )?Contacts(?: list)?$", re.I)
+_EMPTY_CONTACTS = re.compile(r"^You haven['’]t added any contacts yet[.!]?$", re.I)
 _FIELDS = {
     "first_name": re.compile(r"^First name$", re.I),
     "last_name": re.compile(r"^Last name$", re.I),
@@ -22,22 +23,29 @@ _FIELDS = {
 }
 
 
-async def _contacts(page: Page) -> Locator:
+async def _contacts(page: Page) -> Locator | None:
     await open_area(page, "people")
     tab = named(page, "Your contacts", "button", "link", "treeitem", "tab")
     if await tab.count() == 1:
         await tab.click(timeout=8000)
-    require_area(page, "people")
-    return await unique_control(
+    contacts = visible(
         named(page, _CONTACTS, "list", "listbox", "grid", "navigation").or_(
             page.locator('[data-testid="contacts-list"]')
-        ),
-        "the personal contacts list",
+        )
     )
+    empty = named(page, _EMPTY_CONTACTS, "heading")
+    if not await wait_visible(contacts.or_(empty), timeout=8000):
+        raise OutlookError("Outlook did not show the personal contacts list.")
+    require_area(page, "people")
+    if not await contacts.count():
+        return None
+    return await unique_control(contacts, "the personal contacts list")
 
 
 async def list_contacts(page: Page) -> OutlookContactList:
     contacts = await _contacts(page)
+    if contacts is None:
+        return OutlookContactList(contacts=[])
     labels = await visible(
         contacts.locator(
             ':is([role="option"], [role="row"]:not(:has([role="columnheader"])), [role="listitem"])'
@@ -52,6 +60,8 @@ async def list_contacts(page: Page) -> OutlookContactList:
 
 async def _select_contact(page: Page, target: str) -> Locator:
     contacts = await _contacts(page)
+    if contacts is None:
+        raise OutlookError("The personal contacts list is empty.")
     row = await unique_control(
         named(contacts, target, "option", "row", "listitem"), "the selected contact"
     )

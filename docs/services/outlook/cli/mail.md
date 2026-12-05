@@ -183,7 +183,7 @@ ntu outlook mark-read MESSAGE_ID
 
 #### Result
 
-The result gives `message_id` and an `outcome` of `read` or `unconfirmed`.
+The command uses the matching row in the current folder or search when available. It returns `message_id` with an `outcome` of `read` when Outlook shows the requested state, or `unconfirmed` when the state could not be verified.
 
 [Related MCP fields](../mcp/mail.md#outlook_mark_as_read)
 
@@ -207,7 +207,7 @@ ntu outlook mark-unread MESSAGE_ID
 
 #### Result
 
-The result gives `message_id` and an `outcome` of `unread` or `unconfirmed`.
+The command uses the matching row in the current folder or search when available. It returns `message_id` with an `outcome` of `unread` when Outlook shows the requested state, or `unconfirmed` when the state could not be verified.
 
 [Related MCP fields](../mcp/mail.md#outlook_mark_as_unread)
 

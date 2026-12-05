@@ -152,7 +152,7 @@ Run a native Outlook query and wait for its result list or a no-match state. An 
 
 ### `outlook_read_message`
 
-Open the conversation identified by `message_id` and read its rendered message bodies and attachment names. Opening a conversation can mark it as read. Use `next_message_offset` for the next page of messages and each message's `next_body_offset` for the rest of that body. A `null` body means Outlook could not expose the body through the reading pane.
+Read the conversation's rendered message bodies and attachment names. The tool can open a matching row in the current search or folder and reuse the reading pane for subsequent pages. Opening a conversation can mark it as read. Use `next_message_offset` for the next page of messages and each message's `next_body_offset` for the rest of that body. A `null` body means Outlook could not expose the body through the reading pane.
 
 **Example arguments**
 
@@ -185,7 +185,7 @@ Open the conversation identified by `message_id` and read its rendered message b
 
 ### `outlook_mark_as_read`
 
-Set the selected message or conversation to read. An observed read state yields `read`, including when the message was already read. Check the current mail listing if the result is `unconfirmed`.
+Set the selected message or conversation to read. The tool uses the matching row in the current folder or search when available, including rows that require scrolling. It returns `read` when Outlook shows the requested state, including when the message was already read. An `unconfirmed` result means Outlook did not show enough information to verify the state.
 
 **Example arguments**
 
@@ -211,7 +211,7 @@ Set the selected message or conversation to read. An observed read state yields 
 
 ### `outlook_mark_as_unread`
 
-Set the selected message or conversation to unread. An observed unread state yields `unread`, including when the message was already unread. Check the current mail listing if the result is `unconfirmed`.
+Set the selected message or conversation to unread. The tool uses the matching row in the current folder or search when available, including rows that require scrolling. It returns `unread` when Outlook shows the requested state, including when the message was already unread. An `unconfirmed` result means Outlook did not show enough information to verify the state.
 
 **Example arguments**
 

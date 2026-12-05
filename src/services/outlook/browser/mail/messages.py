@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 import re
+from asyncio import gather
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import quote, unquote, urlsplit
 
 from shared.microsoft.login import _https_host
 
 from ..controls import named, unique_control, visible, wait_visible
-from .inbox import read_inbox, read_search_results, search_baseline
+from .inbox import (
+    list_baseline,
+    message_row,
+    read_inbox,
+    read_search_results,
+    seek_message_row,
+)
 from ...models import (
     InboxSnapshot,
     OutlookConversation,
@@ -18,22 +25,39 @@ from ...models import (
     OutlookSendResult,
 )
 from ..session import OutlookError, _ENTRY_URL, _OUTLOOK_HOSTS
+from ..workspace import area_of
 
 if TYPE_CHECKING:
     from playwright.async_api import Locator, Page
 
 
 ATTACHMENT_SIZE = r"(?:[,\s]+\d+(?:[.,]\d+)?\s*(?:bytes?|[KMGT]?B))?"
+ATTACHMENT_OPTIONS = '[role="listbox"][aria-label*="attachment" i] [role="option"]'
 _ATTACHMENT_LABEL = re.compile(rf"^Attachment[\s,:]+(.+?){ATTACHMENT_SIZE}$", re.I)
 _MESSAGE = '[aria-label="Email message"]'
 _BODY = '[aria-label="Message body"], [data-testid="message-body"], iframe[title="Message body" i]'
+_RENDERED_BODY = f':is({_BODY}):not([role="textbox"], [contenteditable="true"])'
+_READER = f"{_MESSAGE}, {_RENDERED_BODY}"
+
+_CONVERSATION_READY = """({selector, previous, messageId}) => {
+    if (!location.pathname.startsWith('/mail/') ||
+        !decodeURIComponent(location.pathname).endsWith('/id/' + messageId)) return false;
+    return [...document.querySelectorAll(selector)].some(node =>
+        !previous.has(node) && node.getClientRects().length &&
+        getComputedStyle(node).visibility === 'visible'
+    );
+}"""
 
 
 async def open_mail(page: Page) -> None:
-    if _https_host(page.url) not in _OUTLOOK_HOSTS or not urlsplit(
-        page.url
-    ).path.startswith("/mail/"):
-        await page.goto(_ENTRY_URL, wait_until="domcontentloaded", timeout=20_000)
+    host = _https_host(page.url)
+    if (
+        host not in _OUTLOOK_HOSTS
+        or area_of(page) != "mail"
+        or not urlsplit(page.url).path.startswith("/mail/")
+    ):
+        url = f"https://{host}/mail/" if host in _OUTLOOK_HOSTS else _ENTRY_URL
+        await page.goto(url, wait_until="domcontentloaded", timeout=20_000)
 
 
 async def exit_search(page: Page) -> None:
@@ -94,6 +118,7 @@ async def search(page: Page, query: str, limit: int) -> InboxSnapshot:
                 "combobox", name=re.compile(r"^Search for email", re.I)
             ).or_(page.get_by_role("searchbox", name=re.compile(r"Search", re.I)))
         ).first
+        submit = named(page.get_by_role("search"), "Search", "button")
         exit_button = page.get_by_role("button", name="Exit search", exact=True)
         for attempt in range(2):
             await exit_search(page)
@@ -101,9 +126,12 @@ async def search(page: Page, query: str, limit: int) -> InboxSnapshot:
                 await box.blur(timeout=8000)
             await box.click(timeout=8000)
             await box.fill(query, timeout=8000)
-            previous = await search_baseline(page)
+            previous = await list_baseline(page)
             try:
-                await box.press("Enter", timeout=8000)
+                if not attempt and await submit.count() == 1:
+                    await submit.click(timeout=8000)
+                else:
+                    await box.press("Enter", timeout=8000)
                 if await wait_visible(exit_button, timeout=3000):
                     try:
                         return await read_search_results(page, limit, previous)
@@ -116,27 +144,65 @@ async def search(page: Page, query: str, limit: int) -> InboxSnapshot:
     raise OutlookError("Outlook did not display the search results.")
 
 
-def require_conversation(page: Page, message_id: str) -> None:
+def _conversation_is_selected(page: Page, message_id: str) -> bool:
     path = unquote(urlsplit(page.url).path)
-    if (
-        _https_host(page.url) not in _OUTLOOK_HOSTS
-        or not path.startswith("/mail/")
-        or not path.endswith("/id/" + message_id)
-    ):
+    return (
+        _https_host(page.url) in _OUTLOOK_HOSTS
+        and path.startswith("/mail/")
+        and path.endswith("/id/" + message_id)
+    )
+
+
+def require_conversation(page: Page, message_id: str) -> None:
+    if not _conversation_is_selected(page, message_id):
         raise OutlookError("Outlook did not open the requested conversation.")
 
 
 async def open_conversation(page: Page, message_id: str) -> None:
+    from playwright.async_api import Error as BrowserError
+
     await open_mail(page)
     host = _https_host(page.url)
     if host not in _OUTLOOK_HOSTS:
         raise OutlookError("Outlook sign-in is required.")
+
+    reader = visible(page.locator(_READER)).first
+    if _conversation_is_selected(page, message_id) and await reader.is_visible():
+        return
+    row = message_row(page, message_id)
+    if await seek_message_row(page, row) and await row.count() == 1:
+        previous = await page.evaluate_handle(
+            """selector => new Set([...document.querySelectorAll(selector)]
+                .filter(node => node.getClientRects().length &&
+                    getComputedStyle(node).visibility === 'visible'))""",
+            _READER,
+        )
+        try:
+            await row.click(timeout=3500)
+            ready = await page.wait_for_function(
+                _CONVERSATION_READY,
+                arg={
+                    "selector": _READER,
+                    "previous": previous,
+                    "messageId": message_id,
+                },
+                timeout=3500,
+            )
+        except BrowserError:
+            pass
+        else:
+            await ready.dispose()
+            require_conversation(page, message_id)
+            return
+        finally:
+            await previous.dispose()
+
     await page.goto(
         f"https://{host}/mail/0/inbox/id/{quote(message_id, safe='')}",
         wait_until="domcontentloaded",
         timeout=20_000,
     )
-    await visible(page.locator(f"{_MESSAGE}, {_BODY}")).first.wait_for(timeout=12_000)
+    await reader.wait_for(timeout=12_000)
     require_conversation(page, message_id)
 
 
@@ -193,7 +259,7 @@ async def conversation(
 ) -> OutlookConversation:
     """Read native rendered message bodies and return explicit continuations."""
     await open_conversation(page, message_id)
-    subject_control = page.locator('[id^="CONV_"][id$="_SUBJECT"]').first
+    subject_control = visible(page.locator('[id^="CONV_"][id$="_SUBJECT"]')).first
     subject = (
         (await subject_control.inner_text()).strip()
         if await subject_control.count()
@@ -201,28 +267,42 @@ async def conversation(
     )
     panes = visible(page.locator(_MESSAGE))
     if not await panes.count():
-        panes = visible(page.locator(_BODY)).and_(page.locator(f":not(:is({_BODY}) *)"))
+        panes = visible(page.locator(_RENDERED_BODY)).and_(
+            page.locator(f":not(:is({_BODY}) *)")
+        )
     total = await panes.count()
     stop = min(total, message_offset + message_limit)
     records = []
-    labels = []
+    attachments: list[str] = []
     for index in range(message_offset, stop):
         pane = panes.nth(index)
         body = await _message_body(pane)
         data = await pane.evaluate(
-            """pane => {
+            """(pane, attachmentOptions) => {
                 const text = selector => pane.querySelector(selector)?.innerText?.trim().slice(0, 800) || null;
+                const buttons = [...pane.querySelectorAll('button[aria-label], [role=button][aria-label], button[title]')]
+                    .filter(button => button.getClientRects().length)
+                    .map(button => button.getAttribute('aria-label') || button.title);
+                const options = [...pane.querySelectorAll(attachmentOptions)]
+                    .filter(card => card.getClientRects().length)
+                    .map(card => card.querySelector('[title]')?.getAttribute('title')?.trim())
+                    .filter(Boolean);
                 return {
                     sender: text('[id$="_FROM"]'),
                     received: text('[id$="_DATETIME"]'),
                     subject: text('[id$="_SUBJECT"]'),
-                    attachments: [...pane.querySelectorAll('button[aria-label], [role=button][aria-label], button[title]')]
-                        .filter(button => button.getClientRects().length)
-                        .map(button => button.getAttribute('aria-label') || button.title)
+                    attachment_labels: buttons,
+                    attachments: options
                 };
-            }"""
+            }""",
+            ATTACHMENT_OPTIONS,
         )
-        labels.extend(data.pop("attachments"))
+        attachments.extend(
+            match[1]
+            for label in data.pop("attachment_labels")
+            if (match := _ATTACHMENT_LABEL.fullmatch(label.strip()))
+        )
+        attachments.extend(data.pop("attachments"))
         data["subject"] = data["subject"] or subject
         limit = body_offset + body_limit
         records.append(
@@ -242,13 +322,7 @@ async def conversation(
         messages=records,
         message_offset=message_offset,
         next_message_offset=stop if stop < total else None,
-        attachments=list(
-            dict.fromkeys(
-                match[1]
-                for label in labels
-                if (match := _ATTACHMENT_LABEL.fullmatch(label.strip()))
-            )
-        ),
+        attachments=list(dict.fromkeys(attachments)),
     )
 
 
@@ -264,7 +338,7 @@ async def fill_recipients(page: Page, to: list[str]) -> None:
 
     for address in to:
         await recipient.click(timeout=8000)
-        await recipient.press_sequentially(address, delay=25, timeout=15_000)
+        await recipient.press_sequentially(address, timeout=15_000)
         exact_address = re.compile(
             r"(?<![\w.+@-])" + re.escape(address) + r"(?![\w.@-])", re.I
         )
@@ -316,9 +390,13 @@ async def send_composed(page: Page) -> Literal["sent", "unconfirmed"]:
         raise OutlookError("Outlook left the mailbox before sending.")
     await send.click(timeout=8000)
     try:
-        await page.get_by_text(
-            re.compile(r"^(?:Message sent|Your message was sent)\b", re.I)
-        ).first.wait_for(timeout=12_000)
+        # A receipt from a previous send can still be visible in the reading pane.
+        await gather(
+            send.wait_for(state="hidden", timeout=12_000),
+            page.get_by_text(
+                re.compile(r"^(?:Message sent|Your message was sent)\b", re.I)
+            ).first.wait_for(timeout=12_000),
+        )
     except BrowserTimeout:
         return "unconfirmed"
     return "sent"
