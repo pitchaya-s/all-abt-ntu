@@ -73,8 +73,6 @@ Read the current title, start and end times, and displayed time zones for a visi
 
 Create a timed personal appointment using Outlook's calendar editor. Supply local start and end times to the minute. The result echoes Outlook's displayed times and time zones. Check the calendar if the save is `unconfirmed`.
 
-The MCP host requests confirmation.
-
 **Example arguments**
 
 ```json
@@ -105,8 +103,6 @@ The MCP host requests confirmation.
 ### `outlook_update_calendar_event`
 
 Find the visible appointment by its exact label and verify its current title before editing. Supply the full new title, start time, and end time. Use the appointment's displayed time zones. Check the calendar if the update is `unconfirmed`.
-
-The MCP host requests confirmation.
 
 **Example arguments**
 
@@ -143,8 +139,6 @@ The MCP host requests confirmation.
 ### `outlook_delete_calendar_event`
 
 Delete a timed personal appointment selected by its exact label and current title. The result includes the appointment's details and the observed deletion outcome. Check the calendar if the result is `unconfirmed`.
-
-The MCP host requests confirmation.
 
 **Example arguments**
 

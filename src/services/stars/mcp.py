@@ -46,6 +46,5 @@ def register_personal_tools(registrar: ToolRegistrar, *, workflows=True) -> None
                 destructive_hint=True,
                 idempotent_hint=True,
                 open_world_hint=True,
-                confirmation="stars_save_stars_plan",
             ),
         )(client.save_stars_plan)

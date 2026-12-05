@@ -133,8 +133,6 @@ Unknown fields are not accepted.
 
 Update one displayed editable own-profile field through its native inline editor. Copy field_name from get_profile; bio addresses the live-profile description. Read-only, hidden and password fields are not editable. The server's field validation and permissions apply.
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |
@@ -161,8 +159,6 @@ Unknown fields are not accepted.
 
 Upload the explicitly selected local image as your own ServiceNow profile picture using the native file input. Requires an absolute path, a supported image MIME type and a file at most 20 MB. This changes your profile picture.
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |
@@ -188,8 +184,6 @@ Unknown fields are not accepted.
 
 Enable or disable your ServiceNow notification preference. Reads the current setting first; an already matching value is unchanged.
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |
@@ -214,8 +208,6 @@ Unknown fields are not accepted.
 ### `onestop_set_user_preference`
 
 Set an enabled own preference returned by get_profile. Use 'true'/'false' for booleans and published choice values for other settings; communication channels are comma-separated choice values. Disabled preferences and identity/MFA/certificate settings are excluded.
-
-MCP host confirmation is required before this action.
 
 **Inputs**
 

@@ -27,7 +27,7 @@ The CLI runs service operations directly. The MCP server exposes those services 
 - For an AI client, follow [MCP setup](mcp/index.md) and use the [tool reference](mcp/tools.md) or the MCP reference for a particular service. Tool pages describe inputs, outputs and limits.
 - Data commands with `--json` write the result to stdout for scripts; diagnostics go to stderr. Use `--refresh` where available to request fresh data instead of a cached result.
 
-Downloads and other changes ask for local confirmation. In MCP, the client must provide the confirmation requested by the server. One Stop applications, appointment bookings and checkout use single-command interactive workflows so their temporary state remains available until the workflow finishes.
+CLI downloads and changes ask for local confirmation. MCP clients apply their own approval settings before sending tool calls. The CLI runs One Stop applications, appointment bookings, and checkout as interactive commands so temporary state stays available during each workflow.
 
 ## Credentials
 

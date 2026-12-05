@@ -83,8 +83,6 @@ Download a Blackboard attachment or a file embedded in an Ultra Document to an e
 
 **Returns:** saved path, bytes written, and download time. Downloads never overwrite an existing file. Supported redirects stay on NTU or Blackboard delivery hosts. University cookies stay on NTULearn.
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |
@@ -115,8 +113,6 @@ Download a Kaltura video embedded in an NTULearn content item to a new local fil
 {"course_id":"_100_1","content_id":"_200_1","destination":"/path/to/lecture.mp4","max_mb":1000}
 ```
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |
@@ -141,8 +137,6 @@ Recursively save readable Blackboard attachments under destination/course_id wit
 **Inputs:** `course_id`, `destination` directory; optional traversal limits and refresh; `max_files` of 1–500 with default 100, `max_total_mb` of 1–500 with default 200, and `max_requests` with default 200.
 
 **Returns:** destination, file statuses of `downloaded`, `skipped_existing`, or `failed`, bytes written, and coverage/issues. Files are saved beneath `destination/course_id` using content-folder names and stable IDs. Downloads run as the tree is traversed. Existing regular files are skipped, symbolic-link directories are rejected, and files are never overwritten. Each download counts toward the total batch size limit.
-
-MCP host confirmation is required before this action.
 
 **Inputs**
 

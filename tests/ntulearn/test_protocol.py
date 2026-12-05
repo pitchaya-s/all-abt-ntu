@@ -8,7 +8,6 @@ from unittest.mock import patch
 from jsonschema import Draft202012Validator
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
-from mcp.types import ElicitResult
 
 from server import create_server
 
@@ -23,9 +22,6 @@ SERVER = Path(__file__).with_name("protocol_server.py")
 
 class ProtocolTests(unittest.IsolatedAsyncioTestCase):
     async def test_stdio_discovery_schemas_calls_and_errors(self):
-        async def approve(context, params):
-            return ElicitResult(action="accept", content={"confirm": True})
-
         with tempfile.TemporaryDirectory() as cwd:
             params = StdioServerParameters(
                 command=sys.executable,
@@ -36,7 +32,7 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
                     "PYTHON_KEYRING_BACKEND": "keyring.backends.null.Keyring",
                 },
             )
-            async with Client(params, elicitation_callback=approve) as client:
+            async with Client(params) as client:
                 listing = await client.list_tools()
                 self.assertEqual(
                     len([t for t in listing.tools if t.name.startswith("ntulearn_")]),

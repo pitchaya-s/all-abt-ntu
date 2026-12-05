@@ -5,7 +5,6 @@ import tempfile
 from pathlib import Path
 
 from mcp import Client
-from mcp.types import ElicitResult
 
 from server import create_server
 
@@ -18,13 +17,8 @@ mcp = create_server("personal")
 async def main():
     session = mcp.ntu_application.learn_session
 
-    async def approve_temp_download(context, params):
-        if "ntulearn_download_file" not in params.message:
-            return ElicitResult(action="decline")
-        return ElicitResult(action="accept", content={"confirm": True})
-
     try:
-        async with Client(mcp, elicitation_callback=approve_temp_download) as client:
+        async with Client(mcp) as client:
 
             async def call(name, **arguments):
                 reply = await client.call_tool(name, arguments)

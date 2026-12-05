@@ -4,7 +4,7 @@
 
 ## Attachments
 
-Attachment operations use a verified target, such as a request, draft, or knowledge article. Uploads are limited to the configured One Stop upload directory and require confirmation; downloads also require confirmation and an explicit destination.
+Attachment operations use a verified target, such as a request, draft, or knowledge article. Choose upload files from the configured One Stop upload directory. Provide an explicit local destination for downloads.
 
 ### `onestop_list_attachments`
 
@@ -33,8 +33,6 @@ Unknown fields are not accepted.
 
 Upload an explicitly selected file from the configured One Stop upload directory to the verified target. The default is the dedicated onestop-uploads folder in the app configuration directory; NTU_ONESTOP_UPLOAD_DIR can override it. Requires an absolute path and obeys the smaller of the source limit and 20 MB. Article-comment uploads are visible to the article audience. Never chooses files automatically.
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |
@@ -61,8 +59,6 @@ Unknown fields are not accepted.
 
 Download a listed attachment of the verified target to a new explicit absolute file path, up to 20 MB. Existing files and symbolic-link destinations are refused. Returns file size and SHA-256; does not execute or automatically open files.
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |
@@ -86,8 +82,6 @@ Unknown fields are not accepted.
 ### `onestop_delete_attachment`
 
 Delete an attachment only when it is listed on the verified target and native editing is allowed. Knowledge article assets and closed/read-only ticket attachments cannot be deleted.
-
-MCP host confirmation is required before this action.
 
 **Inputs**
 
@@ -114,8 +108,6 @@ Unknown fields are not accepted.
 ### `onestop_rename_attachment`
 
 Rename a listed editable attachment using the native attachment service. The new name cannot contain path separators or control characters.
-
-MCP host confirmation is required before this action.
 
 **Inputs**
 

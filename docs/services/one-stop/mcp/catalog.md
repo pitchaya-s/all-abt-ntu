@@ -114,8 +114,6 @@ Unknown fields are not accepted.
 
 Set a catalog item's favourite state through its category's native control. Both IDs must match a visible category item. Uses the desired state and verifies it against your favourites list.
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |

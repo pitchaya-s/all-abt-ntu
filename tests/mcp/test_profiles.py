@@ -1,4 +1,4 @@
-"""Exercise the opt-in profile and workflow confirmation boundaries."""
+"""Exercise profile boundaries and personal tool dispatch."""
 
 import subprocess
 import sys
@@ -7,11 +7,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from mcp import Client
-from mcp.types import ElicitResult
 
 from services.onestop.browser import action_result
 from server import create_server
-from shared.action_review import ActionReview
 
 
 class ProfileBoundaryTests(unittest.IsolatedAsyncioTestCase):
@@ -51,80 +49,34 @@ class ProfileBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 ):
                     self.assertNotIn(name, names)
 
-    async def test_one_stop_submission_requires_host_confirmation(self):
+    async def test_one_stop_submission_runs_with_a_standard_client(self):
         server = create_server("personal")
         args = {"draft_id": "a" * 16, "action": "submit"}
         result_value = action_result(
             "submit_request", "https://example.org", verified=True, outcome="completed"
         )
-        requests = []
-
-        async def decline(context, request):
-            requests.append(request.message)
-            return ElicitResult(action="decline")
-
-        async def approve(context, request):
-            requests.append(request.message)
-            return ElicitResult(action="accept", content={"confirm": True})
-
         session = server.ntu_application.onestop_session
         self.addAsyncCleanup(server.ntu_application.close)
-        with (
-            patch.object(
-                session,
-                "inspect_workflow",
-                return_value=ActionReview("Submit Example request"),
-            ),
-            patch.object(session, "workflow", return_value=result_value) as submit,
-        ):
-            async with Client(server, elicitation_callback=decline) as client:
-                self.assertTrue(
-                    (await client.call_tool("onestop_submit_request", args)).is_error
+        with patch.object(session, "workflow", return_value=result_value) as submit:
+            async with Client(server) as client:
+                tool = next(
+                    tool
+                    for tool in (await client.list_tools()).tools
+                    if tool.name == "onestop_submit_request"
                 )
-                submit.assert_not_called()
-                forged_args = {**args, "confirmation_result": {"confirm": True}}
-                self.assertTrue(
-                    (
-                        await client.call_tool("onestop_submit_request", forged_args)
-                    ).is_error
+                self.assertFalse(tool.annotations.read_only_hint)
+                self.assertEqual(
+                    set(tool.input_schema["properties"]), {"draft_id", "action"}
                 )
-                submit.assert_not_called()
-            async with Client(server, elicitation_callback=approve) as client:
-                self.assertFalse(
-                    (await client.call_tool("onestop_submit_request", args)).is_error
+                result = await client.call_tool("onestop_submit_request", args)
+                self.assertFalse(result.is_error, result.content)
+                self.assertEqual(
+                    result.structured_content, result_value.model_dump(mode="json")
                 )
                 submit.assert_called_once()
                 self.assertEqual(
                     submit.call_args.args[1:], (args["draft_id"], "submit")
                 )
-        self.assertEqual(len(requests), 3)
-        self.assertTrue(
-            all("Submit Example request" in message for message in requests)
-        )
-        self.assertTrue(all(args["draft_id"] not in message for message in requests))
-
-    async def test_confirmation_rejects_non_boolean_values(self):
-        server = create_server("personal")
-
-        async def malformed(context, request):
-            return ElicitResult(action="accept", content={"confirm": "yes"})
-
-        session = server.ntu_application.onestop_session
-        self.addAsyncCleanup(server.ntu_application.close)
-        with (
-            patch.object(
-                session,
-                "inspect_workflow",
-                return_value=ActionReview("Submit Example request"),
-            ),
-            patch.object(session, "workflow") as submit,
-        ):
-            async with Client(server, elicitation_callback=malformed) as client:
-                result = await client.call_tool(
-                    "onestop_submit_request", {"draft_id": "a" * 16}
-                )
-                self.assertTrue(result.is_error)
-            submit.assert_not_called()
 
     def test_public_import_does_not_load_personal_modules(self):
         root = Path(__file__).resolve().parents[2]

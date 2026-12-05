@@ -329,7 +329,7 @@ class OutlookClient:
             )
 
     async def workspace_action(self, action: OutlookAction) -> OutlookWorkspace:
-        """Operate one named Outlook control after confirmation and read the result."""
+        """Operate one named Outlook control and read the result."""
         async with self.session.operation() as browser:
             path = await interact(browser.page, action)
             result = await snapshot(

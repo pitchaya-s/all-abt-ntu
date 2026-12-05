@@ -11,7 +11,6 @@ assert(prefix, "Pass the npm installation prefix containing @modelcontextprotoco
 const require = createRequire(join(resolve(prefix), "package.json"));
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { StdioClientTransport } = require("@modelcontextprotocol/sdk/client/stdio.js");
-const { ElicitRequestSchema } = require("@modelcontextprotocol/sdk/types.js");
 const tests = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 for (const profile of ["public", "personal"]) {
   const profileCwd = await mkdtemp(join(tmpdir(), "ntu-profile-client-"));
@@ -29,7 +28,7 @@ for (const profile of ["public", "personal"]) {
     for (const name of [
       "stars_save_stars_plan", "ntulearn_download_file", "ntulearn_download_video", "onestop_upload_attachment",
     ]) {
-      assert(!names.has(name), `${profile} must not expose ${name}`);
+      assert.equal(names.has(name), profile === "personal", `${profile} exposure for ${name}`);
     }
   } finally {
     await profileClient.close();
@@ -42,13 +41,7 @@ const transport = new StdioClientTransport({
   args: [join(tests, "stars", "protocol_server.py")], cwd,
   env: { PYTHONPATH: join(tests, "..", "src"), PYTHON_KEYRING_BACKEND: "keyring.backends.null.Keyring" },
 });
-const client = new Client({ name: "ntu-typescript-test", version: "1.0" }, { capabilities: { elicitation: { form: {} } } });
-let confirmations = 0;
-client.setRequestHandler(ElicitRequestSchema, async request => {
-      assert(request.params.message.includes("stars save stars plan"));
-  confirmations++;
-  return { action: "accept", content: { confirm: true } };
-});
+const client = new Client({ name: "ntu-typescript-test", version: "1.0" });
 try {
   await client.connect(transport);
   const { tools } = await client.listTools();
@@ -84,7 +77,6 @@ try {
   } });
   assert(simulatedWrite.isError);
   assert(simulatedWrite.content[0].text.includes("Personal actions are disabled"));
-  assert.equal(confirmations, 1);
   assert.deepEqual((await client.listResources()).resources, []);
   assert.deepEqual((await client.listResourceTemplates()).resourceTemplates, []);
 } finally {

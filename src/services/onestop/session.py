@@ -194,14 +194,6 @@ class OneStopSession:
         """Serialize a whole portal workflow, including its ownership checks."""
         return self._run(self._workflow, function, args)
 
-    def inspect_workflow(self, function, *args):
-        """Review an existing local workflow without starting a new login."""
-
-        def inspect():
-            return function(self, self._credentials().revision, *args)
-
-        return self._run(inspect)
-
     def _workflow(self, function, args):
         credentials = self._credentials()
         try:

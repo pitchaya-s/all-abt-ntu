@@ -32,7 +32,7 @@ Attachment targets are discriminated objects:
 {"kind":"article_comment","article_id":"<32 hex characters>","comment_id":"<visible comment ID>"}
 ```
 
-Article assets are read-only. Comment files are editable only when the native menu permits it. Uploads, including profile pictures, use the dedicated `onestop-uploads` folder under the app configuration directory by default. Set `NTU_ONESTOP_UPLOAD_DIR` to an absolute directory to override it, or to an empty string to disable uploads. Files must be regular files directly inside the approved directory; the directory and upload file cannot be symbolic links. Uploads require host confirmation and obey the smaller of the native limit and 20 MB; downloads are capped at 20 MB and refuse existing files or symbolic-link destinations. Tools never choose upload files automatically. Discarding a draft does not delete uploaded server files; remove editable temporary attachments explicitly when needed.
+Article assets are read-only. Comment files are editable only when the native menu permits it. Uploads, including profile pictures, use the dedicated `onestop-uploads` folder under the app configuration directory by default. Set `NTU_ONESTOP_UPLOAD_DIR` to an absolute directory to override it, or to an empty string to disable uploads. Choose a regular file directly inside the approved directory. Path checks reject symbolic links for the directory and file. Uploads obey the smaller of the native limit and 20 MB. Downloads have a 20 MB limit and require new file paths. Use `delete_attachment` to remove editable temporary attachments before discarding a draft because uploaded files follow portal retention rules.
 
 ### Knowledge
 

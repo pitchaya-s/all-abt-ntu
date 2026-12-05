@@ -11,8 +11,6 @@ import json
 import secrets
 import time
 
-from shared.action_review import ActionReview
-
 from ..browser import action_result, commit, evaluate
 from ..models import (
     CartCheckout,
@@ -372,23 +370,8 @@ class CartService:
         return preview
 
     def submit_checkout(self, checkout_id: Token) -> ActionResult:
-        "Submit a reviewed cart checkout exactly once after checking account identity, expiry and unchanged cart contents. Returns the native request receipt. Accounts requiring an additional two-step form receive a portal handoff. Uncertain submissions must be inspected before another checkout."
+        "Submit a prepared cart checkout exactly once after checking account identity, expiry and unchanged cart contents. Returns the native request receipt. Accounts requiring an additional two-step form receive a portal handoff. Uncertain submissions must be inspected before another checkout."
         return self.session.workflow(self._submit_checkout, checkout_id)
-
-    def review_checkout(self, checkout_id):
-        return self.session.inspect_workflow(self._review_checkout, checkout_id)
-
-    def _review_checkout(self, session, revision, checkout_id):
-        entry = self._checkout(session, revision, checkout_id)
-        cart = entry["preview"]
-        items = ", ".join(
-            f"{item.quantity} × {item.title[:80]}" for item in cart.items[:3]
-        )
-        extra = f", and {len(cart.items) - 3} more" if len(cart.items) > 3 else ""
-        return ActionReview(
-            f"Submit the One Stop cart with {items}{extra}.",
-            [revision, entry["state"], cart.model_dump(mode="json")],
-        )
 
     def _checkout(self, session, revision, checkout_id):
         entry = session._checkouts.get(checkout_id)

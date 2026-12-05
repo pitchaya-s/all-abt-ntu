@@ -56,8 +56,6 @@ class LocalSession:
     def workflow(self, fn, *args):
         return fn(self, "revision", *args)
 
-    inspect_workflow = workflow
-
     def read(self, *args, **kwargs):
         return self.snapshot
 
@@ -373,27 +371,28 @@ class NativeWorkflowTests(unittest.TestCase):
         service.get(draft.draft_id)
         with self.assertRaisesRegex(OneStopError, "unknown, read-only"):
             service.update(draft.draft_id, {"unknown": "rejected"})
-        service.review(draft.draft_id)
+        service.get(draft.draft_id)
         with self.assertRaisesRegex(OneStopError, "Prepare a new draft"):
             service.update(draft.draft_id, {"kind": "changed", "unknown": "rejected"})
         self.assertTrue(self.page.is_closed())
-        for action in (service.review, service.submit):
+        for action in (service.get, service.submit):
             with self.assertRaisesRegex(OneStopError, "unavailable"):
                 action(draft.draft_id)
         self.session.before_write.assert_not_called()
 
-    def test_review_and_submission_detect_native_change_to_omitted_defaults(self):
+    def test_submission_detects_native_change_to_omitted_defaults(self):
         service, draft = self.form()
-        original = service.review(draft.draft_id)
+        service.get(draft.draft_id)
+        original_fingerprint = draft.form_fingerprint
         self.page.evaluate(
             "widgets[0].data.sc_cat_item._fields.locked.value='new-private-default'"
         )
         for _ in range(2):
             with self.assertRaisesRegex(OneStopError, "draft changed"):
                 service.submit(draft.draft_id)
-        updated = service.review(draft.draft_id)
-        self.assertNotEqual(original.state, updated.state)
-        self.assertNotIn("private-default", str(updated.state))
+        updated = service.get(draft.draft_id)
+        self.assertNotEqual(original_fingerprint, draft.form_fingerprint)
+        self.assertNotIn("private-default", updated.model_dump_json())
         self.session.before_write.assert_not_called()
 
     def test_native_submission_rechecks_answers_when_triggering_write(self):

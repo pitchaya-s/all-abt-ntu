@@ -69,7 +69,6 @@ def register_tools(registrar: ToolRegistrar) -> None:
             destructive_hint=True,
             idempotent_hint=False,
             open_world_hint=True,
-            confirmation="microsoft_auth_logout",
         ),
     )
     async def logout() -> MicrosoftAuthStatus:

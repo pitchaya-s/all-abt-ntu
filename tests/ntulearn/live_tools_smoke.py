@@ -7,7 +7,6 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 from mcp import Client
-from mcp.types import ElicitResult
 
 from server import create_server
 
@@ -96,13 +95,8 @@ async def check_community(call, courses):
 async def main(community_only=False):
     mcp = create_server("personal")
 
-    async def approve_temp_download(context, params):
-        if "ntulearn_download_course" not in params.message:
-            return ElicitResult(action="decline")
-        return ElicitResult(action="accept", content={"confirm": True})
-
     try:
-        async with Client(mcp, elicitation_callback=approve_temp_download) as client:
+        async with Client(mcp) as client:
             tools = {
                 tool.name: tool
                 for tool in (await client.list_tools()).tools

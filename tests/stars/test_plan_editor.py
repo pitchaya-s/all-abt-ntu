@@ -380,13 +380,6 @@ class PlanSessionTests(unittest.TestCase):
 
 class PlanMCPTests(unittest.IsolatedAsyncioTestCase):
     async def test_tool_schema_annotations_and_call(self):
-        from mcp.types import ElicitResult
-
-        async def approve(context, params):
-            self.assertIn("stars save stars plan", params.message)
-            self.assertIn("Plan 1", params.message)
-            return ElicitResult(action="accept", content={"confirm": True})
-
         reply = {
             "status": "saved",
             "academic_year": 2026,
@@ -399,7 +392,7 @@ class PlanMCPTests(unittest.IsolatedAsyncioTestCase):
             "services.stars.wish.session.WishSessionManager.save_stars_plan",
             return_value=reply,
         ) as save:
-            async with Client(mcp, elicitation_callback=approve) as client:
+            async with Client(mcp) as client:
                 tool = next(
                     t
                     for t in (await client.list_tools()).tools

@@ -9,7 +9,6 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from mcp import Client
-from mcp.types import ElicitResult
 
 from server import create_server
 from services.outlook.browser.session import OutlookBrowser
@@ -113,19 +112,13 @@ async function save() {
 
 
 class OutlookMailActionTests(unittest.IsolatedAsyncioTestCase):
-    async def test_confirmed_tool_calls_use_the_selected_mail_and_native_actions(self):
+    async def test_tool_calls_use_the_selected_mail_and_native_actions(self):
         if not chromium_installed():
             if os.environ.get("NTU_TEST_REQUIRE_CHROMIUM") == "1":
                 self.fail("Chromium is required for Outlook mail actions")
             self.skipTest("Optional Chromium is unavailable")
 
         performed = []
-        confirmations = []
-        approved = False
-
-        async def confirm(context, request):
-            confirmations.append(request.message)
-            return ElicitResult(action="accept", content={"confirm": approved})
 
         async def route_mail(route):
             path = urlsplit(route.request.url).path
@@ -158,11 +151,7 @@ class OutlookMailActionTests(unittest.IsolatedAsyncioTestCase):
                 ),
                 TemporaryDirectory() as local,
             ):
-                async with Client(server, elicitation_callback=confirm) as client:
-                    declined = await client.call_tool("outlook_delete_message", message)
-                    self.assertTrue(declined.is_error)
-                    self.assertEqual(performed, [])
-                    approved = True
+                async with Client(server) as client:
                     opened = await client.call_tool("outlook_read_message", message)
                     self.assertFalse(opened.is_error, opened.content)
                     self.assertEqual(
@@ -244,7 +233,6 @@ class OutlookMailActionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(existing.is_error)
                     self.assertEqual(output_file.read_text(), "Attachment fixture")
 
-        self.assertIn(MESSAGE_ID, confirmations[0])
         self.assertEqual(
             performed[:5],
             ["read|", "unread|", "move|Archive", "move|Deleted Items", "move|Projects"],

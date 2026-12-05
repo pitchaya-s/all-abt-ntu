@@ -1,6 +1,6 @@
 # MCP tools
 
-The local MCP server runs with `ntu mcp` and requires the `mcp` package extra. MCP setup and tool management also require the `cli` extra. The hosted server provides public, read-only tools. Personal tools require the personal profile; actions and downloads require host confirmation. Choose a tool name for its input and output details. “No” in the credentials column means the tool does not read saved credentials; the tool may still require the personal profile. See the [CLI command reference](../cli/commands.md) for direct commands.
+The local MCP server runs with `ntu mcp` and requires the `mcp` package extra. MCP setup and tool management also require the `cli` extra. The hosted server provides public, read-only tools. Personal tools require the personal profile. Choose a tool name for its input and output details. The credentials column describes whether the tool reads saved credentials. Use the terminal reference for direct commands. [CLI command reference](../cli/commands.md)
 
 ## STARS
 
@@ -58,7 +58,7 @@ See the [NTULearn guide](../services/ntulearn/mcp/index.md) for details, paramet
 | --- | --- | --- |
 | `microsoft_auth_start` | Open Microsoft sign-in through Outlook and report the verification method when prompted. Accepts optional `remember` (default `false`) | Yes |
 | `microsoft_auth_status` | Report the local sign-in state and whether an account has a saved profile | Yes |
-| `microsoft_auth_logout` | Remove the current account's saved Microsoft profile after confirmation | Yes |
+| `microsoft_auth_logout` | Remove the current account's saved Microsoft profile | Yes |
 
 These tools are available by default in the personal profile. A response can contain `state`, `method`, `remembered`, and an `error` message. If the state is `signing_in`, check `microsoft_auth_status` for the result. `remembered` describes the saved profile. Microsoft can require a fresh sign-in before that profile can be used again.
 
@@ -100,7 +100,7 @@ Report the verification method when provided and have the user run `ntu auth mic
 | [`outlook_set_task_completion`](../services/outlook/mcp/tasks.md#outlook_set_task_completion) | Mark a selected Microsoft To Do task as complete or reopen it | Yes |
 | [`outlook_delete_task`](../services/outlook/mcp/tasks.md#outlook_delete_task) | Delete a selected task from its Microsoft To Do list | Yes |
 | [`outlook_workspace`](../services/outlook/mcp/workspace.md#outlook_workspace) | Open an Outlook workspace and inspect named controls | Yes |
-| [`outlook_workspace_action`](../services/outlook/mcp/workspace.md#outlook_workspace_action) | Operate one named Outlook control after confirmation and read the result | Yes |
+| [`outlook_workspace_action`](../services/outlook/mcp/workspace.md#outlook_workspace_action) | Operate one named Outlook control and read the result | Yes |
 
 ## CareerAxis
 

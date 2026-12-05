@@ -13,8 +13,6 @@ import secrets
 import time
 from urllib.parse import urlsplit
 
-from shared.action_review import ActionReview
-
 from ..browser import action_result, commit, evaluate, picker_query
 from ..models import (
     DraftField,
@@ -72,8 +70,6 @@ class Draft:
     receipt: object = None
     slots: dict = field(default_factory=dict)
     appointment_selected: bool = False
-    selected_slot_id: str | None = None
-    attachment_revision: int = 0
     edit_revision: int = 0
     form_fingerprint: str | None = None
 
@@ -212,7 +208,6 @@ def apply_values(draft, values):
             )
     draft.slots.clear()
     draft.appointment_selected = False
-    draft.selected_slot_id = None
     return preview(draft)
 
 
@@ -318,35 +313,10 @@ class FormService:
         draft_id: Token,
         action: Literal["submit", "add_to_cart", "save_favourite"] = "submit",
     ) -> ActionResult:
-        "Execute a native action on a reviewed local draft: submit a real request, add it to your cart, or save it to favourites when that button is offered. Uses native form validation and one submission attempt. Reusing a completed draft returns its receipt. An uncertain result must be checked in the portal before another submission."
+        "Execute a native action on a prepared local draft: submit a real request, add it to your cart, or save it to favourites when that button is offered. Uses native form validation and one submission attempt. Reusing a completed draft returns its receipt. An uncertain result must be checked in the portal before another submission."
         if action not in {"submit", "add_to_cart", "save_favourite"}:
             raise OneStopError("Unsupported request draft action.")
         return self.session.workflow(self._submit, draft_id, action)
-
-    def review(self, draft_id, action="submit", slot_id=None):
-        return self.session.inspect_workflow(self._review, draft_id, action, slot_id)
-
-    def _review(self, session, revision, draft_id, action, slot_id):
-        draft = draft_for(session, revision, draft_id, editable=False)
-        info = preview(draft) if draft.state == "prepared" else draft.preview
-        if info is None:
-            raise OneStopError("Inspect the request draft before submitting it.")
-        slot = draft.slots.get(slot_id or draft.selected_slot_id)
-        if slot_id and slot is None and draft.state == "prepared":
-            raise OneStopError("Choose a slot from the draft's current availability.")
-        when = f" at {slot['window']['start']}" if slot else ""
-        return ActionReview(
-            f"{action.replace('_', ' ').capitalize()} {info.title}{when}.",
-            [
-                revision,
-                draft.state,
-                info.model_dump(mode="json"),
-                slot,
-                draft.attachment_revision,
-                draft.edit_revision,
-                draft.form_fingerprint,
-            ],
-        )
 
     def _submit(self, session, revision, draft_id, action):
         draft = draft_for(session, revision, draft_id, editable=False)

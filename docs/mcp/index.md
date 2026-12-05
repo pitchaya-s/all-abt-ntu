@@ -59,7 +59,7 @@ Profiles limit which tools a local server can offer:
 - **public:** public information only.
 - **personal** includes public and authenticated tools. Actions and downloads are available by default. Set `ntu config set tools.write false` for a read-only personal server.
 
-Setup saves your choice, so you do not need to pass `--profile` normally. The optional flag overrides the saved profile for a particular invocation; disabled tools remain disabled. Actions and downloads require MCP host confirmation; configure your client to show these requests, since a host may answer automatically.
+Setup saves your profile. Pass `--profile` to override it for a particular invocation. Your tool selection still applies. MCP clients can apply their own approval settings before sending an action or download call.
 
 ## Codex
 

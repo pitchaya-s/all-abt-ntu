@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 from pydantic import TypeAdapter
 
 from ..browser import action_result, commit, evaluate
-from ..services.forms import Draft, draft_for
+from ..services.forms import draft_for
 from ..models import (
     Attachment,
     Attachments,
@@ -39,7 +39,6 @@ class FileContext:
     max_bytes: int
     max_files: int | None = None
     comment: bool = False
-    draft: Draft | None = None
 
 
 def native_files(page, table, record_id):
@@ -124,7 +123,6 @@ class AttachmentService:
                 data["allowed"],
                 data["allowed"],
                 min(MAX_BYTES, int(float(data["max_mb"] or 20) * 1024 * 1024)),
-                draft=draft,
             )
         page, article_id = self.knowledge._open(session, target.article_id)
         if target.kind == "article":
@@ -264,8 +262,6 @@ class AttachmentService:
                 context.page.wait_for_load_state("networkidle", timeout=15000)
             return file_id
 
-        if context.draft:
-            context.draft.attachment_revision += 1
         file_id = commit(session, revision, perform)
         return action_result(
             "upload_attachment",
@@ -362,8 +358,6 @@ class AttachmentService:
             raise OneStopError(
                 "This attachment is not deletable on the verified resource."
             )
-        if context.draft:
-            context.draft.attachment_revision += 1
         commit(
             session,
             revision,
@@ -411,8 +405,6 @@ class AttachmentService:
             raise OneStopError(
                 "This attachment is not editable on the verified resource."
             )
-        if context.draft:
-            context.draft.attachment_revision += 1
         commit(
             session,
             revision,

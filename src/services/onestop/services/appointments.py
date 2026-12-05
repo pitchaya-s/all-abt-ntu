@@ -140,7 +140,6 @@ class AppointmentService:
         )
         draft.slots.clear()
         draft.appointment_selected = False
-        draft.selected_slot_id = None
         slots = []
         for window in result["slots"]:
             token = secrets.token_urlsafe(18)
@@ -182,7 +181,6 @@ class AppointmentService:
         self._calendar(draft)
         draft.edit_revision += 1
         draft.appointment_selected = False
-        draft.selected_slot_id = None
         evaluate(
             draft.page,
             r"""
@@ -199,17 +197,11 @@ class AppointmentService:
         )
         draft.page.wait_for_load_state("networkidle", timeout=20000)
         draft.appointment_selected = True
-        draft.selected_slot_id = slot_id
         return preview(draft)
 
     def book(self, draft_id: Token, slot_id: Token | None = None) -> ActionResult:
-        "Book an appointment by optionally selecting a verified slot and submitting the reviewed native catalog draft once. All native mandatory questions must be complete. Reusing a completed draft returns its receipt; uncertain bookings are never auto-retried."
+        "Book an appointment by optionally selecting a verified slot and submitting the prepared native catalog draft once. Complete all mandatory questions first. Reusing a completed draft returns its receipt. Check the portal before retrying an uncertain booking."
         return self.session.workflow(self._book, draft_id, slot_id)
-
-    def review_booking(self, draft_id, slot_id=None):
-        return self.forms.review(
-            draft_id, action="book appointment for", slot_id=slot_id
-        )
 
     def _book(self, session, revision, draft_id, slot_id):
         draft = draft_for(session, revision, draft_id, editable=False)

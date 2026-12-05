@@ -49,8 +49,6 @@ Open the named To Do list and return its visible tasks and controls. Omit `list_
 
 Add a task to the named or current To Do list. The tool reports `created` after the task appears. Check the list for the task if the result is `unconfirmed`.
 
-The MCP host requests confirmation.
-
 **Example arguments**
 
 ```json
@@ -76,8 +74,6 @@ The MCP host requests confirmation.
 ### `outlook_rename_task`
 
 Change the title of one visible task in the named or current list. Supply the current title and the replacement. The result reports the replacement title and update outcome.
-
-The MCP host requests confirmation.
 
 **Example arguments**
 
@@ -110,8 +106,6 @@ The MCP host requests confirmation.
 
 Set the selected task's completion state to `true` for completed or `false` to reopen it. To reopen a hidden task, expand the completed section first. If Outlook shows that the state already matches, the tool returns the corresponding outcome without toggling it.
 
-The MCP host requests confirmation.
-
 **Example arguments**
 
 ```json
@@ -138,8 +132,6 @@ The MCP host requests confirmation.
 ### `outlook_delete_task`
 
 Delete one task identified by its title in the named or current list. Check the list if the deletion is `unconfirmed`.
-
-The MCP host requests confirmation.
 
 **Example arguments**
 

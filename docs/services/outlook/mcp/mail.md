@@ -146,7 +146,7 @@ Run a query through Outlook's search box and read the loaded result rows. Use a 
 
 ### `outlook_read_message`
 
-Open the conversation identified by `message_id` and read its rendered message bodies and attachment names. Opening a conversation can mark it as read, so the MCP host requests confirmation. Use `next_message_offset` for the next page of messages and each message's `next_body_offset` for the rest of that body. A `null` body means Outlook could not expose the body through the reading pane.
+Open the conversation identified by `message_id` and read its rendered message bodies and attachment names. Opening a conversation can mark it as read. Use `next_message_offset` for the next page of messages and each message's `next_body_offset` for the rest of that body. A `null` body means Outlook could not expose the body through the reading pane.
 
 **Example arguments**
 
@@ -181,8 +181,6 @@ Open the conversation identified by `message_id` and read its rendered message b
 
 Set the selected message or conversation to read. An observed read state yields `read`, including when the message was already read. Check the current mail listing if the result is `unconfirmed`.
 
-The MCP host requests confirmation.
-
 **Example arguments**
 
 ```json
@@ -209,8 +207,6 @@ The MCP host requests confirmation.
 
 Set the selected message or conversation to unread. An observed unread state yields `unread`, including when the message was already unread. Check the current mail listing if the result is `unconfirmed`.
 
-The MCP host requests confirmation.
-
 **Example arguments**
 
 ```json
@@ -236,8 +232,6 @@ The MCP host requests confirmation.
 ### `outlook_move_message`
 
 Move the selected message or conversation to one unique folder offered by Outlook's Move to menu. Supply the exact destination name. Check the destination if the result is `unconfirmed`.
-
-The MCP host requests confirmation.
 
 **Example arguments**
 
@@ -266,8 +260,6 @@ The MCP host requests confirmation.
 
 Move the selected message or conversation to Archive. A verified move returns `moved` with `Archive` as the folder. Check Archive if the result is `unconfirmed`.
 
-The MCP host requests confirmation.
-
 **Example arguments**
 
 ```json
@@ -293,8 +285,6 @@ The MCP host requests confirmation.
 ### `outlook_delete_message`
 
 Move the selected message or conversation to Deleted Items. A verified move returns `moved` with `Deleted Items` as the folder. Check Deleted Items if the result is `unconfirmed`.
-
-The MCP host requests confirmation.
 
 **Example arguments**
 
@@ -322,8 +312,6 @@ The MCP host requests confirmation.
 
 Compose and send a plain-text reply from the selected conversation. Use `reply_all` to choose Outlook's Reply all action. Outlook supplies the recipients and any quoted content. Check Sent Items if the result is `unconfirmed`.
 
-The MCP host requests confirmation.
-
 **Example arguments**
 
 ```json
@@ -350,8 +338,6 @@ The MCP host requests confirmation.
 ### `outlook_forward_message`
 
 Forward the selected message to the supplied recipients using Outlook's address picker. An optional plain-text note appears above the forwarded content. Check Sent Items if the result is `unconfirmed`.
-
-The MCP host requests confirmation.
 
 **Example arguments**
 
@@ -387,8 +373,6 @@ The MCP host requests confirmation.
 
 Create a plain-text draft with the supplied recipients, subject, and body. `saved` means Outlook confirmed the save to Drafts. Check Drafts if the result is `unconfirmed`.
 
-The MCP host requests confirmation.
-
 **Example arguments**
 
 ```json
@@ -423,8 +407,6 @@ The MCP host requests confirmation.
 
 Download one attachment named by Outlook. Use the exact displayed filename and a new file path whose parent directory already exists on the MCP server's machine. The result gives the absolute path where the attachment was saved.
 
-The MCP host requests confirmation.
-
 **Example arguments**
 
 ```json
@@ -456,8 +438,6 @@ The MCP host requests confirmation.
 ### `outlook_send_message`
 
 Send a plain-text email once Outlook resolves the supplied recipient addresses. The tool reports `sent` when it observes Outlook's send confirmation. Check Sent Items before retrying an `unconfirmed` result.
-
-The MCP host requests confirmation.
 
 **Example arguments**
 

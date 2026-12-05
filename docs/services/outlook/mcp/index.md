@@ -4,7 +4,7 @@
 
 Outlook tools run in the local personal MCP profile and can reuse the shared Microsoft browser profile. Manage that sign-in with the separate `microsoft_auth_*` tools. Outlook mail and workspace content returned by these tools is visible to the MCP client. [Microsoft sign-in tools](../../../mcp/tools.md#microsoft-sign-in)
 
-All Outlook tools are enabled by default in the personal profile. Set `tools.write` to `false` to hide the tools that require confirmation, including opening a message. Use `ntu mcp --profile personal tools disable TOOL_NAME` to hide an individual tool. Restart the local server to apply the selection. [MCP tool configuration](../../../mcp/configuration.md)
+All Outlook tools are enabled by default in the personal profile. Set `tools.write` to `false` to hide tools with side effects, including opening a message. Use `ntu mcp --profile personal tools disable TOOL_NAME` to hide an individual tool. Restart the local server to apply the selection. [MCP tool configuration](../../../mcp/configuration.md)
 
 Each tool has an argument example and tables for its inputs and structured output. Replace uppercase placeholders with values returned by a listing or workspace inspection. An `unconfirmed` outcome means Outlook did not show enough evidence to verify the action. Check the relevant folder, appointment, contact list, or task list before retrying.
 

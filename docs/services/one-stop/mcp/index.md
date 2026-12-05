@@ -2,7 +2,7 @@
 
 [Service overview](../index.md) · [CLI reference](../cli/index.md) · [MCP data types](types.md)
 
-Choose a workflow to inspect its tools, inputs, outputs, and constraints. Personal tools require the local personal profile; write and download operations require MCP host confirmation.
+Choose a workflow to inspect its tools, inputs, outputs, and constraints. Personal tools use the local personal profile.
 
 - [Catalog and access](catalog.md) — 5 tools
 - [Knowledge](knowledge.md) — 13 tools

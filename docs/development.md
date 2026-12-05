@@ -79,7 +79,7 @@ src/
     └── attachments/        Verified attachment actions and safe local-file handling
 tests/
 ├── cli/                    CLI commands, setup, and authentication
-├── mcp/                    MCP profiles, confirmation, and SDK interoperability
+├── mcp/                    MCP profiles, dispatch, and SDK interoperability
 ├── shared/                 Credentials, caching, HTTP, and application lifecycle
 ├── hosted/                 Public HTTP protocol, isolation, and deployment checks
 ├── careeraxis/             CareerAxis tests and synthetic fixtures

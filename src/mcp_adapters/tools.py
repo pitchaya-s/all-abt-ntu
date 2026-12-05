@@ -11,7 +11,6 @@ from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp.types import ToolAnnotations
 from pydantic import ValidationError
 
-from mcp_adapters.confirmation import confirmed_tool
 from shared.errors import OperationError, invalid_arguments, unexpected_error
 from shared.http import request_budget
 
@@ -38,11 +37,8 @@ class ToolPolicy:
     idempotent_hint: Optional[bool] = None
     destructive_hint: Optional[bool] = None
     open_world_hint: Optional[bool] = None
-    confirmation: Optional[str] = None
     failure_message: Optional[str] = None
     uncertain_message: Optional[str] = None
-    review: Any = None
-    serialize_reviewed: Any = None
 
 
 class ToolRegistrar(Protocol):
@@ -88,8 +84,7 @@ def bind_argument(function, argument):
 
 
 def translate_errors(function, name, *, failure_message=None, scope=nullcontext):
-    # MCP resolves confirmation from annotations assigned by confirmed_tool.
-    # Python 3.14's default wraps copies the annotation producer instead.
+    # Keep annotations explicitly assigned by bind_argument on Python 3.14.
     preserve_annotations = wraps(
         function, assigned=(*WRAPPER_ASSIGNMENTS, "__annotations__")
     )
@@ -142,22 +137,12 @@ class MCPAdapter:
         def register(function):
             if self.public_only and annotations.read_only_hint is not True:
                 raise ValueError("Public MCP registrations must be read-only.")
-            confirmation = annotations.confirmation
-            scope = getattr(self.app, "operation", nullcontext)
-            if confirmation:
-                function = confirmed_tool(
-                    function,
-                    confirmation,
-                    review=annotations.review,
-                    serialize=annotations.serialize_reviewed,
-                    scope=scope,
-                )
             function = translate_errors(
                 function,
                 name,
                 failure_message=annotations.uncertain_message
                 or annotations.failure_message,
-                scope=scope,
+                scope=getattr(self.app, "operation", nullcontext),
             )
             return self.server.tool(
                 name=name,

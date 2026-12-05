@@ -235,9 +235,7 @@ Unknown fields are not accepted.
 
 ### `onestop_submit_request`
 
-Execute a native action on a reviewed local draft: submit a real request, add it to your cart, or save it to favourites when that button is offered. Uses native form validation and one submission attempt. Reusing a completed draft returns its receipt. An uncertain result must be checked in the portal before another submission.
-
-MCP host confirmation is required before this action.
+Use a prepared local draft to submit a request, add it to your cart, or save it to favourites when the native form offers the action. The tool validates the form and makes one submission attempt. Reusing a completed draft returns its receipt. Check the portal before repeating an uncertain submission.
 
 **Inputs**
 
@@ -265,8 +263,6 @@ Unknown fields are not accepted.
 
 Post a real additional comment to a verified own ticket/item when its current native state permits replying. Sends only to the comments journal, never work notes. Do not repeat an uncertain reply; inspect activity first.
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |
@@ -293,8 +289,6 @@ Unknown fields are not accepted.
 ### `onestop_take_request_action`
 
 Execute a state action currently offered by the native own-ticket page. Read get_request_activity.available_actions first. Does not invent unavailable close/reopen/solution actions or accept arbitrary state/table values.
-
-MCP host confirmation is required before this action.
 
 **Inputs**
 

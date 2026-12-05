@@ -4,7 +4,7 @@
 
 ## Knowledge
 
-Knowledge articles and comments are visible to their permitted audience. Reading and searching are distinct from posting, rating, subscribing, or other changes, which require host confirmation.
+Knowledge articles and comments are visible to their permitted audience. Posting, rating, and subscribing update the One Stop portal.
 
 ### `onestop_search_knowledge`
 
@@ -133,8 +133,6 @@ Unknown fields are not accepted.
 
 Publish plain-text feedback to a knowledge article, or reply to a visible parent comment. This is visible to the article's audience. Use only when the user requests publication; returns the server's comment receipt. Attach files afterward using an article_comment attachment target.
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |
@@ -162,8 +160,6 @@ Unknown fields are not accepted.
 
 Delete a visible article comment only when the native menu permits deletion by the current user. This removes published content; it never accepts an unrelated comment ID.
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |
@@ -189,8 +185,6 @@ Unknown fields are not accepted.
 ### `onestop_set_article_comment_like`
 
 Like or unlike a visible knowledge comment using a desired state. A matching current state is unchanged.
-
-MCP host confirmation is required before this action.
 
 **Inputs**
 
@@ -218,8 +212,6 @@ Unknown fields are not accepted.
 ### `onestop_rate_article`
 
 Submit a 1–5 star knowledge rating when the native control is enabled. Low ratings can require reason_id from get_article_feedback and optional details; this can create a native feedback task. Does not retry rate-limited or uncertain submissions.
-
-MCP host confirmation is required before this action.
 
 **Inputs**
 
@@ -249,8 +241,6 @@ Unknown fields are not accepted.
 
 Submit helpful/not-helpful feedback only when the article offers that native control. Negative feedback may require a published reason and create a native feedback task.
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |
@@ -279,8 +269,6 @@ Unknown fields are not accepted.
 
 Flag a knowledge article with the user's explanation when the native flag control is available. Sends feedback to the knowledge owners.
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |
@@ -306,8 +294,6 @@ Unknown fields are not accepted.
 ### `onestop_set_article_subscription`
 
 Subscribe/unsubscribe to article updates. An inherited knowledge-base subscription can only be removed with include_knowledge_base=true, which affects the whole knowledge base. Use that option only when the user explicitly requests that broader change.
-
-MCP host confirmation is required before this action.
 
 **Inputs**
 
@@ -336,8 +322,6 @@ Unknown fields are not accepted.
 
 Set an article's native favourite state when its Favourite control is enabled. Reads current state and avoids toggling an already matching value.
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |
@@ -363,8 +347,6 @@ Unknown fields are not accepted.
 ### `onestop_send_article_to_self`
 
 Send this article to your registered email/SMS channel using the native Send to myself action. Use only after the user explicitly requests sending; no alternate recipient is accepted. Acknowledgement does not guarantee delivery.
-
-MCP host confirmation is required before this action.
 
 **Inputs**
 

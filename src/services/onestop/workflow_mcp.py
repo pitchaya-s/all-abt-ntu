@@ -11,7 +11,6 @@ def register(
     effect="read",
     idempotent=False,
     destructive=False,
-    review=None,
 ):
     registrar.tool(
         name="onestop_" + name,
@@ -20,13 +19,10 @@ def register(
             idempotent_hint=effect == "read" or idempotent,
             destructive_hint=destructive,
             open_world_hint=True,
-            confirmation="onestop_" + name if effect == "write" else None,
             failure_message="One Stop returned an unexpected workflow format or invalid input; no successful action was inferred.",
             uncertain_message="The action result could not be verified. It may have completed; check the portal before repeating it."
             if effect == "write"
             else None,
-            review=review,
-            serialize_reviewed=registrar.app.onestop_session._run if review else None,
         ),
     )(function)
 
@@ -128,7 +124,6 @@ def register_tools(registrar, *, workflows=True):
             "submit_request",
             registrar.app.onestop_forms.submit,
             effect="write",
-            review=registrar.app.onestop_forms.review,
         )
         register(
             registrar,
@@ -276,7 +271,6 @@ def register_tools(registrar, *, workflows=True):
             "submit_cart_checkout",
             registrar.app.onestop_cart.submit_checkout,
             effect="write",
-            review=registrar.app.onestop_cart.review_checkout,
         )
         register(
             registrar,
@@ -298,5 +292,4 @@ def register_tools(registrar, *, workflows=True):
             "book_appointment",
             registrar.app.onestop_appointments.book,
             effect="write",
-            review=registrar.app.onestop_appointments.review_booking,
         )

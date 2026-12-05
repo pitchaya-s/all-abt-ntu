@@ -10,7 +10,7 @@ The hosted HTTP server registers only public, read-only tools. It does not accep
 
 ## Confirmation and uncertain outcomes
 
-CLI actions and downloads request confirmation locally and refuse to proceed if interactive confirmation cannot be obtained. MCP operations that require confirmation ask the MCP client through the server's confirmation mechanism. The user must trust the client to present those requests appropriately.
+CLI actions and downloads require approval in an interactive terminal. The MCP server executes calls from the connected client. The client controls any approval prompts it shows before sending a call.
 
 Some upstream actions can fail after the remote service has received a request. When the outcome is uncertain, inspect the current state before retrying rather than assuming the action failed. One Stop workflows and STARS plan saving document their own verification behavior in the relevant service guides.
 

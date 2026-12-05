@@ -13,7 +13,7 @@ For a new integration or a change to an upstream adapter:
 
 ### CLI and MCP interfaces
 
-Run `uv run ntu --help` for the local CLI and `uv run ntu mcp` for the stdio server. Test direct commands without a transport, and keep local action confirmation and MCP host confirmation covered separately. Expose service capabilities through family commands; keep temporary One Stop draft operations inside standalone workflows. Preserve the existing configuration and keyring entries.
+Run `uv run ntu --help` for the local CLI and `uv run ntu mcp` for the stdio server. Test direct commands without a transport and cover local action prompts separately from MCP dispatch. Expose service capabilities through family commands and keep temporary One Stop draft operations inside standalone workflows. Preserve the existing configuration and keyring entries.
 
 ### Python package layout
 

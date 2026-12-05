@@ -8,7 +8,6 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from mcp import Client
-from mcp.types import ElicitResult
 
 from server import create_server
 from services.outlook.browser.session import OutlookBrowser
@@ -170,9 +169,6 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
             self.skipTest("Optional Chromium is unavailable")
         from playwright.async_api import async_playwright
 
-        async def confirm(context, request):
-            return ElicitResult(action="accept", content={"confirm": True})
-
         async def respond(route):
             url = urlsplit(route.request.url)
             body = pages.get((url.hostname, url.path))
@@ -199,9 +195,7 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
                 with patch.object(
                     application.ntu_application.outlook_session, "operation", operation
                 ):
-                    async with Client(
-                        application, elicitation_callback=confirm
-                    ) as client:
+                    async with Client(application) as client:
                         yield client
             finally:
                 await browser.close()

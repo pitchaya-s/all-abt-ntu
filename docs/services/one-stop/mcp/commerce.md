@@ -4,7 +4,7 @@
 
 ## Payments, cart and favourites
 
-Payment tools prepare a link to the native gateway; they do not complete a payment. Checkout preparation and submission are separate operations, and submission requires host confirmation. Saved-cart loading appends items, while replacement replaces the current cart.
+Payment tools prepare a link to the native gateway for the user to complete the payment. Prepare a checkout before submitting it with the returned checkout ID. Saved-cart loading appends items, while replacement replaces the current cart.
 
 ### `onestop_list_payment_services`
 
@@ -157,8 +157,6 @@ Unknown fields are not accepted.
 
 Ask One Stop to prepare a checkout link for a visible payment service. Returns the native HTTPS gateway URL for the user to open and complete. Does not enter bank/card credentials, authenticate with a bank, or confirm a charge.
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |
@@ -179,8 +177,6 @@ Unknown fields are not accepted.
 ### `onestop_update_cart`
 
 Change your native cart: set a permitted quantity, remove/clear items, append a saved cart, replace with a saved cart, or delete a saved cart. IDs must appear in get_cart. replace_with_saved replaces current contents; load_saved appends. Does not checkout.
-
-MCP host confirmation is required before this action.
 
 **Inputs**
 
@@ -210,8 +206,6 @@ Unknown fields are not accepted.
 
 Save the current cart, or selected own cart item IDs, as a new named cart using native name/selection validation. Existing saved names are not overwritten. Does not submit an order.
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |
@@ -236,9 +230,7 @@ Unknown fields are not accepted.
 
 ### `onestop_submit_cart_checkout`
 
-Submit a reviewed cart checkout exactly once after checking account identity, expiry and unchanged cart contents. Returns the native request receipt. Accounts requiring an additional two-step form receive a portal handoff. Uncertain submissions must be inspected before another checkout.
-
-MCP host confirmation is required before this action.
+Submit a prepared cart checkout exactly once after checking account identity, expiry and unchanged cart contents. Returns the native request receipt. Accounts requiring an additional two-step form receive a portal handoff. Uncertain submissions must be inspected before another checkout.
 
 **Inputs**
 
@@ -264,8 +256,6 @@ Unknown fields are not accepted.
 ### `onestop_update_favourite`
 
 Pin/unpin/remove one own saved favourite or clear all favourites. The native four-pin limit and unpin-before-removal rules apply. clear affects every unpinned favourite; it does not clear the shopping cart.
-
-MCP host confirmation is required before this action.
 
 **Inputs**
 

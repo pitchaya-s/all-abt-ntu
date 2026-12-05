@@ -83,7 +83,6 @@ def register_tools(registrar: ToolRegistrar, *, workflows: bool = True) -> None:
                 destructive_hint=False,
                 idempotent_hint=False,
                 open_world_hint=True,
-                confirmation=name,
                 failure_message="NTULearn returned an unexpected data format or the connection failed; no data was inferred.",
             ),
         )(registrar.app.learn.download_file)
@@ -99,7 +98,6 @@ def register_tools(registrar: ToolRegistrar, *, workflows: bool = True) -> None:
                     destructive_hint=False,
                     idempotent_hint=False,
                     open_world_hint=True,
-                    confirmation=full_name,
                     failure_message="NTULearn returned an unexpected data format or the connection failed; no data was inferred.",
                 ),
             )(bind_argument(function, registrar.app.learn))

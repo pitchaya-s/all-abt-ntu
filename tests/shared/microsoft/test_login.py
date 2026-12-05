@@ -9,7 +9,6 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from mcp import Client
-from mcp.types import ElicitResult
 import typer
 from typer.testing import CliRunner
 
@@ -166,18 +165,12 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
             self.profile.prepare()
             self.profile.mark_remembered()
 
-        confirmations = []
-
-        async def confirm(context, request):
-            confirmations.append(request.message)
-            return ElicitResult(action="accept", content={"confirm": True})
-
         server = create_server("personal")
         self.addAsyncCleanup(server.ntu_application.close)
         outlook = server.ntu_application.outlook
         session = server.ntu_application.outlook_session
         self.assertIs(outlook.session, session)
-        async with Client(server, elicitation_callback=confirm) as client:
+        async with Client(server) as client:
             tools = (await client.list_tools()).tools
             auth_tools = {
                 tool.name: tool for tool in tools if tool.name.startswith("microsoft_")
@@ -262,7 +255,6 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
             logout = await client.call_tool("microsoft_auth_logout", {})
             self.assertFalse(logout.is_error)
             self.assertEqual(logout.structured_content["state"], "signed_out")
-            self.assertEqual(len(confirmations), 1)
             self.assertFalse(self.profile.remembered())
         self.assertEqual(
             self.posts,

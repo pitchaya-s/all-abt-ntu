@@ -41,8 +41,6 @@ Pass an empty argument object.
 
 Create a personal contact from a given name and optionally a surname and email address. The result reports the saved display name and creation outcome. Check the contacts list if the result is `unconfirmed`.
 
-The MCP host requests confirmation.
-
 **Example arguments**
 
 ```json
@@ -74,8 +72,6 @@ The MCP host requests confirmation.
 
 Update the personal contact with the exact current display name. Provide `contact.first_name` and any fields you want to change. Omitted optional fields keep their current values. Pass `""` for `last_name` or `null` for `email` to clear the supplied field.
 
-The MCP host requests confirmation.
-
 **Example arguments**
 
 ```json
@@ -101,8 +97,6 @@ The MCP host requests confirmation.
 ### `outlook_delete_contact`
 
 Delete the personal contact with the exact current display name. The name must identify one visible contact. Check the contacts list if the result is `unconfirmed`.
-
-The MCP host requests confirmation.
 
 **Example arguments**
 

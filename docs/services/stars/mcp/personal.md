@@ -107,8 +107,6 @@ Replace saved Plan 1, 2, or 3 with the complete supplied course/index list for t
 {"plan_number":1,"academic_year":2030,"semester":1,"courses":[{"course_code":"ZZ0001","index":"00001"}]}
 ```
 
-MCP host confirmation is required before this action.
-
 **Inputs**
 
 | Field | Type | Required | Details |

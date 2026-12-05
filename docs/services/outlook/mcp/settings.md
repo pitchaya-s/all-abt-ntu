@@ -14,6 +14,6 @@ Set `area` to `settings` to inspect the settings available to your account. The 
 
 1. Choose the settings section from the returned `controls`. Copy its `role` and `name` into a `click` action.
 2. Inspect the returned view for the preference. Use the action kind appropriate for its control, such as `check` for a checkbox or `select` for a native dropdown.
-3. If Outlook displays a Save control, confirm it separately. Read the updated workspace to verify the setting.
+3. If Outlook displays a Save control, invoke it as a separate action. Read the updated workspace to verify the setting.
 
 Each action targets the current page in the same MCP server session. [Action values](workspace.md#action-values) · [Action input and output](workspace.md#outlook_workspace_action)

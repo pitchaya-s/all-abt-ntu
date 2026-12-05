@@ -4,7 +4,7 @@
 
 ## Appointments
 
-Appointment slots belong to a prepared draft and can change before booking. Review the returned options and confirm the selected slot. The available tools do not support cancellation or rescheduling.
+Appointment slots belong to a prepared draft and can change before booking. Pass a slot from the draft's current availability to the booking tool. The appointment tools cover listing, slot selection, and booking.
 
 ### `onestop_list_my_appointments`
 
@@ -114,9 +114,7 @@ Unknown fields are not accepted.
 
 ### `onestop_book_appointment`
 
-Book an appointment by optionally selecting a verified slot and submitting the reviewed native catalog draft once. All native mandatory questions must be complete. Reusing a completed draft returns its receipt; uncertain bookings are never auto-retried.
-
-MCP host confirmation is required before this action.
+Book an appointment by optionally selecting a verified slot and submitting the prepared native catalog draft once. Complete all mandatory questions first. Reusing a completed draft returns its receipt. Check the portal before retrying an uncertain booking.
 
 **Inputs**
 
