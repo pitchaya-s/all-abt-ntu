@@ -15,7 +15,7 @@ from typer.testing import CliRunner
 
 from cli.cli import create_app
 from server import create_server
-from services.outlook.session import OutlookError, verify_login
+from services.outlook.browser.session import OutlookError, verify_login
 from shared.browser import chromium_installed
 from shared.credentials import Credentials
 from shared.microsoft.login import MicrosoftInteractionRequired, microsoft_browser
@@ -133,12 +133,13 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
                 yield context
 
         browser = patch(
-            "services.outlook.session.microsoft_browser", intercepted_browser
+            "services.outlook.browser.session.microsoft_browser", intercepted_browser
         )
         browser.start()
         self.addCleanup(browser.stop)
         credentials = patch(
-            "services.outlook.session.read_credentials", return_value=self.credentials
+            "services.outlook.browser.session.read_credentials",
+            return_value=self.credentials,
         )
         self.read_credentials = credentials.start()
         self.addCleanup(credentials.stop)

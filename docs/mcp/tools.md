@@ -60,18 +60,47 @@ See the [NTULearn guide](../services/ntulearn/mcp/index.md) for details, paramet
 | `microsoft_auth_status` | Report the local sign-in state and whether an account has a saved profile | Yes |
 | `microsoft_auth_logout` | Remove the current account's saved Microsoft profile after confirmation | Yes |
 
-These tools use the personal profile. Run `ntu mcp --profile personal tools enable microsoft_auth_start` to make sign-in available and restart the local MCP server. A response can contain `state`, `method`, `remembered`, and an `error` message. If the state is `signing_in`, check `microsoft_auth_status` for the result. `remembered` describes the saved profile. Microsoft can require a fresh sign-in before that profile can be used again.
+These tools are available by default in the personal profile. A response can contain `state`, `method`, `remembered`, and an `error` message. If the state is `signing_in`, check `microsoft_auth_status` for the result. `remembered` describes the saved profile. Microsoft can require a fresh sign-in before that profile can be used again.
 
 Report the verification method when provided and have the user run `ntu auth microsoft login` in their local terminal. The local server reads the OS keyring while signing in. Keep approval numbers, passwords, verification codes, and cookies local. [Shared Microsoft sign-in](../cli/auth.md#remember-microsoft-sign-in)
 
 ## Outlook
 
+[Outlook MCP guide](../services/outlook/mcp/index.md) · [Data types](../services/outlook/mcp/types.md)
+
 | Tool | Purpose | Credentials |
 | --- | --- | --- |
-| [`outlook_list_inbox`](../services/outlook/mcp/index.md#tools) | List loaded messages from the selected Outlook inbox view | Yes |
-| [`outlook_list_folders`, `outlook_list_messages`, `outlook_search_messages`](../services/outlook/mcp/index.md#tools) | Explore folders and search Outlook mail | Yes |
-| [`outlook_read_message`, `outlook_send_message`](../services/outlook/mcp/index.md#tools) | Open conversations and send reviewed email | Yes |
-| [`outlook_workspace`, `outlook_workspace_action`](../services/outlook/mcp/index.md#workspace-actions) | Inspect and operate Outlook workspaces | Yes |
+| [`outlook_list_inbox`](../services/outlook/mcp/mail.md#outlook_list_inbox) | List the message rows loaded in the selected Outlook inbox view | Yes |
+| [`outlook_list_folders`](../services/outlook/mcp/mail.md#outlook_list_folders) | List Outlook folders from the visible folder tree | Yes |
+| [`outlook_list_messages`](../services/outlook/mcp/mail.md#outlook_list_messages) | List loaded messages in a visible Outlook folder by name | Yes |
+| [`outlook_search_messages`](../services/outlook/mcp/mail.md#outlook_search_messages) | Search the Outlook mailbox using Outlook's search box | Yes |
+| [`outlook_read_message`](../services/outlook/mcp/mail.md#outlook_read_message) | Read rendered email bodies | Yes |
+| [`outlook_mark_as_read`](../services/outlook/mcp/mail.md#outlook_mark_as_read) | Mark the selected Outlook message or conversation as read | Yes |
+| [`outlook_mark_as_unread`](../services/outlook/mcp/mail.md#outlook_mark_as_unread) | Mark the selected Outlook message or conversation as unread | Yes |
+| [`outlook_move_message`](../services/outlook/mcp/mail.md#outlook_move_message) | Move the selected Outlook message to a named folder from Outlook's Move to menu | Yes |
+| [`outlook_archive_message`](../services/outlook/mcp/mail.md#outlook_archive_message) | Move the selected Outlook message or conversation to Archive | Yes |
+| [`outlook_delete_message`](../services/outlook/mcp/mail.md#outlook_delete_message) | Move the selected Outlook message or conversation to Deleted Items | Yes |
+| [`outlook_reply_message`](../services/outlook/mcp/mail.md#outlook_reply_message) | Send a plain-text reply | Yes |
+| [`outlook_forward_message`](../services/outlook/mcp/mail.md#outlook_forward_message) | Forward the selected Outlook message to the reviewed recipients | Yes |
+| [`outlook_create_draft`](../services/outlook/mcp/mail.md#outlook_create_draft) | Save a new plain-text message to Outlook Drafts | Yes |
+| [`outlook_download_attachment`](../services/outlook/mcp/mail.md#outlook_download_attachment) | Download the named attachment from the selected message to a new local file | Yes |
+| [`outlook_send_message`](../services/outlook/mcp/mail.md#outlook_send_message) | Send a plain-text Outlook email to the reviewed recipients | Yes |
+| [`outlook_calendar_view`](../services/outlook/mcp/calendar.md#outlook_calendar_view) | Open the calendar and return the visible event labels and calendar controls | Yes |
+| [`outlook_read_calendar_event`](../services/outlook/mcp/calendar.md#outlook_read_calendar_event) | Read a visible appointment's current title, dates, times, and time zones | Yes |
+| [`outlook_create_calendar_event`](../services/outlook/mcp/calendar.md#outlook_create_calendar_event) | Create a personal Outlook appointment in the calendar's time zone | Yes |
+| [`outlook_update_calendar_event`](../services/outlook/mcp/calendar.md#outlook_update_calendar_event) | Update the title and times of a selected personal Outlook appointment | Yes |
+| [`outlook_delete_calendar_event`](../services/outlook/mcp/calendar.md#outlook_delete_calendar_event) | Delete a selected personal Outlook appointment | Yes |
+| [`outlook_list_contacts`](../services/outlook/mcp/people.md#outlook_list_contacts) | List the visible personal contact names in Outlook People | Yes |
+| [`outlook_create_contact`](../services/outlook/mcp/people.md#outlook_create_contact) | Create a personal Outlook contact from the reviewed name and email | Yes |
+| [`outlook_update_contact`](../services/outlook/mcp/people.md#outlook_update_contact) | Update a named personal contact using the supplied fields | Yes |
+| [`outlook_delete_contact`](../services/outlook/mcp/people.md#outlook_delete_contact) | Delete the selected personal Outlook contact | Yes |
+| [`outlook_list_tasks`](../services/outlook/mcp/tasks.md#outlook_list_tasks) | Open a Microsoft To Do list and show its visible tasks and controls | Yes |
+| [`outlook_create_task`](../services/outlook/mcp/tasks.md#outlook_create_task) | Create a task in the selected Microsoft To Do list | Yes |
+| [`outlook_rename_task`](../services/outlook/mcp/tasks.md#outlook_rename_task) | Rename a task identified by its title in a Microsoft To Do list | Yes |
+| [`outlook_set_task_completion`](../services/outlook/mcp/tasks.md#outlook_set_task_completion) | Mark a selected Microsoft To Do task as complete or reopen it | Yes |
+| [`outlook_delete_task`](../services/outlook/mcp/tasks.md#outlook_delete_task) | Delete a selected task from its Microsoft To Do list | Yes |
+| [`outlook_workspace`](../services/outlook/mcp/workspace.md#outlook_workspace) | Open an Outlook workspace and inspect named controls | Yes |
+| [`outlook_workspace_action`](../services/outlook/mcp/workspace.md#outlook_workspace_action) | Operate one named Outlook control after confirmation and read the result | Yes |
 
 ## CareerAxis
 

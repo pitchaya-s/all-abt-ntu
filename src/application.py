@@ -148,7 +148,7 @@ class Application:
 
     @property
     def outlook_session(self):
-        from services.outlook.session import OutlookSession
+        from services.outlook.browser.session import OutlookSession
 
         return self._get(
             "outlook_session", OutlookSession, OutlookSession.close, asynchronous=True

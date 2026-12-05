@@ -337,21 +337,37 @@ class ToolConfigTests(unittest.TestCase):
             self.assertTrue(directory.is_dir())
             self.assertIn(str(directory), output)
 
-    def test_personal_actions_default_off_and_can_be_enabled(self):
+    def test_personal_actions_default_on_and_can_be_disabled(self):
         output = self.call("--profile", "personal", "tools", "list", "--all")
         self.assertIn("[x] ntulearn_list_courses", output)
-        self.assertIn("[ ] onestop_upload_attachment", output)
+        self.assertIn("[x] onestop_upload_attachment", output)
         self.call(
-            "--profile", "personal", "tools", "enable", "onestop_upload_attachment"
+            "--profile", "personal", "tools", "disable", "onestop_upload_attachment"
         )
         config = load_config()
         self.assertEqual(config["profile"], "public")
-        self.assertIn("onestop_upload_attachment", config["tools"]["enabled"])
-        self.assertNotIn("onestop_upload_attachment", config["tools"]["disabled"])
-        self.assertNotIn("stars_save_stars_plan", config["tools"]["enabled"])
+        self.assertIn("onestop_upload_attachment", config["tools"]["disabled"])
         output = self.call("--profile", "personal", "tools", "list", "--all")
-        self.assertIn("[x] onestop_upload_attachment", output)
-        self.assertIn("[ ] stars_save_stars_plan", output)
+        self.assertIn("[ ] onestop_upload_attachment", output)
+        self.assertIn("[x] stars_save_stars_plan", output)
+
+    def test_tools_write_is_saved_with_tool_selection_and_can_be_reset(self):
+        self.call("config", "set", "tools.write", "false")
+        self.assertIs(load_config()["tools"]["write"], False)
+        listing = self.call("--profile", "personal", "tools", "list", "--all")
+        self.assertIn("[ ] outlook_send_message", listing)
+        self.assertIn("[x] outlook_list_inbox", listing)
+        self.call("--profile", "personal", "tools", "enable", "outlook_send_message")
+        self.assertIn(
+            "[ ] outlook_send_message",
+            self.call("--profile", "personal", "tools", "list", "--all"),
+        )
+        self.call("config", "unset", "tools.write")
+        self.assertIs(load_config()["tools"]["write"], True)
+        self.assertIn(
+            "[x] outlook_send_message",
+            self.call("--profile", "personal", "tools", "list", "--all"),
+        )
 
     def test_family_commands_and_future_family_tools(self):
         self.call("tools", "disable", "news")
@@ -399,22 +415,6 @@ class ToolConfigTests(unittest.TestCase):
             "[x] onestop_upload_attachment",
             self.call("--profile", "personal", "tools", "list", "--all"),
         )
-
-    def test_new_action_stays_disabled_until_explicitly_enabled(self):
-        from cli.tools.commands import effective_disabled
-
-        config = {
-            "tools": {
-                "enabled": ["existing_action"],
-                "disabled": [],
-                "families": {"enabled": [], "disabled": []},
-            }
-        }
-        with patch(
-            "cli.tools.commands.action_names",
-            return_value={"existing_action", "new_action"},
-        ):
-            self.assertEqual(effective_disabled(config, "personal"), {"new_action"})
 
     def test_service_settings_are_typed_and_survive_tool_changes(self):
         self.call("config", "set", "ntulearn.headless", "false")

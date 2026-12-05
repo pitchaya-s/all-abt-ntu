@@ -96,14 +96,75 @@ One Stop request applications, appointment bookings and cart checkout run as sta
 
 ## outlook
 
+[Outlook CLI guide](../services/outlook/cli/index.md)
+
+### Mail
+
 | Command | What it does |
 | --- | --- |
-| [`ntu outlook inbox`](../services/outlook/cli/index.md#commands) | Sign in and read the loaded Outlook inbox rows. |
-| [`ntu outlook folders`, `messages`, `search`, `read`](../services/outlook/cli/index.md#commands) | Browse Outlook folders and conversations. |
-| [`ntu outlook send`](../services/outlook/cli/index.md#guided-workflows) | Review and send an Outlook email. |
-| [`ntu outlook compose`, `calendar create`](../services/outlook/cli/index.md#guided-workflows) | Complete a guided email or calendar workflow in one command. |
-| [`ntu outlook calendar`, `people`, `tasks`, `settings`](../services/outlook/cli/index.md#commands) | Open a specific Outlook workspace. |
-| [`ntu outlook workspace`, `interact`, `shell`](../services/outlook/cli/index.md#workspace-actions) | Inspect and operate Outlook's native controls. |
+| [`ntu outlook inbox`](../services/outlook/cli/mail.md#cmd-outlook-inbox) | List loaded rows in the selected inbox view. |
+| [`ntu outlook folders`](../services/outlook/cli/mail.md#cmd-outlook-folders) | List visible mailbox folders. |
+| [`ntu outlook messages`](../services/outlook/cli/mail.md#cmd-outlook-messages) | List loaded rows in a named folder. |
+| [`ntu outlook search`](../services/outlook/cli/mail.md#cmd-outlook-search) | Run an Outlook mailbox search. |
+| [`ntu outlook read`](../services/outlook/cli/mail.md#cmd-outlook-read) | Read rendered email bodies and attachment names in a conversation. |
+| [`ntu outlook mark-read`](../services/outlook/cli/mail.md#cmd-outlook-mark-read) | Mark a selected message or conversation as read. |
+| [`ntu outlook mark-unread`](../services/outlook/cli/mail.md#cmd-outlook-mark-unread) | Mark a selected message or conversation as unread. |
+| [`ntu outlook move`](../services/outlook/cli/mail.md#cmd-outlook-move) | Move a selected message or conversation to a named folder in Outlook's Move to menu. |
+| [`ntu outlook archive`](../services/outlook/cli/mail.md#cmd-outlook-archive) | Move a selected message or conversation to Archive. |
+| [`ntu outlook delete`](../services/outlook/cli/mail.md#cmd-outlook-delete) | Move a selected message or conversation to Deleted Items. |
+| [`ntu outlook reply`](../services/outlook/cli/mail.md#cmd-outlook-reply) | Review and send a plain-text reply. |
+| [`ntu outlook forward`](../services/outlook/cli/mail.md#cmd-outlook-forward) | Review and forward the selected message. |
+| [`ntu outlook draft`](../services/outlook/cli/mail.md#cmd-outlook-draft) | Save a plain-text message to Drafts. |
+| [`ntu outlook download-attachment`](../services/outlook/cli/mail.md#cmd-outlook-download-attachment) | Save a named attachment to a new local path. |
+| [`ntu outlook send`](../services/outlook/cli/mail.md#cmd-outlook-send) | Review and send a plain-text message. |
+| [`ntu outlook compose`](../services/outlook/cli/mail.md#cmd-outlook-compose) | Enter, review, and send a message in one guided command. |
+
+### Calendar
+
+| Command | What it does |
+| --- | --- |
+| [`ntu outlook calendar`](../services/outlook/cli/calendar.md#cmd-outlook-calendar) | Open the calendar workspace. |
+| [`ntu outlook calendar list`](../services/outlook/cli/calendar.md#cmd-outlook-calendar-list) | List events and controls in the current calendar view. |
+| [`ntu outlook calendar show`](../services/outlook/cli/calendar.md#cmd-outlook-calendar-show) | Read a visible appointment's times and time zones. |
+| [`ntu outlook calendar create`](../services/outlook/cli/calendar.md#cmd-outlook-calendar-create) | Prepare and review a personal appointment before saving. |
+| [`ntu outlook calendar update`](../services/outlook/cli/calendar.md#cmd-outlook-calendar-update) | Update an appointment's title and times. |
+| [`ntu outlook calendar delete`](../services/outlook/cli/calendar.md#cmd-outlook-calendar-delete) | Delete a selected personal appointment. |
+
+### People
+
+| Command | What it does |
+| --- | --- |
+| [`ntu outlook people`](../services/outlook/cli/people.md#cmd-outlook-people) | Open the People workspace. |
+| [`ntu outlook people list`](../services/outlook/cli/people.md#cmd-outlook-people-list) | List visible personal contacts. |
+| [`ntu outlook people create`](../services/outlook/cli/people.md#cmd-outlook-people-create) | Create a personal contact. |
+| [`ntu outlook people update`](../services/outlook/cli/people.md#cmd-outlook-people-update) | Update supplied fields on a personal contact. |
+| [`ntu outlook people delete`](../services/outlook/cli/people.md#cmd-outlook-people-delete) | Delete the selected personal contact. |
+
+### Tasks
+
+| Command | What it does |
+| --- | --- |
+| [`ntu outlook tasks`](../services/outlook/cli/tasks.md#cmd-outlook-tasks) | Open the Microsoft To Do workspace. |
+| [`ntu outlook tasks list`](../services/outlook/cli/tasks.md#cmd-outlook-tasks-list) | Show tasks in the current or named To Do list. |
+| [`ntu outlook tasks add`](../services/outlook/cli/tasks.md#cmd-outlook-tasks-add) | Create a task. |
+| [`ntu outlook tasks rename`](../services/outlook/cli/tasks.md#cmd-outlook-tasks-rename) | Rename a task. |
+| [`ntu outlook tasks complete`](../services/outlook/cli/tasks.md#cmd-outlook-tasks-complete) | Mark a task complete. |
+| [`ntu outlook tasks reopen`](../services/outlook/cli/tasks.md#cmd-outlook-tasks-reopen) | Mark a completed task incomplete. |
+| [`ntu outlook tasks delete`](../services/outlook/cli/tasks.md#cmd-outlook-tasks-delete) | Delete a selected task. |
+
+### Settings
+
+| Command | What it does |
+| --- | --- |
+| [`ntu outlook settings`](../services/outlook/cli/settings.md#cmd-outlook-settings) | Open and inspect Outlook settings. |
+
+### Workspace actions
+
+| Command | What it does |
+| --- | --- |
+| [`ntu outlook workspace`](../services/outlook/cli/workspace.md#cmd-outlook-workspace) | Inspect the active page or open `mail`, `calendar`, `people`, `tasks`, or `settings`. |
+| [`ntu outlook interact`](../services/outlook/cli/workspace.md#cmd-outlook-interact) | Confirm and run an action on a named Outlook control. |
+| [`ntu outlook shell`](../services/outlook/cli/workspace.md#cmd-outlook-shell) | Keep the browser and its current page open across commands. |
 
 ## career
 

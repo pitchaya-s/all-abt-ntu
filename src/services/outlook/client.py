@@ -1,8 +1,10 @@
 """Outlook operations backed by the application's authenticated browser session."""
 
-from .calendar import prepare_event, save_prepared_event
-from .inbox import read_inbox
-from .mail import (
+from .browser import calendar, people, tasks
+from .browser.calendar import prepare_event, save_prepared_event
+from .browser.mail import actions as mail_actions
+from .browser.mail.inbox import read_inbox
+from .browser.mail.messages import (
     conversation,
     exit_search,
     folders,
@@ -12,22 +14,36 @@ from .mail import (
     send_mail,
 )
 from .models import (
+    BodyLimit,
     InboxLimit,
     InboxSnapshot,
     MailRecipients,
     MessageID,
+    MessageOffset,
+    ThreadLimit,
+    WorkspaceLimit,
     OutlookAction,
+    OutlookAttachmentDownload,
     OutlookArea,
+    OutlookContact,
+    OutlookContactList,
     OutlookConversation,
+    OutlookDraftResult,
     OutlookEvent,
     OutlookEventPreview,
     OutlookEventResult,
+    OutlookEventTarget,
     OutlookFolders,
+    OutlookForwardResult,
+    OutlookItemResult,
+    OutlookMessageUpdate,
+    OutlookName,
+    OutlookReplyResult,
     OutlookSendResult,
     OutlookWorkspace,
 )
-from .session import OutlookError, OutlookSession
-from .workspace import interact, open_area, snapshot
+from .browser.session import OutlookError, OutlookSession
+from .browser.workspace import interact, open_area, snapshot
 
 
 class OutlookClient:
@@ -62,11 +78,25 @@ class OutlookClient:
             browser.active_area = "mail"
             return await search(browser.page, query, limit)
 
-    async def read_message(self, message_id: MessageID) -> OutlookConversation:
-        """Open and read a returned Outlook conversation. Outlook may mark it as read."""
+    async def read_message(
+        self,
+        message_id: MessageID,
+        message_offset: MessageOffset = 0,
+        message_limit: ThreadLimit = 10,
+        body_offset: MessageOffset = 0,
+        body_limit: BodyLimit = 30_000,
+    ) -> OutlookConversation:
+        """Read rendered email bodies. Follow next_message_offset or next_body_offset for continuations. Opening Outlook may mark the message as read."""
         async with self.session.operation() as browser:
             browser.active_area = "mail"
-            return await conversation(browser.page, message_id)
+            return await conversation(
+                browser.page,
+                message_id,
+                message_offset=message_offset,
+                message_limit=message_limit,
+                body_offset=body_offset,
+                body_limit=body_limit,
+            )
 
     async def send_message(
         self, to: MailRecipients, subject: str, body: str
@@ -75,6 +105,78 @@ class OutlookClient:
         async with self.session.operation() as browser:
             browser.active_area = "mail"
             return await send_mail(browser.page, to, subject, body)
+
+    async def mark_as_read(self, message_id: MessageID) -> OutlookMessageUpdate:
+        """Mark the selected Outlook message or conversation as read."""
+        async with self.session.operation() as browser:
+            browser.active_area = "mail"
+            return await mail_actions.mark_read_state(browser.page, message_id, "read")
+
+    async def mark_as_unread(self, message_id: MessageID) -> OutlookMessageUpdate:
+        """Mark the selected Outlook message or conversation as unread."""
+        async with self.session.operation() as browser:
+            browser.active_area = "mail"
+            return await mail_actions.mark_read_state(
+                browser.page, message_id, "unread"
+            )
+
+    async def move_message(
+        self, message_id: MessageID, folder: OutlookName
+    ) -> OutlookMessageUpdate:
+        """Move the selected Outlook message to a named folder from Outlook's Move to menu."""
+        async with self.session.operation() as browser:
+            browser.active_area = "mail"
+            return await mail_actions.move_message(browser.page, message_id, folder)
+
+    async def archive_message(self, message_id: MessageID) -> OutlookMessageUpdate:
+        """Move the selected Outlook message or conversation to Archive."""
+        async with self.session.operation() as browser:
+            browser.active_area = "mail"
+            return await mail_actions.move_message(browser.page, message_id, "Archive")
+
+    async def delete_message(self, message_id: MessageID) -> OutlookMessageUpdate:
+        """Move the selected Outlook message or conversation to Deleted Items."""
+        async with self.session.operation() as browser:
+            browser.active_area = "mail"
+            return await mail_actions.move_message(
+                browser.page, message_id, "Deleted Items"
+            )
+
+    async def reply_message(
+        self, message_id: MessageID, body: str, reply_all: bool = False
+    ) -> OutlookReplyResult:
+        """Send a plain-text reply. Set reply_all to use Outlook's Reply all action."""
+        async with self.session.operation() as browser:
+            browser.active_area = "mail"
+            return await mail_actions.reply(
+                browser.page, message_id, body, reply_all=reply_all
+            )
+
+    async def forward_message(
+        self, message_id: MessageID, to: MailRecipients, body: str = ""
+    ) -> OutlookForwardResult:
+        """Forward the selected Outlook message to the reviewed recipients."""
+        async with self.session.operation() as browser:
+            browser.active_area = "mail"
+            return await mail_actions.forward(browser.page, message_id, to, body)
+
+    async def create_draft(
+        self, to: MailRecipients, subject: str, body: str
+    ) -> OutlookDraftResult:
+        """Save a new plain-text message to Outlook Drafts."""
+        async with self.session.operation() as browser:
+            browser.active_area = "mail"
+            return await mail_actions.create_draft(browser.page, to, subject, body)
+
+    async def download_attachment(
+        self, message_id: MessageID, attachment_name: str, destination: str
+    ) -> OutlookAttachmentDownload:
+        """Download the named attachment from the selected message to a new local file."""
+        async with self.session.operation() as browser:
+            browser.active_area = "mail"
+            return await mail_actions.download_attachment(
+                browser.page, message_id, attachment_name, destination
+            )
 
     async def prepare_event(self, event: OutlookEvent) -> OutlookEventPreview:
         """Prepare an Outlook event for review in this local browser session."""
@@ -99,13 +201,132 @@ class OutlookClient:
             finally:
                 await browser.discard_event()
 
-    async def workspace(self, area: OutlookArea | None = None) -> OutlookWorkspace:
-        """Read the current workspace or open mail, calendar, people, tasks, or settings."""
+    async def calendar_view(self) -> OutlookWorkspace:
+        """Open the calendar and return the visible event labels and calendar controls."""
+        return await self.workspace("calendar")
+
+    async def read_calendar_event(
+        self, target: OutlookEventTarget
+    ) -> OutlookEventPreview:
+        """Read a visible appointment's current title, dates, times, and time zones."""
+        async with self.session.operation() as browser:
+            browser.active_area = "calendar"
+            return await calendar.read_event(browser.page, target)
+
+    async def create_calendar_event(self, event: OutlookEvent) -> OutlookEventResult:
+        """Create a personal Outlook appointment in the calendar's time zone."""
+        async with self.session.operation() as browser:
+            editor = await browser.page.context.new_page()
+            try:
+                preview = await prepare_event(editor, event)
+                return await save_prepared_event(editor, preview)
+            finally:
+                await editor.close()
+
+    async def update_calendar_event(
+        self, target: OutlookEventTarget, event: OutlookEvent
+    ) -> OutlookEventResult:
+        """Update the title and times of a selected personal Outlook appointment."""
+        async with self.session.operation() as browser:
+            browser.active_area = "calendar"
+            return await calendar.update_event(browser.page, target, event)
+
+    async def delete_calendar_event(
+        self, target: OutlookEventTarget
+    ) -> OutlookEventResult:
+        """Delete a selected personal Outlook appointment."""
+        async with self.session.operation() as browser:
+            browser.active_area = "calendar"
+            return await calendar.delete_event(browser.page, target)
+
+    async def list_contacts(self) -> OutlookContactList:
+        """List the visible personal contact names in Outlook People."""
+        async with self.session.operation() as browser:
+            browser.active_area = "people"
+            return await people.list_contacts(browser.page)
+
+    async def create_contact(self, contact: OutlookContact) -> OutlookItemResult:
+        """Create a personal Outlook contact from the reviewed name and email."""
+        async with self.session.operation() as browser:
+            browser.active_area = "people"
+            return await people.create_contact(browser.page, contact)
+
+    async def update_contact(
+        self, target: OutlookName, contact: OutlookContact
+    ) -> OutlookItemResult:
+        """Update a named personal contact using the supplied fields."""
+        async with self.session.operation() as browser:
+            browser.active_area = "people"
+            return await people.update_contact(browser.page, target, contact)
+
+    async def delete_contact(self, target: OutlookName) -> OutlookItemResult:
+        """Delete the selected personal Outlook contact."""
+        async with self.session.operation() as browser:
+            browser.active_area = "people"
+            return await people.delete_contact(browser.page, target)
+
+    async def list_tasks(
+        self, list_name: OutlookName | None = None
+    ) -> OutlookWorkspace:
+        """Open a Microsoft To Do list and show its visible tasks and controls."""
+        async with self.session.operation() as browser:
+            browser.active_area = "tasks"
+            return await tasks.list_tasks(browser.page, list_name)
+
+    async def create_task(
+        self, title: OutlookName, list_name: OutlookName | None = None
+    ) -> OutlookItemResult:
+        """Create a task in the selected Microsoft To Do list."""
+        async with self.session.operation() as browser:
+            browser.active_area = "tasks"
+            return await tasks.create_task(browser.page, title, list_name)
+
+    async def rename_task(
+        self,
+        title: OutlookName,
+        new_title: OutlookName,
+        list_name: OutlookName | None = None,
+    ) -> OutlookItemResult:
+        """Rename a task identified by its title in a Microsoft To Do list."""
+        async with self.session.operation() as browser:
+            browser.active_area = "tasks"
+            return await tasks.rename_task(browser.page, title, new_title, list_name)
+
+    async def set_task_completion(
+        self, title: OutlookName, completed: bool, list_name: OutlookName | None = None
+    ) -> OutlookItemResult:
+        """Mark a selected Microsoft To Do task as complete or reopen it."""
+        async with self.session.operation() as browser:
+            browser.active_area = "tasks"
+            return await tasks.set_task_completion(
+                browser.page, title, completed, list_name
+            )
+
+    async def delete_task(
+        self, title: OutlookName, list_name: OutlookName | None = None
+    ) -> OutlookItemResult:
+        """Delete a selected task from its Microsoft To Do list."""
+        async with self.session.operation() as browser:
+            browser.active_area = "tasks"
+            return await tasks.delete_task(browser.page, title, list_name)
+
+    async def workspace(
+        self,
+        area: OutlookArea | None = None,
+        controls_offset: MessageOffset = 0,
+        controls_limit: WorkspaceLimit = 300,
+    ) -> OutlookWorkspace:
+        """Open an Outlook workspace and inspect named controls. Follow next_controls_offset to inspect more controls."""
         async with self.session.operation() as browser:
             if area is not None:
                 await open_area(browser.page, area)
                 browser.active_area = area
-            return await snapshot(browser.page, browser.active_area)
+            return await snapshot(
+                browser.page,
+                browser.active_area,
+                offset=controls_offset,
+                limit=controls_limit,
+            )
 
     async def workspace_action(self, action: OutlookAction) -> OutlookWorkspace:
         """Operate one named Outlook control after confirmation and read the result."""

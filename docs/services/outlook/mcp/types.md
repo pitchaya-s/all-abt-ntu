@@ -1,0 +1,98 @@
+# Outlook MCP data types
+
+[Service overview](../index.md) · [All MCP tools](index.md)
+
+These types define nested tool inputs and results. The Required column reflects the advertised MCP schema. A field can allow `null` even when it is required.
+
+<a id="mcp-type-inboxmessage"></a>
+## `InboxMessage`
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `message_id` | `string` or `null` | No | Identifier for reading or acting on this message. Default `null`. |
+| `sender` | `string` or `null` | No | Sender name from the row. Default `null`. |
+| `subject` | `string` or `null` | No | Subject shown on the row. Default `null`. |
+| `received` | `string` or `null` | No | Visible received date or time label. Default `null`. |
+| `preview` | `string` or `null` | No | Preview snippet from the message list. Default `null`. |
+| `unread` | `boolean` or `null` | No | Read state if Outlook exposes it. Default `null`. |
+| `display_lines` | Array of `string` | No | Visible text lines from the row. |
+| `accessible_label` | `string` or `null` | No | Accessible name of the row. Default `null`. |
+
+<a id="mcp-type-outlookaction"></a>
+## `OutlookAction`
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `kind` | `"click"`, `"double_click"`, `"right_click"`, `"hover"`, `"fill"`, `"press"`, `"select"`, `"check"`, `"uncheck"`, `"upload"`, `"download"` | Yes | Browser action to perform. |
+| `role` | `"button"`, `"link"`, `"tab"`, `"menuitem"`, `"menuitemcheckbox"`, `"menuitemradio"`, `"option"`, `"treeitem"`, `"row"`, `"gridcell"`, `"columnheader"`, `"listitem"`, `"checkbox"`, `"radio"`, `"switch"`, `"textbox"`, `"searchbox"`, `"combobox"`, `"spinbutton"` | Yes | Role copied from the workspace result. |
+| `name` | `string` | Yes | Exact visible name copied from the workspace result. 1 through 320 characters. |
+| `occurrence` | `integer` or `null` | No | One-based match to use when several controls have the same role and name. Default `null`. Minimum 1. |
+| `value` | `string` | No | Text, key, option label, or local file path used by the action. Default `""`. Maximum 30,000 characters. |
+
+Copy the role and name from the current Outlook page. The workspace reference shows which values to supply for each action kind. [Workspace actions](workspace.md#action-values)
+
+<a id="mcp-type-outlookcontact"></a>
+## `OutlookContact`
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `first_name` | `string` | Yes | Contact's given name. 1 through 320 characters. |
+| `last_name` | `string` | No | Surname. Supply an empty string to clear it during an update. Default `""`. Maximum 320 characters. |
+| `email` | `string` or `null` | No | Contact address. Supply null to clear it during an update. Default `null`. 3 through 254 characters. Pattern `^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$`. |
+
+<a id="mcp-type-outlookcontrol"></a>
+## `OutlookControl`
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `role` | `string` | Yes | Role of the visible control. |
+| `name` | `string` | Yes | Displayed or accessible control name. |
+| `occurrence` | `integer` | No | One-based index among controls sharing the role and name. Default `1`. |
+
+<a id="mcp-type-outlookevent"></a>
+## `OutlookEvent`
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `title` | `string` | Yes | Appointment title. Minimum 1 character. |
+| `start` | `string` | Yes | Local start time, to the minute, without a time zone suffix. Format `date-time`. |
+| `end` | `string` | Yes | Local end time, after the start, to the minute, without a time zone suffix. Format `date-time`. |
+
+For appointment writes, use the start and end time zones shown by Outlook. [Calendar tools](calendar.md)
+
+<a id="mcp-type-outlookeventpreview"></a>
+## `OutlookEventPreview`
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `event` | [`OutlookEvent`](#mcp-type-outlookevent) | Yes | Title and times read back from Outlook. |
+| `start_zone` | `string` | Yes | Displayed time zone for the start. |
+| `end_zone` | `string` | Yes | Displayed time zone for the end. |
+
+<a id="mcp-type-outlookeventtarget"></a>
+## `OutlookEventTarget`
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `label` | `string` | Yes | Exact accessible event name from the calendar workspace. 1 through 320 characters. |
+| `title` | `string` | Yes | Current event title, verified before an edit or deletion. 1 through 320 characters. |
+
+<a id="mcp-type-outlookfolder"></a>
+## `OutlookFolder`
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `name` | `string` | Yes | Folder name shown in Outlook. |
+| `selected` | `boolean` | Yes | Whether this folder is currently selected. |
+
+<a id="mcp-type-outlookmessagebody"></a>
+## `OutlookMessageBody`
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `sender` | `string` or `null` | No | Sender shown in the reading pane. Default `null`. |
+| `received` | `string` or `null` | No | Visible time or date label. Default `null`. |
+| `subject` | `string` or `null` | No | Message subject or conversation subject. Default `null`. |
+| `body` | `string` or `null` | No | Requested portion of the rendered plain-text body. Null means unavailable. Default `null`. |
+| `body_length` | `integer` or `null` | No | Total rendered character count before slicing. Default `null`. |
+| `next_body_offset` | `integer` or `null` | No | Character offset for the next portion. Null ends this body. Default `null`. |

@@ -24,7 +24,58 @@ class Confirmation(BaseModel):
     confirm: StrictBool
 
 
-def _target_summary(arguments) -> str:
+def _outlook_target(arguments) -> list[str]:
+    entries = []
+    message_id = arguments.get("message_id")
+    if isinstance(message_id, str):
+        entries.append("Outlook message " + message_id[:540])
+    for key, label in (
+        ("folder", "Folder"),
+        ("title", "Task"),
+        ("new_title", "New title"),
+        ("list_name", "List"),
+    ):
+        value = arguments.get(key)
+        if isinstance(value, str):
+            entries.append(f"{label} {value[:180]}")
+    completed = arguments.get("completed")
+    if type(completed) is bool:
+        entries.append("Mark complete" if completed else "Reopen task")
+    if arguments.get("reply_all") is True:
+        entries.append("Reply to all recipients")
+    target = arguments.get("target")
+    if isinstance(target, BaseModel):
+        target = target.model_dump()
+    if isinstance(target, dict) and isinstance(target.get("title"), str):
+        entries.append("Current appointment " + target["title"][:180])
+        if isinstance(target.get("label"), str):
+            entries.append(target["label"][:180])
+    elif isinstance(target, str):
+        entries.append("Contact " + target[:180])
+    for key, fields in (
+        ("event", ("title", "start", "end")),
+        ("contact", ("first_name", "last_name", "email")),
+    ):
+        details = arguments.get(key)
+        if isinstance(details, BaseModel):
+            details = details.model_dump(exclude_unset=True)
+        if isinstance(details, dict):
+            for field in fields:
+                if field in details:
+                    label = field.replace("_", " ")
+                    value = details[field]
+                    entries.append(
+                        f"{label.capitalize()} {str(value)[:180]}"
+                        if value
+                        else f"Clear {label}"
+                    )
+    attachment = arguments.get("attachment_name")
+    if isinstance(attachment, str):
+        entries.append("Attachment " + attachment[:130])
+    return [" ".join(entry.split()) for entry in entries]
+
+
+def _target_summary(arguments, name) -> str:
     entries = []
     for key, label in (
         ("plan_number", "Plan"),
@@ -59,18 +110,22 @@ def _target_summary(arguments) -> str:
             target += " with " + value[:160]
         entries.append("".join(char for char in target if char.isprintable())[:330])
     recipients = arguments.get("to")
-    if isinstance(recipients, list) and all(
+    outlook = name.startswith("outlook_")
+    if outlook:
+        entries.extend(_outlook_target(arguments))
+    has_recipients = isinstance(recipients, list) and all(
         isinstance(address, str) for address in recipients
-    ):
+    )
+    if has_recipients:
         entries.append("To " + ", ".join(recipients)[:240])
         subject = arguments.get("subject")
         if isinstance(subject, str):
             entries.append("Subject " + subject[:130])
-        body = arguments.get("body")
-        if isinstance(body, str):
-            entries.append(
-                ("Body preview " if len(body) > 200 else "Body ") + body[:200]
-            )
+    body = arguments.get("body")
+    if isinstance(body, str) and (
+        has_recipients or (outlook and arguments.get("message_id"))
+    ):
+        entries.append(("Body preview " if len(body) > 200 else "Body ") + body[:200])
     return ", ".join(entries)
 
 
@@ -111,7 +166,7 @@ def confirmed_tool(function, name, *, review=None, serialize=None, scope=nullcon
         if not summary:
             doc = inspect.getdoc(function) or ""
             summary = " ".join(doc.split(". ", 1)[0].split())[:240]
-            target = _target_summary(arguments)
+            target = _target_summary(arguments, name)
             if target:
                 summary = f"{summary}\n{target}"
         return digest, summary

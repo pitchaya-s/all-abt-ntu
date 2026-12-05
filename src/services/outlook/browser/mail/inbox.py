@@ -8,8 +8,8 @@ from urllib.parse import urlsplit
 
 from shared.microsoft.login import _https_host
 
-from .models import InboxSnapshot
-from .session import OutlookError, _OUTLOOK_HOSTS, _mailbox_open
+from ...models import InboxSnapshot
+from ..session import OutlookError, _OUTLOOK_HOSTS, _mailbox_open
 
 if TYPE_CHECKING:
     from playwright.async_api import Page

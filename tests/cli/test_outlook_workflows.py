@@ -3,17 +3,164 @@
 from contextlib import nullcontext
 from importlib.util import find_spec
 from types import SimpleNamespace
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock, call, patch
 
 import typer
+from typer.testing import CliRunner
 
+from cli.cli import create_app
 from cli.commands.outlook import compose, create_event
 from services.outlook.models import OutlookEvent, OutlookEventPreview
-from services.outlook.session import OutlookError
+from services.outlook.browser.session import OutlookError
 
 
 class OutlookWorkflowTests(unittest.TestCase):
+    def test_mail_action_commands_dispatch_to_confirmed_outlook_operations(self):
+        runner = CliRunner()
+        app = create_app()
+        message = {"message_id": "fixture1234"}
+        with (
+            TemporaryDirectory() as local,
+            patch("cli.commands.outlook._call") as invoke,
+        ):
+            path = Path(local) / "body.txt"
+            path.write_text("Example body", encoding="utf-8")
+            recipient = ["student@example.invalid"]
+            cases = (
+                (["mark-read", message["message_id"]], "mark_as_read", message),
+                (["mark-unread", message["message_id"]], "mark_as_unread", message),
+                (
+                    ["move", message["message_id"], "Projects"],
+                    "move_message",
+                    {**message, "folder": "Projects"},
+                ),
+                (["archive", message["message_id"]], "archive_message", message),
+                (["delete", message["message_id"]], "delete_message", message),
+                (
+                    ["reply", message["message_id"], "--body-file", str(path)],
+                    "reply_message",
+                    {**message, "body": "Example body"},
+                ),
+                (
+                    [
+                        "reply",
+                        message["message_id"],
+                        "--body-file",
+                        str(path),
+                        "--reply-all",
+                    ],
+                    "reply_message",
+                    {**message, "body": "Example body", "reply_all": True},
+                ),
+                (
+                    ["forward", message["message_id"], "--to", recipient[0]],
+                    "forward_message",
+                    {**message, "to": recipient, "body": ""},
+                ),
+                (
+                    [
+                        "draft",
+                        "--to",
+                        recipient[0],
+                        "--subject",
+                        "Example",
+                        "--body-file",
+                        str(path),
+                    ],
+                    "create_draft",
+                    {"to": recipient, "subject": "Example", "body": "Example body"},
+                ),
+                (
+                    [
+                        "download-attachment",
+                        message["message_id"],
+                        "notes.txt",
+                        str(path),
+                    ],
+                    "download_attachment",
+                    {
+                        **message,
+                        "attachment_name": "notes.txt",
+                        "destination": str(path),
+                    },
+                ),
+            )
+            for args, operation, arguments in cases:
+                with self.subTest(command=args[0]):
+                    invoke.reset_mock()
+                    result = runner.invoke(app, ["outlook", *args, "--json"])
+                    self.assertEqual(result.exit_code, 0, result.output)
+                    invoke.assert_called_once_with(
+                        operation, arguments, True, side_effect=True
+                    )
+
+    def test_dedicated_subcommands_dispatch_via_the_outlook_cli(self):
+        runner = CliRunner()
+        app = create_app()
+        cases = (
+            (
+                [
+                    "read",
+                    "fixture1234",
+                    "--message-offset",
+                    "2",
+                    "--message-limit",
+                    "1",
+                    "--body-offset",
+                    "30000",
+                ],
+                call(
+                    "read_message",
+                    {
+                        "message_id": "fixture1234",
+                        "message_offset": 2,
+                        "message_limit": 1,
+                        "body_offset": 30000,
+                        "body_limit": 30000,
+                    },
+                    True,
+                    side_effect=True,
+                ),
+            ),
+            (
+                ["calendar", "show", "Workshop at 9 AM", "--title", "Workshop"],
+                call(
+                    "read_calendar_event",
+                    {"target": {"label": "Workshop at 9 AM", "title": "Workshop"}},
+                    True,
+                ),
+            ),
+            (
+                ["people", "update", "Example Person", "--first-name", "Updated"],
+                call(
+                    "update_contact",
+                    {"target": "Example Person", "contact": {"first_name": "Updated"}},
+                    True,
+                    side_effect=True,
+                ),
+            ),
+            (
+                ["tasks", "reopen", "Read notes", "--list", "Work"],
+                call(
+                    "set_task_completion",
+                    {"title": "Read notes", "completed": False, "list_name": "Work"},
+                    True,
+                    side_effect=True,
+                ),
+            ),
+        )
+        for args, expected in cases:
+            with (
+                self.subTest(command=args),
+                patch("cli.commands.outlook._call") as invoke,
+            ):
+                result = runner.invoke(app, ["outlook", *args, "--json"])
+                self.assertEqual(result.exit_code, 0, result.output)
+                self.assertEqual(invoke.mock_calls, [expected])
+
     def test_compose_collects_a_multiline_body_for_confirmation(self):
         with (
             patch("cli.commands.outlook.session_scope", return_value=nullcontext()),
@@ -89,7 +236,7 @@ class OutlookWorkflowTests(unittest.TestCase):
 @unittest.skipUnless(find_spec("playwright"), "Outlook calendar uses Playwright")
 class OutlookCalendarSaveTests(unittest.IsolatedAsyncioTestCase):
     async def test_changed_calendar_review_is_rejected_before_save(self):
-        from services.outlook.calendar import save_prepared_event
+        from services.outlook.browser.calendar import save_prepared_event
 
         event = OutlookEvent.model_validate(
             {
@@ -104,9 +251,10 @@ class OutlookCalendarSaveTests(unittest.IsolatedAsyncioTestCase):
         changed = review.model_copy(update={"end_zone": "UTC+09:00"})
         editor = Mock()
         with (
-            patch("services.outlook.calendar._editor", return_value=editor),
+            patch("services.outlook.browser.calendar._editor", return_value=editor),
             patch(
-                "services.outlook.calendar._readback", AsyncMock(return_value=changed)
+                "services.outlook.browser.calendar._readback",
+                AsyncMock(return_value=changed),
             ),
             self.assertRaisesRegex(OutlookError, "changed after review"),
         ):

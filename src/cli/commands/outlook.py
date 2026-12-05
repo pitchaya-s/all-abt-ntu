@@ -24,9 +24,19 @@ app = typer.Typer(
     help="Work with Outlook mail, calendar, people, tasks, and settings.",
 )
 calendar_app = typer.Typer(
-    invoke_without_command=True, help="View the Outlook calendar or create an event."
+    invoke_without_command=True, help="View and manage Outlook appointments."
+)
+people_app = typer.Typer(
+    invoke_without_command=True, help="View and manage Outlook contacts."
+)
+tasks_app = typer.Typer(
+    invoke_without_command=True, help="View and manage Microsoft To Do tasks."
 )
 app.add_typer(calendar_app, name="calendar")
+app.add_typer(people_app, name="people")
+app.add_typer(tasks_app, name="tasks")
+
+JsonOutput = Annotated[bool, typer.Option("--json", "-j")]
 
 
 class Area(str, Enum):
@@ -38,7 +48,7 @@ class Area(str, Enum):
 
 
 async def sign_in_terminal(session, *, remember=False):
-    from services.outlook.session import OutlookError
+    from services.outlook.browser.session import OutlookError
 
     status = await session.start_login(remember=remember)
     while status.state == "signing_in":
@@ -112,11 +122,38 @@ def _call(
             if action.value:
                 target += f" with {action.value[:160]}"
             execute.__doc__ = " ".join(target.split())
-        if operation == "send_message":
+        if operation in ("send_message", "create_draft"):
             recipients = ", ".join(arguments["to"])
             preview = " ".join(arguments["body"].split())[:160]
             subject = " ".join(arguments["subject"].split())[:120]
-            execute.__doc__ = f"Send Outlook mail to {recipients}, subject {subject}, body preview {preview}"
+            verb = (
+                "Send Outlook mail"
+                if operation == "send_message"
+                else "Save an Outlook draft"
+            )
+            execute.__doc__ = (
+                f"{verb} to {recipients}, subject {subject}, body preview {preview}"
+            )
+        elif side_effect and "message_id" in arguments:
+            target = arguments["message_id"]
+            if operation in ("reply_message", "forward_message"):
+                target += " with " + " ".join(arguments["body"].split())[:160]
+            if arguments.get("reply_all"):
+                target += " to all recipients"
+            if arguments.get("to"):
+                target += " to " + ", ".join(arguments["to"])[:240]
+            if arguments.get("folder"):
+                target += " to " + arguments["folder"]
+            if operation == "download_attachment":
+                target += f" attachment {arguments['attachment_name']} to {arguments['destination']}"
+            execute.__doc__ = f"{method.__doc__.rstrip('.')} ({target})"
+        elif side_effect and arguments:
+            detail = " ".join(
+                str(value) for value in arguments.values() if value is not None
+            )
+            execute.__doc__ = (
+                f"{method.__doc__.rstrip('.')} ({' '.join(detail.split())[:360]})"
+            )
         return invoke(
             execute,
             {},
@@ -169,18 +206,43 @@ def read_message(
         str, typer.Argument(help="Message ID from an Outlook listing.")
     ],
     json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
+    message_offset: Annotated[int, typer.Option(min=0)] = 0,
+    message_limit: Annotated[int, typer.Option(min=1, max=30)] = 10,
+    body_offset: Annotated[int, typer.Option(min=0)] = 0,
+    body_limit: Annotated[int, typer.Option(min=1, max=30_000)] = 30_000,
 ):
-    """Read a conversation. Opening it may mark it as read."""
-    _call("read_message", {"message_id": message_id}, json_output, side_effect=True)
+    """Read email bodies. Follow the continuation offsets for long conversations."""
+    _call(
+        "read_message",
+        {
+            "message_id": message_id,
+            "message_offset": message_offset,
+            "message_limit": message_limit,
+            "body_offset": body_offset,
+            "body_limit": body_limit,
+        },
+        json_output,
+        side_effect=True,
+    )
 
 
 @app.command("workspace")
 def workspace(
     area: Annotated[Area | None, typer.Argument()] = None,
     json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
+    controls_offset: Annotated[int, typer.Option(min=0)] = 0,
+    controls_limit: Annotated[int, typer.Option(min=1, max=300)] = 300,
 ):
     """Show the current Outlook workspace and its available controls."""
-    _call("workspace", {"area": area.value if area is not None else None}, json_output)
+    _call(
+        "workspace",
+        {
+            "area": area.value if area is not None else None,
+            "controls_offset": controls_offset,
+            "controls_limit": controls_limit,
+        },
+        json_output,
+    )
 
 
 @app.command("send")
@@ -227,6 +289,143 @@ def _prompt_body() -> str:
         if line == ".":
             return "\n".join(lines)
         lines.append(line)
+
+
+def _read_body(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        raise typer.BadParameter("Choose a readable UTF-8 message body file.") from None
+
+
+def _register_message_action(command: str, operation: str, help_text: str) -> None:
+    @app.command(command, help=help_text)
+    def act(
+        message_id: Annotated[
+            str, typer.Argument(help="Message ID from an Outlook listing.")
+        ],
+        json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
+    ):
+        _call(operation, {"message_id": message_id}, json_output, side_effect=True)
+
+
+_register_message_action(
+    "mark-read", "mark_as_read", "Mark a selected message as read."
+)
+_register_message_action(
+    "mark-unread", "mark_as_unread", "Mark a selected message as unread."
+)
+_register_message_action(
+    "archive", "archive_message", "Move a selected message to Archive."
+)
+_register_message_action(
+    "delete", "delete_message", "Move a selected message to Deleted Items."
+)
+
+
+@app.command("reply")
+def reply(
+    message_id: Annotated[
+        str, typer.Argument(help="Message ID from an Outlook listing.")
+    ],
+    body_file: Annotated[
+        Path | None,
+        typer.Option("--body-file", help="Local UTF-8 file containing the reply."),
+    ] = None,
+    json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
+    reply_all: Annotated[
+        bool, typer.Option("--reply-all", help="Reply to all recipients.")
+    ] = False,
+):
+    """Review and send a plain-text reply to a selected Outlook message."""
+    body = _prompt_body() if body_file is None else _read_body(body_file)
+    arguments: dict[str, str | bool] = {"message_id": message_id, "body": body}
+    if reply_all:
+        arguments["reply_all"] = True
+    _call("reply_message", arguments, json_output, side_effect=True)
+
+
+@app.command("move")
+def move_message(message_id: str, folder: str, json_output: JsonOutput = False):
+    """Move a selected message to a named Outlook folder."""
+    _call(
+        "move_message",
+        {"message_id": message_id, "folder": folder},
+        json_output,
+        side_effect=True,
+    )
+
+
+@app.command("forward")
+def forward_message(
+    message_id: str,
+    to: Annotated[
+        list[str],
+        typer.Option("--to", help="Recipient address. Repeat for more recipients."),
+    ],
+    body_file: Annotated[
+        Path | None, typer.Option("--body-file", help="Optional plain-text note.")
+    ] = None,
+    json_output: JsonOutput = False,
+):
+    """Review and forward a selected Outlook message."""
+    _call(
+        "forward_message",
+        {
+            "message_id": message_id,
+            "to": to,
+            "body": _read_body(body_file) if body_file else "",
+        },
+        json_output,
+        side_effect=True,
+    )
+
+
+@app.command("draft")
+def draft(
+    to: Annotated[
+        list[str],
+        typer.Option(
+            "--to", help="Recipient address. Repeat for additional recipients."
+        ),
+    ],
+    subject: Annotated[str, typer.Option("--subject")],
+    body_file: Annotated[
+        Path, typer.Option("--body-file", help="Local UTF-8 file containing the draft.")
+    ],
+    json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
+):
+    """Save a new plain-text message to Outlook Drafts."""
+    _call(
+        "create_draft",
+        {"to": to, "subject": subject, "body": _read_body(body_file)},
+        json_output,
+        side_effect=True,
+    )
+
+
+@app.command("download-attachment")
+def download_attachment(
+    message_id: Annotated[
+        str, typer.Argument(help="Message ID from an Outlook listing.")
+    ],
+    attachment_name: Annotated[
+        str, typer.Argument(help="Exact filename shown in Outlook.")
+    ],
+    destination: Annotated[Path, typer.Argument(help="New local file path.")],
+    json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
+):
+    """Download a named attachment from a selected Outlook message."""
+    _call(
+        "download_attachment",
+        {
+            "message_id": message_id,
+            "attachment_name": attachment_name,
+            "destination": str(destination),
+        },
+        json_output,
+        side_effect=True,
+    )
 
 
 @app.command("compose")
@@ -276,8 +475,7 @@ def _register_area(area: Area):
         _call("workspace", {"area": area.value}, json_output)
 
 
-for _area in (Area.PEOPLE, Area.TASKS, Area.SETTINGS):
-    _register_area(_area)
+_register_area(Area.SETTINGS)
 
 
 @calendar_app.callback()
@@ -286,7 +484,71 @@ def calendar(
     json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
 ):
     if ctx.invoked_subcommand is None:
-        _call("workspace", {"area": Area.CALENDAR.value}, json_output)
+        _call("calendar_view", {}, json_output)
+
+
+@calendar_app.command("list")
+def calendar_list(json_output: JsonOutput = False):
+    """List visible events and controls in the current calendar view."""
+    _call("calendar_view", {}, json_output)
+
+
+@calendar_app.command("show")
+def calendar_show(
+    label: Annotated[
+        str, typer.Argument(help="Exact event label from the calendar view.")
+    ],
+    title: Annotated[str, typer.Option("--title", help="Current appointment title.")],
+    json_output: JsonOutput = False,
+):
+    """Read the selected appointment's current times and zones."""
+    _call(
+        "read_calendar_event", {"target": {"label": label, "title": title}}, json_output
+    )
+
+
+@calendar_app.command("update")
+def calendar_update(
+    label: Annotated[
+        str, typer.Argument(help="Exact event label from the calendar view.")
+    ],
+    current_title: Annotated[str, typer.Option("--current-title")],
+    title: Annotated[str, typer.Option("--title")],
+    start: Annotated[
+        str, typer.Option("--start", help="Local date and time (YYYY-MM-DD HH:MM).")
+    ],
+    end: Annotated[
+        str, typer.Option("--end", help="Local date and time (YYYY-MM-DD HH:MM).")
+    ],
+    json_output: JsonOutput = False,
+):
+    """Update a personal Outlook appointment."""
+    _call(
+        "update_calendar_event",
+        {
+            "target": {"label": label, "title": current_title},
+            "event": {"title": title, "start": start, "end": end},
+        },
+        json_output,
+        side_effect=True,
+    )
+
+
+@calendar_app.command("delete")
+def calendar_delete(
+    label: Annotated[
+        str, typer.Argument(help="Exact event label from the calendar view.")
+    ],
+    title: Annotated[str, typer.Option("--title", help="Current appointment title.")],
+    json_output: JsonOutput = False,
+):
+    """Delete a selected personal Outlook appointment."""
+    _call(
+        "delete_calendar_event",
+        {"target": {"label": label, "title": title}},
+        json_output,
+        side_effect=True,
+    )
 
 
 @calendar_app.command("create")
@@ -329,6 +591,143 @@ def create_event(json_output: Annotated[bool, typer.Option("--json", "-j")] = Fa
             )
         finally:
             run(application.outlook_session.discard_prepared_event, {})
+
+
+@people_app.callback()
+def people_workspace(ctx: typer.Context, json_output: JsonOutput = False):
+    if ctx.invoked_subcommand is None:
+        _call("workspace", {"area": Area.PEOPLE.value}, json_output)
+
+
+@people_app.command("list")
+def contacts_list(json_output: JsonOutput = False):
+    """List visible personal contacts."""
+    _call("list_contacts", {}, json_output)
+
+
+def _contact_fields(first_name: str, last_name: str | None, email: str | None) -> dict:
+    return {
+        key: value
+        for key, value in {
+            "first_name": first_name,
+            "last_name": last_name,
+            "email": email,
+        }.items()
+        if value is not None
+    }
+
+
+@people_app.command("create")
+def contact_create(
+    first_name: Annotated[str, typer.Option("--first-name")],
+    last_name: Annotated[str | None, typer.Option("--last-name")] = None,
+    email: Annotated[str | None, typer.Option("--email")] = None,
+    json_output: JsonOutput = False,
+):
+    """Create a personal Outlook contact."""
+    _call(
+        "create_contact",
+        {"contact": _contact_fields(first_name, last_name, email)},
+        json_output,
+        side_effect=True,
+    )
+
+
+@people_app.command("update")
+def contact_update(
+    target: Annotated[str, typer.Argument(help="Exact contact name from people list.")],
+    first_name: Annotated[str, typer.Option("--first-name")],
+    last_name: Annotated[str | None, typer.Option("--last-name")] = None,
+    email: Annotated[str | None, typer.Option("--email")] = None,
+    json_output: JsonOutput = False,
+):
+    """Update the supplied fields on a personal contact."""
+    _call(
+        "update_contact",
+        {"target": target, "contact": _contact_fields(first_name, last_name, email)},
+        json_output,
+        side_effect=True,
+    )
+
+
+@people_app.command("delete")
+def contact_delete(target: str, json_output: JsonOutput = False):
+    """Delete an exact personal contact from the contact list."""
+    _call("delete_contact", {"target": target}, json_output, side_effect=True)
+
+
+@tasks_app.callback()
+def tasks_workspace(ctx: typer.Context, json_output: JsonOutput = False):
+    if ctx.invoked_subcommand is None:
+        _call("workspace", {"area": Area.TASKS.value}, json_output)
+
+
+TaskList = Annotated[
+    str | None, typer.Option("--list", help="Exact name of a visible To Do list.")
+]
+
+
+@tasks_app.command("list")
+def tasks_list(list_name: TaskList = None, json_output: JsonOutput = False):
+    """Show a To Do list and its visible task controls."""
+    _call("list_tasks", {"list_name": list_name}, json_output)
+
+
+@tasks_app.command("add")
+def task_add(title: str, list_name: TaskList = None, json_output: JsonOutput = False):
+    """Add a task to a To Do list."""
+    _call(
+        "create_task",
+        {"title": title, "list_name": list_name},
+        json_output,
+        side_effect=True,
+    )
+
+
+@tasks_app.command("rename")
+def task_rename(
+    title: str,
+    new_title: str,
+    list_name: TaskList = None,
+    json_output: JsonOutput = False,
+):
+    """Rename an existing To Do task."""
+    _call(
+        "rename_task",
+        {"title": title, "new_title": new_title, "list_name": list_name},
+        json_output,
+        side_effect=True,
+    )
+
+
+def _register_task_completion(command: str, completed: bool) -> None:
+    @tasks_app.command(
+        command, help="Complete a task." if completed else "Reopen a completed task."
+    )
+    def change(title: str, list_name: TaskList = None, json_output: JsonOutput = False):
+        _call(
+            "set_task_completion",
+            {"title": title, "completed": completed, "list_name": list_name},
+            json_output,
+            side_effect=True,
+        )
+
+
+_register_task_completion("complete", True)
+_register_task_completion("reopen", False)
+
+
+@tasks_app.command("delete")
+def task_delete(
+    title: str, list_name: TaskList = None, json_output: JsonOutput = False
+):
+    """Delete a selected To Do task."""
+    _call(
+        "delete_task",
+        {"title": title, "list_name": list_name},
+        json_output,
+        side_effect=True,
+    )
 
 
 @app.command("interact")

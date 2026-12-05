@@ -83,16 +83,6 @@ def ensure_chromium() -> None:
     print("Playwright Chromium is ready.")
 
 
-def action_names(registered=None) -> set[str]:
-    if registered is None:
-        registered = registered_tools("personal")
-    return {
-        tool.name
-        for tool in registered
-        if not tool.annotations or tool.annotations.read_only_hint is not True
-    }
-
-
 def effective_disabled(config: dict, profile: str, registered=None) -> set[str]:
     tools = config["tools"]
     enabled = set(tools["enabled"])
@@ -109,9 +99,13 @@ def effective_disabled(config: dict, profile: str, registered=None) -> set[str]:
             for name in names
             if name.split("_", 1)[0] in disabled_families and name not in enabled
         )
-    if profile == "personal":
-        actions = action_names() if registered is None else action_names(registered)
-        disabled.update(actions - enabled)
+    if profile == "personal" and not tools.get("write", True):
+        available = registered_tools(profile) if registered is None else registered
+        disabled.update(
+            tool.name
+            for tool in available
+            if not tool.annotations or tool.annotations.read_only_hint is not True
+        )
     return disabled
 
 

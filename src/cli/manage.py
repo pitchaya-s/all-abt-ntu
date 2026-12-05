@@ -242,7 +242,7 @@ def auth_login(
     if service != "outlook":
         raise typer.BadParameter("Choose outlook.")
 
-    from services.outlook.session import verify_login
+    from services.outlook.browser.session import verify_login
     from shared.microsoft.login import MicrosoftLoginError
 
     try:
@@ -313,9 +313,12 @@ def microsoft_logout():
 def config_list():
     """Show saved service settings as JSON."""
     try:
-        render(
-            visible_settings(load_config(validate_mcp=False)["env"]), json_output=True
-        )
+        current = load_config(validate_mcp=False)
+        settings = visible_settings(current["env"])
+        tools = current.get("tools", {})
+        if isinstance(tools, dict):
+            settings["tools"] = {"write": tools.get("write", True)}
+        render(settings, json_output=True)
     except ConfigError as error:
         fail(error)
 
@@ -323,7 +326,8 @@ def config_list():
 @config_app.command("set")
 def config_set(
     name: Annotated[
-        str, typer.Argument(help="Setting name, such as ntulearn.headless.")
+        str,
+        typer.Argument(help="Setting name, such as ntulearn.headless or tools.write."),
     ],
     value: Annotated[
         str, typer.Argument(help="Value to save for this service setting.")
@@ -331,16 +335,24 @@ def config_set(
 ):
     """Set a service setting for the CLI and MCP."""
     try:
-        section, separator, key = name.partition(".")
-        if not separator or not section or not key:
-            raise ConfigError("Use a setting name such as ntulearn.headless.")
-        if "password" in key.lower() or "secret" in key.lower():
-            raise ConfigError("Credentials cannot be stored in configuration.")
-        _, rendered = setting_entry(section, key, value, parse=True)
-        kind = SETTINGS[section][key][1] if section != "other" else str
-        parsed = rendered == "true" if kind is bool else kind(rendered)
         current = load_config(validate_mcp=False)
-        current["env"].setdefault(section, {})[key] = parsed
+        if name == "tools.write":
+            tools = current.setdefault("tools", {})
+            if not isinstance(tools, dict) or value.lower() not in ("true", "false"):
+                raise ConfigError(
+                    "Use true or false for tools.write in the tools object."
+                )
+            tools["write"] = value.lower() == "true"
+        else:
+            section, separator, key = name.partition(".")
+            if not separator or not section or not key:
+                raise ConfigError("Use a setting name such as ntulearn.headless.")
+            if "password" in key.lower() or "secret" in key.lower():
+                raise ConfigError("Credentials cannot be stored in configuration.")
+            _, rendered = setting_entry(section, key, value, parse=True)
+            kind = SETTINGS[section][key][1] if section != "other" else str
+            parsed = rendered == "true" if kind is bool else kind(rendered)
+            current["env"].setdefault(section, {})[key] = parsed
         path = save_config(current)
         print(f"Updated setting in {path}.")
     except ConfigError as error:
@@ -350,7 +362,8 @@ def config_set(
 @config_app.command("unset")
 def config_unset(
     name: Annotated[
-        str, typer.Argument(help="Setting name, such as ntulearn.headless.")
+        str,
+        typer.Argument(help="Setting name, such as ntulearn.headless or tools.write."),
     ],
 ):
     """Remove a saved service setting."""
@@ -359,10 +372,16 @@ def config_unset(
         if not separator or not section or not key:
             raise ConfigError("Use a setting name such as ntulearn.headless.")
         current = load_config(validate_mcp=False)
-        values = current["env"].get(section, {})
-        values.pop(key, None)
-        if not values:
-            current["env"].pop(section, None)
+        if name == "tools.write":
+            tools = current.get("tools", {})
+            if not isinstance(tools, dict):
+                raise ConfigError("Expected tools to be an object.")
+            tools.pop("write", None)
+        else:
+            values = current["env"].get(section, {})
+            values.pop(key, None)
+            if not values:
+                current["env"].pop(section, None)
         path = save_config(current)
         print(f"Updated setting in {path}.")
     except ConfigError as error:

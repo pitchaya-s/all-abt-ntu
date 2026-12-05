@@ -22,7 +22,7 @@ from shared.microsoft.login import (
 )
 from shared.microsoft.profile import MicrosoftProfile, MicrosoftProfileError
 
-from .models import OutlookArea, OutlookAuthStatus, OutlookEventPreview
+from ..models import OutlookArea, OutlookAuthStatus, OutlookEventPreview
 
 if TYPE_CHECKING:
     from playwright.async_api import Page

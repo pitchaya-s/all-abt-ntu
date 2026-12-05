@@ -25,7 +25,7 @@ ntu config list
 
 #### Notes
 
-The CLI and local MCP server share [service settings](../mcp/configuration.md). MCP profiles and tool selection are managed separately with `ntu mcp`.
+The CLI and local MCP server share [service settings](../mcp/configuration.md). The `tools.write` setting applies to MCP. Use `ntu mcp` to manage profiles and select individual tools.
 
 <a id="cmd-config-set"></a>
 ### `ntu config set`
@@ -36,6 +36,7 @@ Set a service setting for the CLI and local MCP server.
 
 ```sh
 ntu config set ntulearn.headless false
+ntu config set tools.write false
 ```
 
 #### Arguments and options
@@ -46,7 +47,7 @@ ntu config set ntulearn.headless false
 
 #### Notes
 
-Changes apply to the next CLI command. Restart the MCP server to apply them there. An explicit environment variable takes precedence. Keep credentials out of the configuration file.
+Changes apply to the next CLI command. Restart the MCP server to apply them there. An explicit environment variable takes precedence for service settings. Keep credentials out of the configuration file.
 
 <a id="cmd-config-unset"></a>
 ### `ntu config unset`

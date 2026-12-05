@@ -136,6 +136,7 @@ def load_config(*, validate_mcp: bool = True) -> dict:
         tools.setdefault("enabled", [])
         tools.setdefault("disabled", [])
         tools.setdefault("families", {})
+        tools.setdefault("write", True)
     families = tools.get("families") if isinstance(tools, dict) else None
     if isinstance(families, dict):
         families.setdefault("enabled", [])
@@ -143,6 +144,7 @@ def load_config(*, validate_mcp: bool = True) -> dict:
     if (
         data.get("profile") not in PROFILES
         or not isinstance(tools, dict)
+        or type(tools["write"]) is not bool
         or not all(isinstance(tools.get(key), list) for key in ("enabled", "disabled"))
         or not all(
             isinstance(name, str) and name

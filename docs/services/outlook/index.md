@@ -20,4 +20,4 @@ Outlook CLI commands try the saved profile first. When Microsoft asks for Authen
 
 ## Code layout
 
-`OutlookClient` provides the mail, calendar, and workspace operations used by the CLI and personal MCP. `OutlookSession` holds the authenticated browser and serializes access to it. `Application` owns both resources.
+`OutlookClient` provides the mail, calendar, contacts, task, and workspace operations used by the CLI and personal MCP. The `browser/` package contains the signed-in session and Outlook web controls. The `browser/mail/` package handles message lists, full bodies, attachments, and mail actions. `Application` owns the client and session.

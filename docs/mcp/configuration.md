@@ -9,6 +9,7 @@ Local settings are stored in `$XDG_CONFIG_HOME/all-abt-ntu/tools.json` (normally
 {
   "profile": "personal",
   "tools": {
+    "write": true,
     "enabled": ["stars_save_stars_plan"],
     "disabled": ["mazemap_get_directions"],
     "families": {
@@ -24,7 +25,14 @@ Local settings are stored in `$XDG_CONFIG_HOME/all-abt-ntu/tools.json` (normally
 }
 ```
 
-Family settings apply to tools added later. An individually enabled tool can be used within a disabled family; an individually disabled tool stays off within an enabled family. Personal actions and downloads remain disabled unless explicitly enabled. `tools enable` and `tools disable` accept families or individual names and update the file.
+The server enables every tool in the selected profile by default. Family settings apply to tools added later. An individually enabled tool can be used within a disabled family, and an individually disabled tool stays off within an enabled family. `tools enable` and `tools disable` accept families or individual names and update the file.
+
+Set `tools.write` to `false` to advertise only read-only tools in the personal profile. The setting covers actions and downloads, including individually enabled actions. Restart the local MCP server or its tunnel to apply the change.
+
+```sh
+ntu config set tools.write false
+ntu config unset tools.write
+```
 
 All sections are optional, and omitted values use their defaults. To view the settings on demand, run this command.
 

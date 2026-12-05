@@ -1,0 +1,439 @@
+# Outlook mail CLI commands
+
+[Service overview](../index.md) · [All CLI commands](index.md) · [MCP reference](../mcp/mail.md)
+
+| Command | What it does |
+| --- | --- |
+| [`ntu outlook inbox`](#cmd-outlook-inbox) | List loaded rows in the selected inbox view |
+| [`ntu outlook folders`](#cmd-outlook-folders) | List visible mailbox folders |
+| [`ntu outlook messages`](#cmd-outlook-messages) | List loaded rows in a named folder |
+| [`ntu outlook search`](#cmd-outlook-search) | Run an Outlook mailbox search |
+| [`ntu outlook read`](#cmd-outlook-read) | Read rendered email bodies and attachment names in a conversation |
+| [`ntu outlook mark-read`](#cmd-outlook-mark-read) | Mark a selected message or conversation as read |
+| [`ntu outlook mark-unread`](#cmd-outlook-mark-unread) | Mark a selected message or conversation as unread |
+| [`ntu outlook move`](#cmd-outlook-move) | Move a selected message or conversation to a named folder in Outlook's Move to menu |
+| [`ntu outlook archive`](#cmd-outlook-archive) | Move a selected message or conversation to Archive |
+| [`ntu outlook delete`](#cmd-outlook-delete) | Move a selected message or conversation to Deleted Items |
+| [`ntu outlook reply`](#cmd-outlook-reply) | Review and send a plain-text reply |
+| [`ntu outlook forward`](#cmd-outlook-forward) | Review and forward the selected message |
+| [`ntu outlook draft`](#cmd-outlook-draft) | Save a plain-text message to Drafts |
+| [`ntu outlook download-attachment`](#cmd-outlook-download-attachment) | Save a named attachment to a new local path |
+| [`ntu outlook send`](#cmd-outlook-send) | Review and send a plain-text message |
+| [`ntu outlook compose`](#cmd-outlook-compose) | Enter, review, and send a message in one guided command |
+
+Use `--json` (`-j`) for structured output. The `inbox`, `messages`, and `search` commands accept `--limit` (`-l`) from 1 through 25 and default to 10. Outlook returns the rows it has loaded in the current view. Quote folder names and search queries with spaces. Opening a conversation can mark it as read.
+
+```sh
+ntu outlook inbox --limit 5
+ntu outlook messages "Sent Items" --json
+ntu outlook search "meeting notes"
+```
+
+## Read a full email
+
+`read` displays up to 10 messages per call with up to 30,000 characters per body by default. Use `--message-offset` with `next_message_offset` to continue a thread. To continue one message's body, use `--message-limit 1`, select that message with `--message-offset`, and pass its `next_body_offset` as `--body-offset`. You can also use `--body-limit` to request a smaller portion. The result includes each rendered `body`, its `body_length`, and attachment names exposed by the reading pane.
+
+```sh
+ntu outlook read MESSAGE_ID --message-limit 1 --json
+ntu outlook read MESSAGE_ID --message-limit 1 --body-offset 30000 --json
+```
+
+## Compose and send
+
+`ntu outlook compose` prompts for recipients, subject, and a multiline body. Enter a line containing only `.` to finish typing, or supply `--body-file`. Review the full message before confirming Send. Use `ntu outlook send` to pass the recipient, subject, and body file up front. Repeat `--to` for multiple recipients when sending, saving a draft, or forwarding. If a send returns `unconfirmed`, check Sent Items before retrying.
+
+Use the Outlook workspace for folder management, categories, flags, rules, draft editing, formatting, attachments on outgoing messages, junk reporting, and shared mailboxes when those controls are available. [Workspace commands](workspace.md)
+
+## Command details
+
+<a id="cmd-outlook-inbox"></a>
+### `ntu outlook inbox`
+
+Read the rows loaded in the current inbox view. Copy a row's `message_id` to read the message or run a mail action.
+
+#### Usage
+
+```sh
+ntu outlook inbox --limit 5
+```
+
+#### Arguments and options
+
+- `--limit`, `-l` — Maximum loaded message rows to return. Range 1 through 25. Default `10`.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The result gives the inbox `view`, loaded `messages`, and `total_in_view` when Outlook exposes a count.
+
+[Related MCP fields](../mcp/mail.md#outlook_list_inbox)
+
+<a id="cmd-outlook-folders"></a>
+### `ntu outlook folders`
+
+Read the names and selection state of the visible Outlook folders. Expand a collapsed folder group in the workspace when you need its children.
+
+#### Usage
+
+```sh
+ntu outlook folders --json
+```
+
+#### Arguments and options
+
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The `folders` array contains each folder's `name` and `selected` state.
+
+[Related MCP fields](../mcp/mail.md#outlook_list_folders)
+
+<a id="cmd-outlook-messages"></a>
+### `ntu outlook messages`
+
+Select a unique folder from `ntu outlook folders` and list its loaded rows. Folder name matching ignores case.
+
+#### Usage
+
+```sh
+ntu outlook messages "Sent Items" --limit 5 --json
+```
+
+#### Arguments and options
+
+- `FOLDER` — **Required.** Name of one Outlook folder. Quote values containing spaces.
+- `--limit`, `-l` — Maximum loaded message rows to return. Range 1 through 25. Default `10`.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The `messages` array contains the reported sender, subject, preview, read state, and `message_id` when available.
+
+[Related MCP fields](../mcp/mail.md#outlook_list_messages)
+
+<a id="cmd-outlook-search"></a>
+### `ntu outlook search`
+
+Submit an Outlook search and list the rows that load in its results view. Use `ntu outlook read` with a returned ID to retrieve the rendered message.
+
+#### Usage
+
+```sh
+ntu outlook search "meeting notes" --limit 5
+```
+
+#### Arguments and options
+
+- `QUERY` — **Required.** Outlook search query. Quote values containing spaces.
+- `--limit`, `-l` — Maximum loaded message rows to return. Range 1 through 25. Default `10`.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The result contains loaded `messages` and `total_in_view` when available.
+
+[Related MCP fields](../mcp/mail.md#outlook_search_messages)
+
+<a id="cmd-outlook-read"></a>
+### `ntu outlook read`
+
+Open a message or conversation from a listing. Outlook may mark it as read when it opens. Use the continuation offsets to retrieve the rest of a long body or conversation.
+
+Confirm the action in an interactive terminal.
+
+#### Usage
+
+```sh
+ntu outlook read MESSAGE_ID --message-limit 1 --json
+```
+
+#### Arguments and options
+
+- `MESSAGE_ID` — **Required.** ID from an Outlook inbox, folder, or search result.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+- `--message-offset` — Zero-based position of the first message to return. Use the previous `next_message_offset` to continue the conversation. Minimum 0. Default `0`.
+- `--message-limit` — Maximum messages to return from the conversation. Range 1 through 30. Default `10`.
+- `--body-offset` — Zero-based character offset applied to each returned body. Use one message per call when continuing a single body. Minimum 0. Default `0`.
+- `--body-limit` — Maximum characters returned for each message body. Range 1 through 30,000. Default `30000`.
+
+#### Result
+
+The result includes `message_id`, `subject`, `messages`, and `attachments`. Each message can include `body`, `body_length`, and `next_body_offset`. The conversation includes `message_offset` and `next_message_offset`.
+
+[Related MCP fields](../mcp/mail.md#outlook_read_message)
+
+<a id="cmd-outlook-mark-read"></a>
+### `ntu outlook mark-read`
+
+Mark the selected message or conversation as read. The command returns `read` if Outlook already shows that state.
+
+Confirm the action in an interactive terminal.
+
+#### Usage
+
+```sh
+ntu outlook mark-read MESSAGE_ID
+```
+
+#### Arguments and options
+
+- `MESSAGE_ID` — **Required.** ID from an Outlook inbox, folder, or search result.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The result gives `message_id` and an `outcome` of `read` or `unconfirmed`.
+
+[Related MCP fields](../mcp/mail.md#outlook_mark_as_read)
+
+<a id="cmd-outlook-mark-unread"></a>
+### `ntu outlook mark-unread`
+
+Mark the selected message or conversation as unread. The command returns `unread` if Outlook already shows that state.
+
+Confirm the action in an interactive terminal.
+
+#### Usage
+
+```sh
+ntu outlook mark-unread MESSAGE_ID
+```
+
+#### Arguments and options
+
+- `MESSAGE_ID` — **Required.** ID from an Outlook inbox, folder, or search result.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The result gives `message_id` and an `outcome` of `unread` or `unconfirmed`.
+
+[Related MCP fields](../mcp/mail.md#outlook_mark_as_unread)
+
+<a id="cmd-outlook-move"></a>
+### `ntu outlook move`
+
+Move the selected message or conversation to the folder with the exact matching name in Outlook's Move to menu.
+
+Confirm the action in an interactive terminal.
+
+#### Usage
+
+```sh
+ntu outlook move MESSAGE_ID "Projects"
+```
+
+#### Arguments and options
+
+- `MESSAGE_ID` — **Required.** ID from an Outlook inbox, folder, or search result.
+- `FOLDER` — **Required.** Exact destination name in Outlook's Move to menu. Quote names containing spaces.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The result gives `message_id`, `folder`, and an `outcome` of `moved` or `unconfirmed`.
+
+[Related MCP fields](../mcp/mail.md#outlook_move_message)
+
+<a id="cmd-outlook-archive"></a>
+### `ntu outlook archive`
+
+Move the selected message or conversation to Archive.
+
+Confirm the action in an interactive terminal.
+
+#### Usage
+
+```sh
+ntu outlook archive MESSAGE_ID
+```
+
+#### Arguments and options
+
+- `MESSAGE_ID` — **Required.** ID from an Outlook inbox, folder, or search result.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The result gives `message_id`, `folder` set to `Archive`, and an `outcome` of `moved` or `unconfirmed`.
+
+[Related MCP fields](../mcp/mail.md#outlook_archive_message)
+
+<a id="cmd-outlook-delete"></a>
+### `ntu outlook delete`
+
+Move the selected message or conversation to Deleted Items.
+
+Confirm the action in an interactive terminal.
+
+#### Usage
+
+```sh
+ntu outlook delete MESSAGE_ID
+```
+
+#### Arguments and options
+
+- `MESSAGE_ID` — **Required.** ID from an Outlook inbox, folder, or search result.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The result gives `message_id`, `folder` set to `Deleted Items`, and an `outcome` of `moved` or `unconfirmed`.
+
+[Related MCP fields](../mcp/mail.md#outlook_delete_message)
+
+<a id="cmd-outlook-reply"></a>
+### `ntu outlook reply`
+
+Use Outlook's Reply action or choose Reply all with `--reply-all`. Type the reply at the prompt or load it from a UTF-8 file. Finish interactive entry with a line containing only a period.
+
+Confirm the action in an interactive terminal.
+
+#### Usage
+
+```sh
+ntu outlook reply MESSAGE_ID --reply-all --body-file ./reply.txt
+```
+
+#### Arguments and options
+
+- `MESSAGE_ID` — **Required.** ID from an Outlook inbox, folder, or search result.
+- `--body-file` — UTF-8 reply file. Omit to type the reply at the prompt.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+- `--reply-all` — Use Outlook's Reply all action. Omit this flag to reply to the sender.
+
+#### Result
+
+The result gives `message_id` and an `outcome` of `sent` or `unconfirmed`.
+
+[Related MCP fields](../mcp/mail.md#outlook_reply_message)
+
+<a id="cmd-outlook-forward"></a>
+### `ntu outlook forward`
+
+Forward the selected message using Outlook's address picker. Repeat `--to` for each recipient. Add a UTF-8 note with `--body-file` or omit it to forward the message as shown.
+
+Confirm the action in an interactive terminal.
+
+#### Usage
+
+```sh
+ntu outlook forward MESSAGE_ID --to taylor@example.invalid --body-file ./note.txt
+```
+
+#### Arguments and options
+
+- `MESSAGE_ID` — **Required.** ID from an Outlook inbox, folder, or search result.
+- `--to` — **Required.** Recipient email address. Repeat the option for additional recipients, up to 50 in total.
+- `--body-file` — UTF-8 file containing an optional note to add above the forwarded message.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The result gives `message_id`, `recipients`, and an `outcome` of `sent` or `unconfirmed`.
+
+[Related MCP fields](../mcp/mail.md#outlook_forward_message)
+
+<a id="cmd-outlook-draft"></a>
+### `ntu outlook draft`
+
+Fill a new plain-text message and use Outlook's Save draft control.
+
+Confirm the action in an interactive terminal.
+
+#### Usage
+
+```sh
+ntu outlook draft --to taylor@example.invalid --subject "Project check-in" --body-file ./body.txt
+```
+
+#### Arguments and options
+
+- `--to` — **Required.** Recipient email address. Repeat the option for additional recipients, up to 50 in total.
+- `--subject` — **Required.** Subject for the new message or draft.
+- `--body-file` — **Required.** Readable UTF-8 file containing the text to put in Outlook.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The result includes `recipients`, `subject`, and an `outcome` of `saved` or `unconfirmed`.
+
+[Related MCP fields](../mcp/mail.md#outlook_create_draft)
+
+<a id="cmd-outlook-download-attachment"></a>
+### `ntu outlook download-attachment`
+
+Save one attachment named in the reading pane to a new local path. Supply the filename as Outlook displays it. Choose a destination whose parent directory already exists.
+
+Confirm the action in an interactive terminal.
+
+#### Usage
+
+```sh
+ntu outlook download-attachment MESSAGE_ID "notes.pdf" ./notes.pdf
+```
+
+#### Arguments and options
+
+- `MESSAGE_ID` — **Required.** ID from an Outlook inbox, folder, or search result.
+- `ATTACHMENT_NAME` — **Required.** Exact filename shown for the attachment in Outlook.
+- `DESTINATION` — **Required.** New local file path in an existing directory.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The result returns `message_id`, `attachment_name`, and the absolute `file_saved` path.
+
+[Related MCP fields](../mcp/mail.md#outlook_download_attachment)
+
+<a id="cmd-outlook-send"></a>
+### `ntu outlook send`
+
+Review and send a plain-text email with recipients, subject, and body file supplied up front. Outlook resolves addresses through its address picker.
+
+Confirm the action in an interactive terminal.
+
+#### Usage
+
+```sh
+ntu outlook send --to taylor@example.invalid --subject "Project check-in" --body-file ./body.txt
+```
+
+#### Arguments and options
+
+- `--to` — **Required.** Recipient email address. Repeat the option for additional recipients, up to 50 in total.
+- `--subject` — **Required.** Subject for the new message or draft.
+- `--body-file` — **Required.** Readable UTF-8 file containing the text to put in Outlook.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The result includes `recipients`, `subject`, and an `outcome` of `sent` or `unconfirmed`.
+
+[Related MCP fields](../mcp/mail.md#outlook_send_message)
+
+<a id="cmd-outlook-compose"></a>
+### `ntu outlook compose`
+
+Enter recipients, subject, and body in one interactive command. Separate addresses with commas. Finish a typed body with a line containing only a period. Review the full message at the terminal before confirming Send.
+
+Confirm the action in an interactive terminal.
+
+#### Usage
+
+```sh
+ntu outlook compose
+```
+
+#### Arguments and options
+
+- `--body-file` — UTF-8 file with the message body. Omit to type the body at the prompt.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The result includes `recipients`, `subject`, and an `outcome` of `sent` or `unconfirmed`.
+
+[Related MCP fields](../mcp/mail.md#outlook_send_message)

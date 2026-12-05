@@ -71,8 +71,21 @@ nav:
           - Overview: services/outlook/index.md
           - CLI:
               - Overview: services/outlook/cli/index.md
+              - Mail: services/outlook/cli/mail.md
+              - Calendar: services/outlook/cli/calendar.md
+              - People: services/outlook/cli/people.md
+              - Tasks: services/outlook/cli/tasks.md
+              - Settings: services/outlook/cli/settings.md
+              - Workspace actions: services/outlook/cli/workspace.md
           - MCP:
               - Overview: services/outlook/mcp/index.md
+              - Mail: services/outlook/mcp/mail.md
+              - Calendar: services/outlook/mcp/calendar.md
+              - People: services/outlook/mcp/people.md
+              - Tasks: services/outlook/mcp/tasks.md
+              - Settings: services/outlook/mcp/settings.md
+              - Workspace actions: services/outlook/mcp/workspace.md
+              - Data types: services/outlook/mcp/types.md
       - CareerAxis:
           - Overview: services/careeraxis/index.md
           - CLI:
