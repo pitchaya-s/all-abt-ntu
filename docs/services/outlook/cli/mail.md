@@ -4,9 +4,9 @@
 
 | Command | What it does |
 | --- | --- |
-| [`ntu outlook inbox`](#cmd-outlook-inbox) | List loaded rows in the selected inbox view |
+| [`ntu outlook inbox`](#cmd-outlook-inbox) | List rows in the selected inbox view |
 | [`ntu outlook folders`](#cmd-outlook-folders) | List visible mailbox folders |
-| [`ntu outlook messages`](#cmd-outlook-messages) | List loaded rows in a named folder |
+| [`ntu outlook messages`](#cmd-outlook-messages) | List rows in a named folder |
 | [`ntu outlook search`](#cmd-outlook-search) | Run an Outlook mailbox search |
 | [`ntu outlook read`](#cmd-outlook-read) | Read rendered email bodies and attachment names in a conversation |
 | [`ntu outlook mark-read`](#cmd-outlook-mark-read) | Mark a selected message or conversation as read |
@@ -21,7 +21,7 @@
 | [`ntu outlook send`](#cmd-outlook-send) | Review and send a plain-text message |
 | [`ntu outlook compose`](#cmd-outlook-compose) | Enter, review, and send a message in one guided command |
 
-Use `--json` (`-j`) for structured output. The `inbox`, `messages`, and `search` commands accept `--limit` (`-l`) from 1 through 25 and default to 10. Outlook returns the rows it has loaded in the current view. Quote folder names and search queries with spaces. Opening a conversation can mark it as read.
+Use `--json` (`-j`) for structured output. The `inbox`, `messages`, and `search` commands scroll the current view to collect distinct rows up to `--limit` (`-l`). The range is 1 through 25 and the default is 10. `complete` indicates whether the reader reached the end of the view within that limit. A row can represent a conversation. `inbox_unread_count` reports the Inbox badge separately when Outlook displays it. Quote folder names and search queries with spaces. Opening a conversation can mark it as read.
 
 ```sh
 ntu outlook inbox --limit 5
@@ -49,7 +49,7 @@ Use the Outlook workspace for folder management, categories, flags, rules, draft
 <a id="cmd-outlook-inbox"></a>
 ### `ntu outlook inbox`
 
-Read the rows loaded in the current inbox view. Copy a row's `message_id` to read the message or run a mail action.
+Collect rows from the selected inbox view. Copy a row's `message_id` to read the message or run a mail action.
 
 #### Usage
 
@@ -59,12 +59,12 @@ ntu outlook inbox --limit 5
 
 #### Arguments and options
 
-- `--limit`, `-l` — Maximum loaded message rows to return. Range 1 through 25. Default `10`.
+- `--limit`, `-l` — Maximum distinct rows to return. Range 1 through 25. Default `10`.
 - `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
 
 #### Result
 
-The result gives the inbox `view`, loaded `messages`, and `total_in_view` when Outlook exposes a count.
+The result includes `view`, `messages`, `complete`, `total_in_view`, and `inbox_unread_count`. The total counts result rows when Outlook exposes a reliable count.
 
 [Related MCP fields](../mcp/mail.md#outlook_list_inbox)
 
@@ -92,7 +92,7 @@ The `folders` array contains each folder's `name` and `selected` state.
 <a id="cmd-outlook-messages"></a>
 ### `ntu outlook messages`
 
-Select a unique folder from `ntu outlook folders` and list its loaded rows. Folder name matching ignores case.
+Select a unique folder from `ntu outlook folders` and collect its rows. Folder name matching ignores case.
 
 #### Usage
 
@@ -103,7 +103,7 @@ ntu outlook messages "Sent Items" --limit 5 --json
 #### Arguments and options
 
 - `FOLDER` — **Required.** Name of one Outlook folder. Quote values containing spaces.
-- `--limit`, `-l` — Maximum loaded message rows to return. Range 1 through 25. Default `10`.
+- `--limit`, `-l` — Maximum distinct rows to return. Range 1 through 25. Default `10`.
 - `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
 
 #### Result
@@ -115,7 +115,7 @@ The `messages` array contains the reported sender, subject, preview, read state,
 <a id="cmd-outlook-search"></a>
 ### `ntu outlook search`
 
-Submit an Outlook search and list the rows that load in its results view. Use `ntu outlook read` with a returned ID to retrieve the rendered message.
+Submit a native Outlook query and collect rows from its results view. A verified no-match search returns an empty list with `complete` set to `true`. Use `ntu outlook read` with a returned ID to retrieve the rendered message.
 
 #### Usage
 
@@ -126,12 +126,12 @@ ntu outlook search "meeting notes" --limit 5
 #### Arguments and options
 
 - `QUERY` — **Required.** Outlook search query. Quote values containing spaces.
-- `--limit`, `-l` — Maximum loaded message rows to return. Range 1 through 25. Default `10`.
+- `--limit`, `-l` — Maximum distinct rows to return. Range 1 through 25. Default `10`.
 - `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
 
 #### Result
 
-The result contains loaded `messages` and `total_in_view` when available.
+The result contains `messages`, `complete`, and `total_in_view` when Outlook provides a reliable row count.
 
 [Related MCP fields](../mcp/mail.md#outlook_search_messages)
 

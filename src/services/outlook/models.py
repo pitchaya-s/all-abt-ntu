@@ -39,14 +39,17 @@ class InboxMessage(BaseModel):
     received: str | None = None
     preview: str | None = None
     unread: bool | None = None
+    conversation_collapsed: bool | None = None
     display_lines: list[str] = Field(default_factory=list)
     accessible_label: str | None = None
 
 
 class InboxSnapshot(BaseModel):
-    view: Literal["focused", "other", "inbox"]
+    view: Literal["focused", "other", "inbox", "search"]
     messages: list[InboxMessage]
     total_in_view: int | None = None
+    complete: bool = False
+    inbox_unread_count: int | None = None
 
 
 class OutlookFolder(BaseModel):

@@ -15,6 +15,7 @@ These types define nested tool inputs and results. The Required column reflects 
 | `received` | `string` or `null` | No | Visible received date or time label. Default `null`. |
 | `preview` | `string` or `null` | No | Preview snippet from the message list. Default `null`. |
 | `unread` | `boolean` or `null` | No | Read state if Outlook exposes it. Default `null`. |
+| `conversation_collapsed` | `boolean` or `null` | No | `true` for a collapsed conversation and `false` for an expanded one when Outlook exposes the state. Default `null`. |
 | `display_lines` | Array of `string` | No | Visible text lines from the row. |
 | `accessible_label` | `string` or `null` | No | Accessible name of the row. Default `null`. |
 

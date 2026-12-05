@@ -5,6 +5,7 @@ from mcp_adapters.tools import ToolPolicy, ToolRegistrar
 
 INSTRUCTIONS = (
     "outlook_ tools use the shared Microsoft sign-in in the local personal profile. "
+    "Mail listings return message or conversation rows. Check complete for list coverage and inbox_unread_count for the separate Inbox badge. "
     "Use outlook_read_message with a message_id from a mail listing to get the rendered body. "
     "Follow next_message_offset and next_body_offset for continuations. "
     "Use the exact visible label from the calendar view, contacts list, or To Do list to target items. "

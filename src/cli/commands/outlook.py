@@ -74,9 +74,15 @@ def _inbox_table(console, data):
         }
         for message in data["messages"]
     ]
+    total = data["total_in_view"]
+    count = f"{len(rows)} of {total} rows" if total is not None else f"{len(rows)} rows"
+    coverage = "complete" if data["complete"] else "partial"
+    unread = data["inbox_unread_count"]
+    if unread is not None:
+        coverage += f", {unread} unread in Inbox"
     table(
         console,
-        f"Outlook inbox ({data['view']})",
+        f"Outlook mail ({data['view']}, {count}, {coverage})",
         rows,
         (
             "message_id",

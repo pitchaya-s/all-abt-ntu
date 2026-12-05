@@ -51,7 +51,7 @@ class OutlookClient:
         self.session = session
 
     async def list_inbox(self, limit: InboxLimit = 10) -> InboxSnapshot:
-        """List the message rows loaded in the selected Outlook inbox view."""
+        """List distinct Outlook inbox rows up to the limit and report list coverage."""
         async with self.session.operation() as browser:
             await open_mail(browser.page)
             await exit_search(browser.page)
@@ -65,7 +65,7 @@ class OutlookClient:
             return await folders(browser.page)
 
     async def list_messages(self, folder: str, limit: InboxLimit = 10) -> InboxSnapshot:
-        """List loaded messages in a visible Outlook folder by name."""
+        """List distinct message rows in a named Outlook folder up to the limit."""
         async with self.session.operation() as browser:
             browser.active_area = "mail"
             return await messages_in_folder(browser.page, folder, limit)
@@ -73,7 +73,7 @@ class OutlookClient:
     async def search_messages(
         self, query: str, limit: InboxLimit = 10
     ) -> InboxSnapshot:
-        """Search the Outlook mailbox using Outlook's search box."""
+        """Search Outlook and collect distinct result rows up to the limit. Check complete for coverage."""
         async with self.session.operation() as browser:
             browser.active_area = "mail"
             return await search(browser.page, query, limit)

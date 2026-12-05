@@ -9,7 +9,7 @@ from urllib.parse import quote, unquote, urlsplit
 from shared.microsoft.login import _https_host
 
 from ..controls import named, unique_control, visible, wait_visible
-from .inbox import read_inbox
+from .inbox import read_inbox, read_search_results, search_baseline
 from ...models import (
     InboxSnapshot,
     OutlookConversation,
@@ -81,27 +81,39 @@ async def messages_in_folder(page: Page, name: str, limit: int) -> InboxSnapshot
 
 
 async def search(page: Page, query: str, limit: int) -> InboxSnapshot:
-    from playwright.async_api import expect
+    from playwright.async_api import Error as BrowserError
+    from playwright.async_api import TimeoutError as BrowserTimeout
 
-    await open_mail(page)
-    await exit_search(page)
-    await page.bring_to_front()
-    box = (
-        page.get_by_role("combobox", name=re.compile(r"^Search for email", re.I))
-        .or_(page.get_by_role("searchbox", name=re.compile(r"Search", re.I)))
-        .first
-    )
-    await box.blur(timeout=8000)
-    await box.click(timeout=10_000)
-    await expect(box).to_have_attribute("aria-expanded", "true", timeout=8000)
-    await box.fill(query, timeout=10_000)
-    await expect(box).to_have_value(query, timeout=8000)
-    await box.press("Enter", timeout=8000)
-    await expect(box).to_have_attribute("aria-expanded", "false", timeout=12_000)
-    await page.get_by_role("button", name="Exit search", exact=True).first.wait_for(
-        timeout=8000
-    )
-    return await read_inbox(page, limit, current_list=True)
+    if not query.strip():
+        raise OutlookError("Enter an Outlook search query.")
+    try:
+        await open_mail(page)
+        await page.bring_to_front()
+        box = visible(
+            page.get_by_role(
+                "combobox", name=re.compile(r"^Search for email", re.I)
+            ).or_(page.get_by_role("searchbox", name=re.compile(r"Search", re.I)))
+        ).first
+        exit_button = page.get_by_role("button", name="Exit search", exact=True)
+        for attempt in range(2):
+            await exit_search(page)
+            if attempt:
+                await box.blur(timeout=8000)
+            await box.click(timeout=8000)
+            await box.fill(query, timeout=8000)
+            previous = await search_baseline(page)
+            try:
+                await box.press("Enter", timeout=8000)
+                if await wait_visible(exit_button, timeout=3000):
+                    try:
+                        return await read_search_results(page, limit, previous)
+                    except BrowserTimeout:
+                        pass
+            finally:
+                await previous.dispose()
+    except BrowserError:
+        raise OutlookError("Outlook search did not finish loading.") from None
+    raise OutlookError("Outlook did not display the search results.")
 
 
 def require_conversation(page: Page, message_id: str) -> None:
