@@ -30,6 +30,8 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
                 env={
                     "PYTHONPATH": str(ROOT / "src"),
                     "PYTHON_KEYRING_BACKEND": "keyring.backends.null.Keyring",
+                    # MCP downloads may only be saved inside this directory.
+                    "NTU_DOWNLOAD_DIR": cwd,
                 },
             )
             async with Client(params) as client:

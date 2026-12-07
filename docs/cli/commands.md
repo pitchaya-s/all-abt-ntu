@@ -26,6 +26,12 @@ One Stop request applications, appointment bookings and cart checkout run as sta
 | [`ntu mcp tools enable`](mcp.md#cmd-mcp-tools-enable) | Enable the named tool families or individual tools. |
 | [`ntu mcp tools disable`](mcp.md#cmd-mcp-tools-disable) | Disable the named tool families or individual tools. |
 
+## update
+
+| Command | What it does |
+| --- | --- |
+| [`ntu update`](mcp.md#cmd-update) | Upgrade an installed copy, then choose which newly added MCP tools to enable. |
+
 ## auth
 
 | Command | What it does |

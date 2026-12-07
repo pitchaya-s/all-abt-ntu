@@ -146,7 +146,7 @@ See the [CLI guide](https://pitchaya-s.github.io/all-abt-ntu/cli/) and [complete
 
 ## MCP
 
-MCP connects NTU tools to compatible AI clients. The local server offers a **public** profile and a **personal** profile; personal tools use your locally saved credentials. You choose which tools are available, and actions and downloads require confirmation.
+MCP connects NTU tools to compatible AI clients. The local server offers a **public** profile and a **personal** profile; personal tools use your locally saved credentials. You choose which tools are available. The server runs the calls its client sends, so approval prompts are shown by your MCP client, not by the server. In the personal profile, tools added by a later release stay off until you review them with `ntu update`.
 
 ### Local setup
 
@@ -177,6 +177,14 @@ ntu mcp setup
 ```
 
 Start the installed public server directly with `ntu mcp --profile public`.
+
+To upgrade an installed copy and choose which newly added tools to enable:
+
+```sh
+ntu update
+```
+
+Clients registered through `uvx` already run the latest release each time they start. Run `uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu update` to review its new tools.
 
 The [MCP setup guide](https://pitchaya-s.github.io/all-abt-ntu/mcp/) covers client configuration, profiles, Chromium, and the [installed launcher](https://pitchaya-s.github.io/all-abt-ntu/mcp/#use-an-installed-ntu). See the [tool reference](https://pitchaya-s.github.io/all-abt-ntu/mcp/tools/) for available tools.
 

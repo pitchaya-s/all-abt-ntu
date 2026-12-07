@@ -15,13 +15,17 @@ NAME = "all-abt-ntu-mcp"
 UVX_COMMAND = ["uvx", "--from", "all-abt-ntu[mcp,personal]@latest", "ntu", "mcp"]
 
 
-def mcp_launch_command() -> list[str]:
-    """Use a persistent launcher for the Python environment running setup."""
+def runs_from_uvx_cache() -> bool:
     prefix = Path(sys.prefix).resolve()
-    if (
+    return bool(
         re.fullmatch(r"archive-v[0-9]+", prefix.parent.name)
         and (prefix.parent.parent / "CACHEDIR.TAG").is_file()
-    ):
+    )
+
+
+def mcp_launch_command() -> list[str]:
+    """Use a persistent launcher for the Python environment running setup."""
+    if runs_from_uvx_cache():
         # uvx runs from a cached environment that uv can remove at any time.
         return UVX_COMMAND.copy()
 

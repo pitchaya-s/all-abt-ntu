@@ -1,0 +1,293 @@
+"""Tools added by a release stay off in the personal profile until reviewed."""
+
+import os
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from all_abt_ntu.cli.cli import main
+from all_abt_ntu.cli.config import ConfigError, config_path, load_config, save_config
+from all_abt_ntu.cli.tools.commands import effective_disabled
+
+
+def tool(name, *, read_only=True, description="Fixture tool. More detail."):
+    return SimpleNamespace(
+        name=name,
+        description=description,
+        annotations=SimpleNamespace(read_only_hint=read_only),
+    )
+
+
+# "canvas" stands for a service that a later release adds.
+CATALOGUE = [
+    tool("news_search"),
+    tool("outlook_search_mail"),
+    tool("canvas_list_courses", description="List Canvas courses. More detail."),
+    tool("canvas_submit", read_only=False),
+]
+NAMES = sorted(item.name for item in CATALOGUE)
+
+
+class ToolReviewTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        environment = patch.dict(
+            os.environ,
+            {"XDG_CONFIG_HOME": self.directory.name, "APPDATA": self.directory.name},
+        )
+        environment.start()
+        self.addCleanup(environment.stop)
+        for target in (
+            patch("all_abt_ntu.cli.tools.clients.configure_clients"),
+            patch(
+                "all_abt_ntu.cli.tools.commands.registered_tools",
+                return_value=CATALOGUE,
+            ),
+        ):
+            target.start()
+            self.addCleanup(target.stop)
+        config = load_config()
+        config["profile"] = "personal"
+        save_config(config)
+
+    def call(self, *args, terminal=True):
+        out = StringIO()
+        out.isatty = lambda: terminal
+        with (
+            patch("sys.argv", ["ntu", *args]),
+            patch("sys.stdin.isatty", return_value=terminal),
+            redirect_stdout(out),
+            redirect_stderr(out),
+        ):
+            try:
+                main()
+            except SystemExit as error:
+                if error.code != 0:
+                    raise
+        return out.getvalue()
+
+    def test_tools_from_a_new_family_are_off_before_any_review(self):
+        config = load_config()
+        self.assertNotIn("known", config["tools"])
+        self.assertEqual(
+            effective_disabled(config, "personal", CATALOGUE),
+            {"canvas_list_courses", "canvas_submit"},
+        )
+        # The public profile has no account access and is not gated.
+        self.assertEqual(effective_disabled(config, "public", CATALOGUE), set())
+
+    def test_after_a_review_any_tool_outside_it_is_off_unless_enabled_by_name(self):
+        config = load_config()
+        config["tools"]["known"] = ["news_search"]
+        self.assertEqual(
+            effective_disabled(config, "personal", CATALOGUE),
+            {"outlook_search_mail", "canvas_list_courses", "canvas_submit"},
+        )
+        config["tools"]["enabled"] = ["canvas_submit"]
+        self.assertEqual(
+            effective_disabled(config, "personal", CATALOGUE),
+            {"outlook_search_mail", "canvas_list_courses"},
+        )
+
+    def test_server_start_removes_unreviewed_tools_and_says_how_to_review(self):
+        from all_abt_ntu.cli.mcp import run_server
+
+        errors = StringIO()
+        with patch("all_abt_ntu.server.main") as run, redirect_stderr(errors):
+            run_server()
+            select = run.call_args.kwargs["select_disabled_tools"]
+            self.assertEqual(
+                select(CATALOGUE), {"canvas_list_courses", "canvas_submit"}
+            )
+        self.assertIn("2 new tool(s)", errors.getvalue())
+        self.assertIn("ntu update", errors.getvalue())
+
+    def test_list_marks_tools_waiting_for_review(self):
+        listing = self.call("mcp", "tools", "list", "--all")
+        self.assertIn("[ ] canvas_submit (new)", listing)
+        self.assertIn("[x] outlook_search_mail\n", listing)
+        self.assertIn("2 new tool(s)", listing)
+        self.assertIn(
+            "[ ] canvas (canvas; 0/2 tools; 2 new)", self.call("mcp", "tools", "list")
+        )
+
+    def test_update_enables_only_the_tools_the_person_accepts(self):
+        checkbox = Mock()
+        checkbox.return_value.unsafe_ask.return_value = ["canvas_list_courses"]
+        with patch("questionary.checkbox", checkbox):
+            output = self.call("update", "--no-upgrade")
+        choices = checkbox.call_args.kwargs["choices"]
+        self.assertEqual(
+            [choice.value for choice in choices],
+            ["canvas_list_courses", "canvas_submit"],
+        )
+        self.assertFalse(any(choice.checked for choice in choices))
+        self.assertEqual(
+            [choice.title for choice in choices],
+            [
+                "canvas_list_courses: List Canvas courses",
+                "canvas_submit [can change data or save files]: Fixture tool",
+            ],
+        )
+        self.assertIn("Enabled 1 of 2 new tool(s)", output)
+        config = load_config()
+        self.assertEqual(config["tools"]["known"], NAMES)
+        self.assertEqual(config["tools"]["disabled"], ["canvas_submit"])
+        self.assertEqual(
+            effective_disabled(config, "personal", CATALOGUE), {"canvas_submit"}
+        )
+        with patch("questionary.checkbox", checkbox):
+            self.assertIn("No new tools", self.call("update", "--no-upgrade"))
+        checkbox.assert_called_once()
+        # A declined tool can still be enabled by name later.
+        self.call("mcp", "tools", "enable", "canvas_submit")
+        self.assertEqual(
+            effective_disabled(load_config(), "personal", CATALOGUE), set()
+        )
+
+    def test_update_without_a_terminal_lists_new_tools_and_changes_nothing(self):
+        before = config_path().read_text()
+        output = self.call("update", "--no-upgrade", terminal=False)
+        self.assertIn("canvas_list_courses", output)
+        self.assertIn("stay off", output)
+        self.assertEqual(config_path().read_text(), before)
+
+    def test_cancelled_review_changes_nothing(self):
+        before = config_path().read_text()
+        checkbox = Mock()
+        checkbox.return_value.unsafe_ask.return_value = None
+        with patch("questionary.checkbox", checkbox), self.assertRaises(SystemExit):
+            self.call("update", "--no-upgrade")
+        self.assertEqual(config_path().read_text(), before)
+
+    def test_new_tools_in_a_disabled_family_are_not_offered(self):
+        self.call("mcp", "tools", "disable", "canvas")
+        config = load_config()
+        config["tools"]["disabled"] = []
+        save_config(config)
+        with patch("questionary.checkbox") as checkbox:
+            output = self.call("update", "--no-upgrade")
+        checkbox.assert_not_called()
+        self.assertIn("2 new tool(s) belong to families you disabled", output)
+        self.assertEqual(
+            effective_disabled(load_config(), "personal", CATALOGUE),
+            {"canvas_list_courses", "canvas_submit"},
+        )
+
+    def test_public_profile_has_nothing_to_review(self):
+        self.assertIn(
+            "nothing to review",
+            self.call("update", "--no-upgrade", "--profile", "public"),
+        )
+        self.assertNotIn("known", load_config()["tools"])
+
+    def test_setup_leaves_a_new_family_unchecked_and_records_the_review(self):
+        radio = Mock()
+        radio.return_value.unsafe_ask.return_value = "personal"
+        checkbox = Mock()
+        checkbox.return_value.unsafe_ask.return_value = ["news", "outlook"]
+        with (
+            patch("questionary.select", radio),
+            patch("questionary.checkbox", checkbox),
+            patch("all_abt_ntu.cli.tools.commands.tool_names", return_value=NAMES),
+            patch("all_abt_ntu.cli.tools.commands.ensure_chromium"),
+            patch(
+                "all_abt_ntu.shared.credentials.credential_status",
+                return_value={"credential_error": None, "credentials_configured": True},
+            ),
+        ):
+            self.call("mcp", "setup")
+        choices = {
+            choice.value: choice for choice in checkbox.call_args.kwargs["choices"]
+        }
+        self.assertFalse(choices["canvas"].checked)
+        self.assertTrue(choices["canvas"].title.endswith("(new)"))
+        self.assertTrue(choices["outlook"].checked)
+        config = load_config()
+        self.assertEqual(config["tools"]["known"], NAMES)
+        self.assertEqual(config["tools"]["families"]["disabled"], ["canvas"])
+        self.assertEqual(
+            effective_disabled(config, "personal", CATALOGUE),
+            {"canvas_list_courses", "canvas_submit"},
+        )
+
+    def test_known_must_be_a_list_of_names(self):
+        config = load_config()
+        config["tools"]["known"] = "everything"
+        save_config(config)
+        with self.assertRaises(ConfigError):
+            load_config()
+
+
+class UpgradeTests(unittest.TestCase):
+    def test_uvx_and_other_installations_are_not_upgraded(self):
+        from all_abt_ntu.cli import update
+
+        with (
+            patch.object(update, "runs_from_uvx_cache", return_value=True),
+            patch.object(update.subprocess, "run") as run,
+            redirect_stdout(StringIO()) as out,
+        ):
+            self.assertFalse(update.upgrade())
+            self.assertIn("@latest", out.getvalue())
+        with (
+            tempfile.TemporaryDirectory() as prefix,
+            patch.object(update, "runs_from_uvx_cache", return_value=False),
+            patch.object(update.sys, "prefix", prefix),
+            patch.object(update.subprocess, "run") as other,
+            redirect_stdout(StringIO()) as out,
+        ):
+            self.assertFalse(update.upgrade())
+            self.assertIn("not installed with `uv tool install`", out.getvalue())
+        run.assert_not_called()
+        other.assert_not_called()
+
+    def test_uv_tool_installation_is_upgraded_and_failures_stop_the_update(self):
+        from all_abt_ntu.cli import update
+
+        with (
+            tempfile.TemporaryDirectory() as prefix,
+            patch.object(update, "runs_from_uvx_cache", return_value=False),
+            patch.object(update.sys, "prefix", prefix),
+            patch.object(update.shutil, "which", return_value="/usr/bin/uv"),
+            patch.object(update.subprocess, "run") as run,
+        ):
+            (Path(prefix) / "uv-receipt.toml").write_text("[tool]\n")
+            run.return_value.returncode = 0
+            self.assertTrue(update.upgrade())
+            run.assert_called_once_with(
+                ["/usr/bin/uv", "tool", "upgrade", "all-abt-ntu"], check=False
+            )
+            run.return_value.returncode = 2
+            with self.assertRaisesRegex(ConfigError, "could not upgrade"):
+                update.upgrade()
+
+    def test_review_runs_in_the_upgraded_installation(self):
+        from all_abt_ntu.cli import update
+
+        with (
+            patch.object(update, "upgrade", return_value=True),
+            patch.object(
+                update, "mcp_launch_command", return_value=["/opt/bin/ntu", "mcp"]
+            ),
+            patch.object(update.subprocess, "run") as run,
+            patch("all_abt_ntu.cli.tools.commands.review_new_tools") as review,
+            patch("sys.argv", ["ntu", "update"]),
+        ):
+            run.return_value.returncode = 0
+            with self.assertRaises(SystemExit) as stopped:
+                main()
+        self.assertEqual(stopped.exception.code, 0)
+        run.assert_called_once_with(
+            ["/opt/bin/ntu", "update", "--no-upgrade"], check=False
+        )
+        review.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

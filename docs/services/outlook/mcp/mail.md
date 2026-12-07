@@ -411,7 +411,7 @@ Create a plain-text draft with the supplied recipients, subject, and body. `save
 
 ### `outlook_download_attachment`
 
-Download one attachment named by Outlook. Use the exact displayed filename and a new file path whose parent directory already exists on the MCP server's machine. The result gives the absolute path where the attachment was saved.
+Download one attachment named by Outlook. Use the exact displayed filename and a new file name or path inside the [download directory](../../../mcp/configuration.md#local-files); its parent directory must already exist. The result gives the absolute path where the attachment was saved.
 
 **Example arguments**
 
@@ -419,7 +419,7 @@ Download one attachment named by Outlook. Use the exact displayed filename and a
 {
   "message_id": "MESSAGE_ID",
   "attachment_name": "notes.pdf",
-  "destination": "./notes.pdf"
+  "destination": "notes.pdf"
 }
 ```
 
@@ -429,7 +429,7 @@ Download one attachment named by Outlook. Use the exact displayed filename and a
 | --- | --- | --- | --- |
 | `message_id` | `string` | Yes | Message or conversation ID from a loaded Outlook listing. 8 through 512 characters. Pattern `^[A-Za-z0-9_+=/-]+$`. |
 | `attachment_name` | `string` | Yes | Exact attachment filename shown in Outlook. |
-| `destination` | `string` | Yes | New path on the local MCP server. |
+| `destination` | `string` | Yes | New file name or path inside the [download directory](../../../mcp/configuration.md#local-files). |
 
 **Output**
 

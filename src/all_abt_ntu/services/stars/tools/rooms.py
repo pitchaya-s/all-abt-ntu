@@ -3,7 +3,6 @@
 from all_abt_ntu.shared.errors import OperationError
 
 from ..domain.rooms import build_catalogue, available_rooms, room_schedule
-from ..client.http import NTURequestError
 from ..client.teaching import get_teaching_snapshot
 from ..schemas.rooms import (
     AvailableRoomsResult,
@@ -53,7 +52,7 @@ def find_available_rooms(
                 catalogue, window, filters or RoomFilters(), limit, offset
             ),
         )
-    except (NTURequestError, ValueError) as error:
+    except ValueError as error:
         raise OperationError(str(error)) from None
 
 
@@ -96,5 +95,5 @@ def get_room_schedule(
                 offset,
             ),
         )
-    except (NTURequestError, ValueError) as error:
+    except ValueError as error:
         raise OperationError(str(error)) from None

@@ -10,6 +10,7 @@ from threading import RLock
 import time
 from urllib.parse import parse_qs, urlsplit
 
+from all_abt_ntu.shared.browser import IdleRelease
 from all_abt_ntu.shared.credentials import CredentialError, read_credentials
 from . import BASE, requested_time
 from ..models import Day, FacilityID, FacilitySchedule, LibraryError, SpaceSchedule
@@ -33,6 +34,11 @@ class FacilitySession:
         self._revision = None
         self._login_not_before = self._last_request = 0.0
         self._cache = OrderedDict()
+        self._idle = IdleRelease(lambda: self._executor.submit(self._dispose_if_idle))
+
+    def _dispose_if_idle(self):
+        if self._idle.expired():
+            self._dispose()
 
     def _dispose(self):
         for resource, method in ((self._browser, "close"), (self._playwright, "stop")):
@@ -45,6 +51,7 @@ class FacilitySession:
         self._cache.clear()
 
     def close(self):
+        self._idle.cancel()
         with self._lock:
             if not self._closed:
                 self._closed = True
@@ -70,6 +77,7 @@ class FacilitySession:
                     "The library session is closed; restart the MCP server."
                 )
             future = self._executor.submit(self._get_schedule, path, date, refresh)
+        self._idle.touch()
         try:
             return future.result()
         except LibraryError:

@@ -9,6 +9,7 @@ import time
 from typing import cast
 from urllib.parse import urlencode, urljoin, urlsplit
 
+from all_abt_ntu.shared.browser import IdleRelease
 from all_abt_ntu.shared.credentials import (
     CredentialError,
     credential_status,
@@ -81,6 +82,16 @@ class WishSessionManager:
         self._last_browser_status: int | None = None
         self._executor: ThreadPoolExecutor | None = None
         self._closed = False
+        self._idle = IdleRelease(self._release_idle)
+
+    def _release_idle(self) -> None:
+        with self._lock:
+            if self._executor is not None and not self._closed:
+                self._executor.submit(self._close_browser_if_idle)
+
+    def _close_browser_if_idle(self) -> None:
+        if self._idle.expired():
+            self._close_browser()
 
     def status(self) -> AuthStatus:
         """Report whether WISH credentials are configured and whether this process has verified a session."""
@@ -116,6 +127,7 @@ class WishSessionManager:
         return credentials
 
     def close(self) -> None:
+        self._idle.cancel()
         with self._lock:
             if self._closed:
                 return
@@ -422,6 +434,7 @@ class WishSessionManager:
                     max_workers=1, thread_name_prefix="ntu-wish"
                 )
             future = self._executor.submit(operation, *args, **kwargs)
+        self._idle.touch()
         try:
             return future.result()
         except NTURequestError:

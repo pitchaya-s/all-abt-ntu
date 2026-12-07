@@ -72,7 +72,7 @@ ntu outlook interact ./action.json --json
 
 #### Result
 
-The result gives the workspace after the action and `file_saved` for a download.
+The result gives the workspace after the action and `file_saved` for a download. An `upload` action reads only a regular file placed directly inside the [Outlook upload directory](../../../mcp/configuration.md#local-files).
 
 [Related MCP fields](../mcp/workspace.md#outlook_workspace_action)
 

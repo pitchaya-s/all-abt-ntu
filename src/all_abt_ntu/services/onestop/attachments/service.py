@@ -8,10 +8,11 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 import os
-from pathlib import Path
 from urllib.parse import urlencode
 
 from pydantic import TypeAdapter
+
+from all_abt_ntu.shared.local_files import download_path
 
 from ..browser import action_result, commit, evaluate
 from ..services.forms import draft_for
@@ -274,7 +275,7 @@ class AttachmentService:
     def download(
         self, target: AttachmentTarget, attachment_id: ID, destination: str
     ) -> FileDownload:
-        "Download a listed attachment of the verified target to a new explicit absolute file path, up to 20 MB. Existing files and symbolic-link destinations are refused. Returns file size and SHA-256; does not execute or automatically open files."
+        "Download a listed attachment of the verified target to a new file, up to 20 MB. Existing files and symbolic-link destinations are refused. Returns file size and SHA-256; does not execute or automatically open files."
         return self.session.workflow(
             self._download, target, sys_id(attachment_id), destination
         )
@@ -286,23 +287,9 @@ class AttachmentService:
             raise OneStopError(
                 "This attachment is not listed on the verified resource."
             )
-        if (
-            not isinstance(destination, str)
-            or not Path(destination).expanduser().is_absolute()
-        ):
-            raise OneStopError(
-                "Choose an explicit absolute path for the new download file."
-            )
-        path = Path(destination).expanduser()
-        if (
-            path.exists()
-            or path.is_symlink()
-            or not path.parent.is_dir()
-            or any(p.is_symlink() for p in path.parents)
-        ):
-            raise OneStopError(
-                "The destination must be new, with an existing directory and no symbolic-link path components."
-            )
+        path = download_path(destination)
+        if path.exists() or path.is_symlink() or not path.parent.is_dir():
+            raise OneStopError("The destination must be new, in an existing directory.")
         response = session._context.request.get(
             BASE + "/sys_attachment.do",
             params={"sys_id": attachment_id},

@@ -4,7 +4,7 @@ import logging
 import time
 import weakref
 from collections import OrderedDict
-from concurrent.futures import Future, wait
+from concurrent.futures import Future, TimeoutError as FutureTimeoutError, wait
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from threading import BoundedSemaphore, Lock
@@ -38,6 +38,13 @@ REQUEST_TIMEOUT_SECONDS = 20.0
 CACHE_TTL_SECONDS = 300.0
 MAX_CACHE_ENTRIES = 64
 MAX_CACHE_BYTES = 16_000_000
+# Hosts that need wider spacing than the default. DR-NTU (Data) publishes a
+# 60-second crawl delay; NTU's WISH pages are paced at one request a second.
+HOST_INTERVAL_SECONDS = {
+    "researchdata.ntu.edu.sg": 60.0,
+    "wis.ntu.edu.sg": 1.0,
+    "wish.wis.ntu.edu.sg": 1.0,
+}
 _SCHEDULERS_LOCK = Lock()
 logger = logging.getLogger(__name__)
 
@@ -142,8 +149,6 @@ def _scheduler_for(url):
     with _SCHEDULERS_LOCK:
         scheduler = _SCHEDULERS.get(host)
         if scheduler is None:
-            # DR-NTU (Data) publishes a 60-second crawl delay. Be conservative
-            # for API requests too, including calls from different clients.
             interval = _setting(
                 "NTU_PUBLIC_HTTP_INTERVAL_SECONDS",
                 REQUEST_INTERVAL_SECONDS,
@@ -151,8 +156,7 @@ def _scheduler_for(url):
                 0,
                 10,
             )
-            if host == "researchdata.ntu.edu.sg":
-                interval = max(interval, 60.0)
+            interval = max(interval, HOST_INTERVAL_SECONDS.get(host, 0.0))
             scheduler = _HostScheduler(interval)
             _SCHEDULERS[host] = scheduler
         return scheduler
@@ -257,7 +261,7 @@ class PublicHTTPClient:
         if not owner:
             try:
                 body, retrieved = flight.result(timeout=remaining_time())
-            except TimeoutError:
+            except FutureTimeoutError:
                 raise PublicRequestError(
                     "The upstream lookup ran out of time."
                 ) from None

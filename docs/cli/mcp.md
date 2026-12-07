@@ -7,6 +7,7 @@
 - [`ntu mcp tools list`](#cmd-mcp-tools-list)
 - [`ntu mcp tools enable`](#cmd-mcp-tools-enable)
 - [`ntu mcp tools disable`](#cmd-mcp-tools-disable)
+- [`ntu update`](#cmd-update)
 
 ## Command details
 
@@ -67,7 +68,7 @@ ntu mcp tools list --all
 
 #### Notes
 
-The command uses the saved profile unless a profile is selected before `tools`.
+The command uses the saved profile unless a profile is selected before `tools`. In the personal profile, a tool added since your last review is marked `(new)` and stays off until you run [`ntu update`](#cmd-update) or enable it by name.
 
 <a id="cmd-mcp-tools-enable"></a>
 ### `ntu mcp tools enable`
@@ -108,3 +109,27 @@ ntu mcp tools disable news
 #### Notes
 
 Restart the MCP server after changing tool selections.
+
+<a id="cmd-update"></a>
+### `ntu update`
+
+Upgrade an installed copy of `all-abt-ntu`, then choose which newly added MCP tools to enable.
+
+#### Usage
+
+```sh
+ntu update
+ntu update --no-upgrade
+```
+
+#### Arguments and options
+
+- `--profile`: Review tools for `public` or `personal`. Omit it to use the saved profile.
+- `--no-upgrade`: Skip the upgrade and only review new tools.
+- `--help`, `-h`: Show help.
+
+#### Notes
+
+The upgrade runs `uv tool upgrade all-abt-ntu` for a copy installed with `uv tool install`. A copy started through `uvx ...@latest` already runs the latest release, and a copy installed another way is left for you to upgrade; in both cases the command goes straight to the review.
+
+The review applies to the personal profile, whose tools can read and change your account. It lists each tool added since your last review or setup, all unchecked, and marks the ones that can change data or save files. Tools you leave unchecked stay off and are not offered again; enable one later with `ntu mcp tools enable NAME`. Without an interactive terminal the command lists the new tools and changes nothing. Restart the MCP server to apply your choices.

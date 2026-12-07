@@ -10,7 +10,7 @@ from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, PropertyMock, patch
+from unittest.mock import ANY, AsyncMock, PropertyMock, patch
 
 import click
 from typer.main import get_command
@@ -164,7 +164,7 @@ class UnifiedCLITests(unittest.TestCase):
         listed_tools = []
         select = server.call_args.kwargs["select_disabled_tools"]
         self.assertEqual(select(listed_tools), {"news_search"})
-        disabled.assert_called_once_with(select.args[0], "personal", listed_tools)
+        disabled.assert_called_once_with(ANY, "personal", listed_tools)
 
     def test_direct_command_does_not_load_mcp_registration(self):
         program = (

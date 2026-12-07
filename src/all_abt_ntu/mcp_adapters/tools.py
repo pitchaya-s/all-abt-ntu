@@ -16,7 +16,12 @@ from all_abt_ntu.shared.errors import (
     invalid_arguments,
     unexpected_error,
 )
+from all_abt_ntu.shared.local_files import confined_downloads
 from all_abt_ntu.shared.http import request_budget
+
+
+class InvalidArguments(ToolError):
+    """The call was rejected by its input schema before the tool ran."""
 
 
 class NTUMCPServer(MCPServer):
@@ -32,7 +37,7 @@ class NTUMCPServer(MCPServer):
                 (tool for tool in await self.list_tools() if tool.name == name), None
             )
             fields = tool.input_schema.get("properties", {}) if tool else {}
-            raise ToolError(invalid_arguments(error.__cause__, fields)) from None
+            raise InvalidArguments(invalid_arguments(error.__cause__, fields)) from None
 
 
 @dataclass
@@ -97,7 +102,7 @@ def translate_errors(function, name, *, failure_message=None, scope=nullcontext)
         @preserve_annotations
         async def async_call(*args, **kwargs):
             try:
-                with scope(), request_budget():
+                with scope(), request_budget(), confined_downloads():
                     return await function(*args, **kwargs)
             except ToolError:
                 raise
@@ -113,7 +118,7 @@ def translate_errors(function, name, *, failure_message=None, scope=nullcontext)
     @preserve_annotations
     def call(*args, **kwargs):
         try:
-            with scope(), request_budget():
+            with scope(), request_budget(), confined_downloads():
                 return function(*args, **kwargs)
         except ToolError:
             raise

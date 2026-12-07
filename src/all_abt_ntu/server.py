@@ -18,6 +18,8 @@ PERSONAL_INSTRUCTIONS = (
     "When credential_error is present, credentials_configured is null: storage could not be read. "
     "Do not infer credentials were never saved or tell users to replace them without checking access. "
     "Personal tables omit rows only when headers and records reconstruct them exactly. "
+    "Download tools save only inside the user's download directory: pass a file name or a path inside it as the destination. "
+    "Upload tools read only files the user placed in that service's upload directory. "
 )
 
 

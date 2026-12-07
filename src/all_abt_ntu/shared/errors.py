@@ -1,5 +1,9 @@
 """Safe service errors shared by the CLI and MCP interfaces."""
 
+import logging
+from pathlib import Path
+import traceback
+
 
 class OperationError(RuntimeError):
     """A safe, user-facing operation failure."""
@@ -21,13 +25,25 @@ def invalid_arguments(error, known_fields) -> str:
     )
 
 
+def describe_failure(error: BaseException) -> str:
+    """Name an exception and where it was raised, without its message.
+
+    Messages can hold page URLs, tokens or personal records, so logs carry
+    only the exception type and the innermost code locations.
+    """
+    frames = traceback.extract_tb(error.__traceback__)[-3:]
+    where = " < ".join(
+        f"{Path(frame.filename).name}:{frame.lineno} {frame.name}"
+        for frame in reversed(frames)
+    )
+    return f"{type(error).__name__} at {where}" if where else type(error).__name__
+
+
 def unexpected_error(
     name: str, error: Exception, *, message: str | None = None
 ) -> OperationError:
     """Hide untrusted exception details while retaining service-specific guidance."""
-    import logging
-
     logging.getLogger(__name__).warning(
-        "Operation %s failed with %s", name, type(error).__name__
+        "Operation %s failed with %s", name, describe_failure(error)
     )
     return OperationError(message or "The NTU operation failed unexpectedly.")

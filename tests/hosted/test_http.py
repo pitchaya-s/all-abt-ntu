@@ -65,6 +65,30 @@ class ToolRateLimitTests(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(len(calls), 11)
 
+    async def test_invalid_calls_do_not_use_up_the_limit(self):
+        server = PublicServer("rate-test")
+        calls = []
+
+        @server.tool(name="service_search")
+        def search(limit: int) -> dict[str, bool]:
+            calls.append(limit)
+            return {"ok": True}
+
+        with patch.object(server, "_clock", return_value=100.0):
+            async with Client(server) as client:
+                for _ in range(25):
+                    rejected = await client.call_tool(
+                        "service_search", {"limit": "many"}
+                    )
+                    self.assertTrue(rejected.is_error)
+                    self.assertIn("Invalid arguments", rejected.content[0].text)
+                for _ in range(10):
+                    accepted = await client.call_tool("service_search", {"limit": 1})
+                    self.assertFalse(accepted.is_error)
+                limited = await client.call_tool("service_search", {"limit": 1})
+                self.assertIn("rate-limited", limited.content[0].text)
+        self.assertEqual(calls, [1] * 10)
+
 
 def payload(method="tools/list", params=None):
     return {

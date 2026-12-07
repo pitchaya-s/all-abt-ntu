@@ -628,6 +628,41 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
                 await session.get(COURSES)
         self.assertEqual(calls, 1)
 
+    async def test_failed_authentication_cooldown_is_not_extended_by_retries(self):
+        from all_abt_ntu.services.ntulearn.client.auth import Authenticator
+        from all_abt_ntu.services.ntulearn.client.config import SessionConfig
+
+        class Transport:
+            def set_cookies(self, *args):
+                pass
+
+            def clear_cookies(self, *args):
+                pass
+
+        attempts = 0
+
+        async def failing():
+            nonlocal attempts
+            attempts += 1
+            raise LearnError("The OS keyring is locked.")
+
+        authenticator = Authenticator(
+            Transport(),
+            SessionConfig(300, True, False, 4, 0.1, 30),
+            browser_cookie_reader=lambda: (),
+        )
+        authenticator._resolve = failing
+        now = [100.0]
+        with patch(
+            "all_abt_ntu.services.ntulearn.client.auth.time.monotonic", lambda: now[0]
+        ):
+            for _ in range(3):
+                with self.assertRaises(LearnError):
+                    await authenticator.ensure()
+                now[0] += 1.5
+        # 0 s fails, 1.5 s reuses that failure, 3 s is past the 2 s cooldown.
+        self.assertEqual(attempts, 2)
+
     async def test_sso_mfa_is_never_bypassed_and_visible_browser_can_complete_it(self):
         class Page:
             def __init__(self):

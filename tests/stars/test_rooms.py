@@ -1,5 +1,6 @@
 import unittest
-from threading import Barrier
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Event
 from unittest.mock import patch
 
 from mcp import Client
@@ -273,6 +274,33 @@ class TeachingClientTests(unittest.TestCase):
             snapshot = teaching.get_teaching_snapshot(2030, 1)
 
         self.assertEqual(len(snapshot.courses), 4)
+
+    def test_loading_one_term_does_not_block_another_or_load_twice(self):
+        started, release = Event(), Event()
+        fetched = []
+
+        def fetch(term, query, study_mode):
+            fetched.append((term, study_mode))
+            page = FULL_TIME if study_mode == "F" else PART_TIME
+            if term.startswith("2031"):
+                started.set()
+                release.wait(timeout=5)
+                page = page.replace("2030", "2031")
+            return page, "https://example.invalid"
+
+        with (
+            patch.object(teaching, "_fetch_html", side_effect=fetch),
+            ThreadPoolExecutor(max_workers=3) as pool,
+        ):
+            teaching.get_teaching_snapshot(2030, 1)
+            slow = [pool.submit(teaching.get_teaching_snapshot, 2031, 1) for _ in "ab"]
+            self.assertTrue(started.wait(timeout=5))
+            # The cached term is served while the other term is still loading.
+            cached = pool.submit(teaching.get_teaching_snapshot, 2030, 1)
+            self.assertTrue(cached.result(timeout=2).cached)
+            release.set()
+            self.assertEqual([len(f.result(timeout=5).courses) for f in slow], [4, 4])
+        self.assertEqual(sum(term.startswith("2031") for term, _ in fetched), 2)
 
     def test_incomplete_mode_is_not_cached_and_errors_are_actionable(self):
         with patch.object(

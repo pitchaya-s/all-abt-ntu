@@ -68,7 +68,7 @@ class UploadBoundaryTests(unittest.TestCase):
 
             with patch.dict(os.environ, {"NTU_ONESTOP_UPLOAD_DIR": str(approved)}):
                 with patch(
-                    "all_abt_ntu.services.onestop.attachments.local_files.os.open",
+                    "all_abt_ntu.shared.local_files.os.open",
                     side_effect=swap_before_open,
                 ) as mocked_open:
                     with patch.object(os, "supports_dir_fd", {mocked_open}):
@@ -102,7 +102,7 @@ class UploadBoundaryTests(unittest.TestCase):
 
             with patch.dict(os.environ, {"NTU_ONESTOP_UPLOAD_DIR": str(approved)}):
                 with patch(
-                    "all_abt_ntu.services.onestop.attachments.local_files.os.open",
+                    "all_abt_ntu.shared.local_files.os.open",
                     side_effect=swap_after_open,
                 ) as mocked_open:
                     with patch.object(os, "supports_dir_fd", {mocked_open}):

@@ -43,8 +43,11 @@ class StarsHTTPTests(unittest.TestCase):
         client.cookies.jar.set_policy(http._NoCookies())
         with (
             patch.object(http, "_public_client", client),
-            patch.object(http, "MIN_REQUEST_INTERVAL_SECONDS", 0),
+            patch.dict(
+                "all_abt_ntu.public_http_client.HOST_INTERVAL_SECONDS", clear=True
+            ),
             patch("all_abt_ntu.public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+            patch.dict("all_abt_ntu.public_http_client._SCHEDULERS", clear=True),
         ):
             self.assertEqual(
                 http._fetch_html_request(self.request(), "fixture"), "<html>ok</html>"
@@ -70,8 +73,11 @@ class StarsHTTPTests(unittest.TestCase):
         client = self.make_client(handle)
         with (
             patch.object(http, "_public_client", client),
-            patch.object(http, "MIN_REQUEST_INTERVAL_SECONDS", 0),
+            patch.dict(
+                "all_abt_ntu.public_http_client.HOST_INTERVAL_SECONDS", clear=True
+            ),
             patch("all_abt_ntu.public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+            patch.dict("all_abt_ntu.public_http_client._SCHEDULERS", clear=True),
             self.assertRaisesRegex(NTURequestError, "unexpected URL or redirect"),
         ):
             http._fetch_html_request(self.request(), "fixture")
@@ -97,9 +103,12 @@ class StarsHTTPTests(unittest.TestCase):
         client = self.make_client(handle)
         with (
             patch.object(http, "_public_client", client),
-            patch.object(http, "MIN_REQUEST_INTERVAL_SECONDS", 0),
+            patch.dict(
+                "all_abt_ntu.public_http_client.HOST_INTERVAL_SECONDS", clear=True
+            ),
             patch.object(http, "MAX_RETRIES", 1),
             patch("all_abt_ntu.public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+            patch.dict("all_abt_ntu.public_http_client._SCHEDULERS", clear=True),
         ):
             self.assertEqual(
                 http._fetch_html_request(self.request(), "fixture"),
@@ -135,8 +144,11 @@ class StarsHTTPTests(unittest.TestCase):
         with (
             patch.object(http, "_public_client", client),
             patch.object(http, "_await_inflight", side_effect=wait_for_flight),
-            patch.object(http, "MIN_REQUEST_INTERVAL_SECONDS", 0),
+            patch.dict(
+                "all_abt_ntu.public_http_client.HOST_INTERVAL_SECONDS", clear=True
+            ),
             patch("all_abt_ntu.public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+            patch.dict("all_abt_ntu.public_http_client._SCHEDULERS", clear=True),
             ThreadPoolExecutor(max_workers=2) as pool,
         ):
             first = pool.submit(http._fetch_html_request, self.request(), "fixture")
@@ -168,8 +180,11 @@ class StarsHTTPTests(unittest.TestCase):
             )
             with (
                 patch.object(http, "_public_client", client),
-                patch.object(http, "MIN_REQUEST_INTERVAL_SECONDS", 0),
+                patch.dict(
+                    "all_abt_ntu.public_http_client.HOST_INTERVAL_SECONDS", clear=True
+                ),
                 patch("all_abt_ntu.public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+                patch.dict("all_abt_ntu.public_http_client._SCHEDULERS", clear=True),
                 self.assertRaisesRegex(NTURequestError, message),
             ):
                 http._fetch_html_request(self.request(), "fixture")

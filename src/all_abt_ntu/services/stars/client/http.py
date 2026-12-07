@@ -2,9 +2,8 @@
 
 import atexit
 import logging
-import time
-from concurrent.futures import Future
-from threading import BoundedSemaphore, Lock
+from concurrent.futures import Future, TimeoutError as FutureTimeoutError
+from threading import Lock
 from urllib.parse import urljoin, urlsplit
 from urllib.request import Request
 
@@ -17,6 +16,7 @@ from all_abt_ntu.public_http_client import (
     public_timeout,
     schedule_host_retry,
 )
+from all_abt_ntu.shared.errors import OperationError
 from all_abt_ntu.shared.http import (
     REDIRECT_STATUS,
     allowed_https_url,
@@ -33,8 +33,6 @@ USER_AGENT = "all-abt-ntu-mcp/0.1 (NTU timetable lookup)"
 REQUEST_TIMEOUT_SECONDS = 20
 MAX_RESPONSE_BYTES = 5_000_000
 MAX_RETRIES = 2
-MIN_REQUEST_INTERVAL_SECONDS = 1.0
-MAX_CONCURRENT_REQUESTS = 2
 MAX_REDIRECTS = 5
 _ALLOWED_HOSTS = frozenset({"wis.ntu.edu.sg", "wish.wis.ntu.edu.sg"})
 
@@ -50,8 +48,8 @@ _READ_FORMS = frozenset(
 )
 
 
-class NTURequestError(RuntimeError):
-    pass
+class NTURequestError(OperationError):
+    """A safe, user-facing STARS failure."""
 
 
 def create_public_client() -> httpx.Client:
@@ -80,22 +78,15 @@ def _request_client() -> httpx.Client:
         return _public_client
 
 
-_request_slots = BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
-_pace_lock = Lock()
-_last_request_started = 0.0
 _inflight_lock = Lock()
 _inflight: dict[tuple[object, ...], Future[str]] = {}
+_WISH_URL = "https://wish.wis.ntu.edu.sg/"
 
 
 def _wait_for_request_slot() -> None:
-    global _last_request_started
-    with _pace_lock:
-        delay = MIN_REQUEST_INTERVAL_SECONDS - (
-            time.monotonic() - _last_request_started
-        )
-        if delay > 0:
-            time.sleep(delay)
-        _last_request_started = time.monotonic()
+    """Pace a browser request to WISH with the scheduler HTTP requests use."""
+    with host_request_slot(_WISH_URL):
+        pass
 
 
 def _validate_url(url: str) -> None:
@@ -123,75 +114,73 @@ def _request_html(
 
     for _ in range(MAX_REDIRECTS + 1):
         _validate_url(current_url)
-        with _request_slots:
-            _wait_for_request_slot()
-            with (
-                host_request_slot(current_url),
-                client.stream(
-                    method,
-                    current_url,
-                    content=content,
-                    headers=headers,
-                    timeout=request_timeout(public_timeout()),
-                ) as response,
-            ):
-                if response.status_code in REDIRECT_STATUS:
-                    location = response.headers.get("location")
-                    if not location:
-                        raise NTURequestError(
-                            f"NTU returned an incomplete redirect for {page_description}."
-                        )
-                    next_url = urljoin(current_url, location)
-                    _validate_url(next_url)
-                    if response.status_code in {301, 302, 303} and method not in {
-                        "GET",
-                        "HEAD",
-                    }:
-                        method, content = "GET", None
-                        headers = {
-                            name: value
-                            for name, value in headers.items()
-                            if name.casefold() not in {"content-length", "content-type"}
-                        }
-                    current_url = next_url
-                    continue
-
-                status = response.status_code
-                response_headers = response.headers
-                if status >= 400:
-                    retry = schedule_host_retry(
-                        current_url,
-                        response,
-                        fallback=min(4.0, 2.0**attempt),
-                        may_retry=attempt + 1 < attempts,
-                        retry_limit=max_retry_delay(),
-                    )
-                    return status, response_headers, b"", retry
-
-                content_type = (
-                    response_headers.get("content-type", "")
-                    .split(";", 1)[0]
-                    .strip()
-                    .lower()
-                )
-                if content_type != "text/html":
+        with (
+            host_request_slot(current_url),
+            client.stream(
+                method,
+                current_url,
+                content=content,
+                headers=headers,
+                timeout=request_timeout(public_timeout()),
+            ) as response,
+        ):
+            if response.status_code in REDIRECT_STATUS:
+                location = response.headers.get("location")
+                if not location:
                     raise NTURequestError(
-                        f"NTU returned {content_type!r}; expected HTML for {page_description}."
+                        f"NTU returned an incomplete redirect for {page_description}."
                     )
-                length = response_headers.get("content-length")
-                if length and length.isdigit() and int(length) > MAX_RESPONSE_BYTES:
+                next_url = urljoin(current_url, location)
+                _validate_url(next_url)
+                if response.status_code in {301, 302, 303} and method not in {
+                    "GET",
+                    "HEAD",
+                }:
+                    method, content = "GET", None
+                    headers = {
+                        name: value
+                        for name, value in headers.items()
+                        if name.casefold() not in {"content-length", "content-type"}
+                    }
+                current_url = next_url
+                continue
+
+            status = response.status_code
+            response_headers = response.headers
+            if status >= 400:
+                retry = schedule_host_retry(
+                    current_url,
+                    response,
+                    fallback=min(4.0, 2.0**attempt),
+                    may_retry=attempt + 1 < attempts,
+                    retry_limit=max_retry_delay(),
+                )
+                return status, response_headers, b"", retry
+
+            content_type = (
+                response_headers.get("content-type", "")
+                .split(";", 1)[0]
+                .strip()
+                .lower()
+            )
+            if content_type != "text/html":
+                raise NTURequestError(
+                    f"NTU returned {content_type!r}; expected HTML for {page_description}."
+                )
+            length = response_headers.get("content-length")
+            if length and length.isdigit() and int(length) > MAX_RESPONSE_BYTES:
+                raise NTURequestError(
+                    f"NTU's {page_description} page exceeded the 5 MB safety limit."
+                )
+            body = bytearray()
+            for chunk in response.iter_bytes():
+                remaining_time()
+                if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
                     raise NTURequestError(
                         f"NTU's {page_description} page exceeded the 5 MB safety limit."
                     )
-                body = bytearray()
-                for chunk in response.iter_bytes():
-                    remaining_time()
-                    if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
-                        raise NTURequestError(
-                            f"NTU's {page_description} page exceeded the 5 MB safety limit."
-                        )
-                    body.extend(chunk)
-                return status, response_headers, bytes(body), False
+                body.extend(chunk)
+            return status, response_headers, bytes(body), False
 
     raise NTURequestError(
         f"NTU returned too many redirects for {page_description}; retrieval stopped."
@@ -212,7 +201,10 @@ def _decode_html(body: bytes, headers: httpx.Headers) -> str:
 
 
 def _await_inflight(flight: Future[str]) -> str:
-    return flight.result(timeout=remaining_time())
+    try:
+        return flight.result(timeout=remaining_time())
+    except FutureTimeoutError:
+        raise NTURequestError("NTU's lookup ran out of time; try again.") from None
 
 
 def _fetch_html_request(

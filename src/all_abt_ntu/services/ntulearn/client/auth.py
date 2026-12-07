@@ -133,7 +133,9 @@ class Authenticator:
                 async with self._lock:
                     if self._flight is task:
                         if task.cancelled() or task.exception() is not None:
-                            self._flight_failed_at = time.monotonic()
+                            # Later observers must not extend the cooldown.
+                            if self._flight_failed_at is None:
+                                self._flight_failed_at = time.monotonic()
                         else:
                             self._flight = None
                             self._flight_failed_at = None

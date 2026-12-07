@@ -21,7 +21,6 @@
   "src/all_abt_ntu/services/stars/parser/course.py": "5864f69a07ae88684e1f4b01e6764a4aba0b8efea79fc41bd9dad085ac9bcdda",
   "src/all_abt_ntu/services/stars/parser/graduate.py": "e5b64783eb760cc7cec2fe75954373a42adcbdcdac57119615e4fd2045b91239",
   "src/all_abt_ntu/services/stars/parser/personal.py": "88226e6fcdcd36596075228f4b1d7ec8027808d9c8bb0bfcd7c197e169ac4571",
-  "src/all_abt_ntu/services/stars/parser/planner.py": "b7885f31c48a38c436a0c39236056e14c860ffbec9442988550236f441839b6b",
   "src/all_abt_ntu/services/stars/parser/schedule.py": "66a2bf9b461d3b2095a3bafa5fda37a954aa4bbeff44c594dbac93fca7589562",
   "src/all_abt_ntu/services/stars/parser/search.py": "1cac1f9e5dee11ec779fdac0262a6e11299e4cf65d2e58385e0c0177fced996e",
   "src/all_abt_ntu/services/stars/wish/forms.py": "8ad70c2dbba07ca56acc121cc5a70a825d0e98882aafe0d57e3ae4a2215e9888",

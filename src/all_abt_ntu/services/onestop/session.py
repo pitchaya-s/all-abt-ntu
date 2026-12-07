@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from threading import RLock, get_ident
 from urllib.parse import urlencode, urlsplit
 
+from all_abt_ntu.shared.browser import IdleRelease
 from all_abt_ntu.shared.credentials import (
     CredentialError,
     credential_status,
@@ -168,6 +169,11 @@ class OneStopSession:
         self._drafts = {}
         self._checkouts = {}
         self._worker_id = None
+        self._idle = IdleRelease(lambda: self._executor.submit(self._dispose_if_idle))
+
+    def _dispose_if_idle(self):
+        if self._idle.expired():
+            self._dispose()
 
     def _run(self, function, *args):
         if get_ident() == self._worker_id:
@@ -180,6 +186,7 @@ class OneStopSession:
             future = self._executor.submit(
                 copy_context().run, self._invoke, function, args
             )
+        self._idle.touch()
         try:
             return future.result()
         except OperationError:
@@ -233,6 +240,7 @@ class OneStopSession:
         self._checkouts.clear()
 
     def close(self):
+        self._idle.cancel()
         with self._lock:
             if not self._closed:
                 self._closed = True

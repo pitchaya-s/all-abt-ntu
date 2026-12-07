@@ -9,6 +9,7 @@ from threading import RLock
 import time
 from urllib.parse import urlsplit
 
+from all_abt_ntu.shared.browser import IdleRelease
 from all_abt_ntu.shared.settings import setting_value
 from all_abt_ntu.shared.credentials import (
     CredentialError,
@@ -66,6 +67,7 @@ class CareerAxisSession:
         )
         self._lock = RLock()
         self._closed = False
+        self._idle = IdleRelease(lambda: self._executor.submit(self._dispose_if_idle))
         self._playwright = self._browser = self._context = self._page = None
         self._credential_revision = None
         self._verified = False
@@ -101,7 +103,12 @@ class CareerAxisSession:
             last_verified_at=self._last_verified,
         )
 
+    def _dispose_if_idle(self):
+        if self._idle.expired():
+            self._dispose()
+
     def close(self):
+        self._idle.cancel()
         with self._lock:
             if not self._closed:
                 self._closed = True
@@ -139,6 +146,7 @@ class CareerAxisSession:
                     "The CareerAxis session is closed; restart the MCP server."
                 )
             future = self._executor.submit(function, *args)
+        self._idle.touch()
         try:
             return future.result()
         except CareerAxisError:

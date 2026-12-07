@@ -29,6 +29,8 @@ SETTINGS: dict[
         "headless": ("CAREERAXIS_HEADLESS", bool, None, None),
     },
     "onestop": {"upload_dir": ("NTU_ONESTOP_UPLOAD_DIR", str, None, None)},
+    "outlook": {"upload_dir": ("NTU_OUTLOOK_UPLOAD_DIR", str, None, None)},
+    "downloads": {"dir": ("NTU_DOWNLOAD_DIR", str, None, None)},
     "public_http": {
         "concurrency": ("NTU_PUBLIC_HTTP_CONCURRENCY", int, 1, 8),
         "interval_seconds": ("NTU_PUBLIC_HTTP_INTERVAL_SECONDS", float, 0, 10),
@@ -40,7 +42,10 @@ SETTINGS: dict[
             30,
         ),
     },
-    "browser": {"browsers_path": ("PLAYWRIGHT_BROWSERS_PATH", str, None, None)},
+    "browser": {
+        "browsers_path": ("PLAYWRIGHT_BROWSERS_PATH", str, None, None),
+        "idle_seconds": ("NTU_BROWSER_IDLE_SECONDS", int, 60, 86400),
+    },
 }
 
 _NAMES = frozenset(

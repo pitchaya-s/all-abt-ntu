@@ -154,6 +154,10 @@ class OutlookMailActionTests(unittest.IsolatedAsyncioTestCase):
                     server.ntu_application.outlook_session, "operation", operation
                 ),
                 TemporaryDirectory() as local,
+                # MCP downloads may only be saved inside this directory.
+                patch.dict(
+                    server.ntu_application._settings, {"NTU_DOWNLOAD_DIR": local}
+                ),
             ):
                 async with Client(server) as client:
                     opened = await client.call_tool("outlook_read_message", message)

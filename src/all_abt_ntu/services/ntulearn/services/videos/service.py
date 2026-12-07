@@ -5,7 +5,7 @@ from pydantic import Field
 from ...contracts import CourseReference, LearnID
 
 
-from pathlib import Path
+from all_abt_ntu.shared.local_files import download_path
 
 from ...client.client import identifier
 from ...models import Download, LearnError
@@ -31,12 +31,8 @@ async def download_video(
         content_id = identifier(content_id)
         if type(max_mb) is not int or not 1 <= max_mb <= 2000:
             raise LearnError("max_mb must be an integer from 1 to 2000.")
-        target = Path(destination).expanduser().absolute()
-        if any(part.is_symlink() for part in (target.parent, *target.parent.parents)):
-            raise LearnError(
-                "Video download directories must not contain symbolic links."
-            )
-        if target.exists() or not target.parent.is_dir():
+        target = download_path(destination)
+        if target.exists() or target.is_symlink() or not target.parent.is_dir():
             raise LearnError(
                 "Choose a new video file path in an existing directory; existing files are never overwritten."
             )
@@ -93,7 +89,7 @@ async def download_video(
         download_url = _download_manifest_url(manifest_url, entry_id)
         return await client.session.download_kaltura_video(
             download_url,
-            destination,
+            str(target),
             max_mb * 1_000_000,
             player_url,
         )

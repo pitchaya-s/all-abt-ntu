@@ -6,7 +6,6 @@ from all_abt_ntu.shared.errors import OperationError
 from pydantic import BaseModel, Field
 
 from ..compact import personal_fields, saved_plan_fields
-from ..client import NTURequestError
 from .models import DegreeAuditResult, SavedPlan, SavePlanResult, StarsPlannerResult
 from .session import WishSessionManager
 
@@ -27,7 +26,7 @@ class StarsPlannerClient:
                 StarsPlannerResult,
                 personal_fields(self.session.get_stars_planner(refresh=refresh)),
             )
-        except (NTURequestError, ValueError) as error:
+        except ValueError as error:
             raise OperationError(str(error)) from error
 
     def save_stars_plan(
@@ -54,7 +53,7 @@ class StarsPlannerClient:
                     ),
                 },
             )
-        except (NTURequestError, ValueError) as error:
+        except ValueError as error:
             raise OperationError(str(error)) from error
 
     def get_degree_audit(self) -> DegreeAuditResult:
@@ -64,5 +63,5 @@ class StarsPlannerClient:
                 DegreeAuditResult,
                 personal_fields(self.session.get_degree_audit()),
             )
-        except (NTURequestError, ValueError) as error:
+        except ValueError as error:
             raise OperationError(str(error)) from error

@@ -154,6 +154,38 @@ class PlannerParserTests(unittest.TestCase):
         self.assertIsNone(lecture["teaching_weeks"])
         self.assertEqual(lecture["remarks"], "By arrangement")
 
+    def test_lesson_without_weekly_remark_is_parsed(self):
+        # NTU prints "CODE TYPE GROUP VENUE 0930to1020;" when there is no remark.
+        bare = CALENDAR.replace("0930to1020-<br>Wk1-6,8-13;", "0930to1020;")
+        self.assertNotEqual(bare, CALENDAR)
+        result = parse_saved_plan_timetable(bare, COURSES)
+        self.assertEqual(result["unparsed_sessions"], [])
+        self.assertEqual(len(result["sessions"]), 4)
+        lecture = next(s for s in result["sessions"] if s["day"] == "MON")
+        self.assertEqual(
+            (lecture["start_time"], lecture["end_time"]), ("09:30", "10:20")
+        )
+        self.assertEqual((lecture["venue"], lecture["remarks"]), ("ROOM-A", None))
+        self.assertIsNone(lecture["teaching_weeks"])
+        self.assertEqual(result["timetable_status"], "partial")
+        notice = "<p>Course without weekly information is conducted Wk1-13</p>"
+        noted = parse_saved_plan_timetable(bare + notice, COURSES)
+        lecture = next(s for s in noted["sessions"] if s["day"] == "MON")
+        self.assertEqual(lecture["teaching_weeks"], list(range(1, 14)))
+        self.assertEqual(noted["timetable_status"], "parsed")
+
+    def test_term_is_read_from_the_registered_course_heading(self):
+        page = (FIXTURES / "personal-stars-planner-sanitized.html").read_text()
+        self.assertIsNone(parse_stars_planner_page(page)["academic_year"])
+        result = parse_stars_planner_page(
+            page.replace(
+                "<h2>Courses Registered</h2>",
+                "<h2>Courses Registered</h2><p>Academic Year 2026,Semester 2</p>",
+            )
+        )
+        self.assertEqual((result["academic_year"], result["semester"]), (2026, 2))
+        self.assertEqual(result["registered_courses_status"], "parsed")
+
     def test_landing_page_and_malformed_calendar_are_not_successful_empty_results(self):
         with self.assertRaises(NTUPageError):
             parse_stars_planner_page("<title>STARS Planner</title><p>Timetable</p>")

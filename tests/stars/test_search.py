@@ -122,10 +122,11 @@ class SearchClientTests(unittest.TestCase):
 
         with (
             patch.object(search, "cache_ttl_seconds", return_value=3600),
-            patch(
-                "all_abt_ntu.services.stars.client.http.MIN_REQUEST_INTERVAL_SECONDS", 0
+            patch.dict(
+                "all_abt_ntu.public_http_client.HOST_INTERVAL_SECONDS", clear=True
             ),
             patch("all_abt_ntu.public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+            patch.dict("all_abt_ntu.public_http_client._SCHEDULERS", clear=True),
         ):
             self.assertEqual(first.search_courses("ZZ00", 2026, 1)["total_count"], 6)
             self.assertEqual(

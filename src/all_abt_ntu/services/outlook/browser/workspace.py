@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from contextlib import suppress
+import mimetypes
 import re
 import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from all_abt_ntu.shared.local_files import download_path, read_upload, upload_directory
 from all_abt_ntu.shared.microsoft.login import _https_host
 from all_abt_ntu.shared.private_files import private_opener
 
@@ -18,6 +20,7 @@ from .session import OutlookError, _WORKSPACE_HOSTS
 if TYPE_CHECKING:
     from playwright.async_api import Locator, Page, Route
 
+MAX_UPLOAD_BYTES = 25_000_000
 
 _AREA_URLS = {
     "mail": "https://outlook.office.com/mail/",
@@ -125,15 +128,14 @@ async def snapshot(
 
 
 def download_destination(value: str) -> Path:
-    destination = Path(value).expanduser()
+    destination = download_path(value)
     if (
-        not value
-        or not destination.parent.is_dir()
+        not destination.parent.is_dir()
         or destination.exists()
         or destination.is_symlink()
     ):
         raise OutlookError("Choose a new local file path for the download.")
-    return destination.absolute()
+    return destination
 
 
 async def save_download(
@@ -222,12 +224,25 @@ async def interact(page: Page, action: OutlookAction) -> str | None:
         elif action.kind == "uncheck":
             await control.uncheck(timeout=8000)
         elif action.kind == "upload":
-            source = Path(action.value).expanduser()
-            if not source.is_file() or source.is_symlink():
-                raise OutlookError("Choose an existing local file to attach.")
+            # Only files placed in the approved directory can leave the machine.
+            name, data = read_upload(
+                action.value,
+                upload_directory(
+                    "NTU_OUTLOOK_UPLOAD_DIR", "outlook-uploads", OutlookError
+                ),
+                MAX_UPLOAD_BYTES,
+                OutlookError,
+            )
             async with page.expect_file_chooser(timeout=10_000) as chosen:
                 await control.click(timeout=8000)
-            await (await chosen.value).set_files(source)
+            await (await chosen.value).set_files(
+                {
+                    "name": name,
+                    "mimeType": mimetypes.guess_type(name)[0]
+                    or "application/octet-stream",
+                    "buffer": data,
+                }
+            )
         elif action.kind == "download":
             return await save_download(
                 page, control, download_destination(action.value)

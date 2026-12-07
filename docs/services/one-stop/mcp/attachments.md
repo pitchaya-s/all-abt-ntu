@@ -4,7 +4,7 @@
 
 ## Attachments
 
-Attachment operations use a verified target, such as a request, draft, or knowledge article. Choose upload files from the configured One Stop upload directory. Provide an explicit local destination for downloads.
+Attachment operations use a verified target, such as a request, draft, or knowledge article. Choose upload files from the configured One Stop upload directory. Downloads are saved inside the [download directory](../../../mcp/configuration.md#local-files).
 
 ### `onestop_list_attachments`
 
@@ -57,7 +57,7 @@ Unknown fields are not accepted.
 
 ### `onestop_download_attachment`
 
-Download a listed attachment of the verified target to a new explicit absolute file path, up to 20 MB. Existing files and symbolic-link destinations are refused. Returns file size and SHA-256; does not execute or automatically open files.
+Download a listed attachment of the verified target to a new file, up to 20 MB. The destination is a file name or a path inside the download directory. Existing files and symbolic-link destinations are refused. Returns file size and SHA-256; does not execute or automatically open files.
 
 **Inputs**
 

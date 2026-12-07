@@ -30,18 +30,32 @@ class TeachingSnapshot:
 
 _lock = Lock()
 _cache: OrderedDict[tuple[int, str], tuple[float, TeachingSnapshot]] = OrderedDict()
+_loading: dict[tuple[int, str], Lock] = {}
+
+
+def _cached_snapshot(lock, cache, key, ttl):
+    with lock:
+        cached = cache.get(key)
+        if ttl and cached and time.monotonic() - cached[0] < ttl:
+            cache.move_to_end(key)
+            return replace(cached[1], cached=True)
+    return None
 
 
 def get_teaching_snapshot(academic_year, semester, refresh=False):
     ttl = cache_ttl_seconds(CACHE_TTL_SECONDS)
     lock, cache = scoped_cache("teaching.get_teaching_snapshot", _lock, _cache)
+    _, loading = scoped_cache("teaching.loading", _lock, _loading)
     year, term, acadsem = _academic_term(academic_year, semester)
     key = year, term
+    if not refresh and (snapshot := _cached_snapshot(lock, cache, key, ttl)):
+        return snapshot
     with lock:
-        cached = cache.get(key)
-        if not refresh and ttl and cached and time.monotonic() - cached[0] < ttl:
-            cache.move_to_end(key)
-            return replace(cached[1], cached=True)
+        term_lock = loading.setdefault(key, Lock())
+    # One load per term; reads of other terms and cached reads do not wait for it.
+    with term_lock:
+        if not refresh and (snapshot := _cached_snapshot(lock, cache, key, ttl)):
+            return snapshot
         retrieved = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with ThreadPoolExecutor(
             max_workers=2, thread_name_prefix="ntu-teaching"
@@ -67,8 +81,9 @@ def get_teaching_snapshot(academic_year, semester, refresh=False):
             )
         result = TeachingSnapshot(year, term, tuple(courses), retrieved)
         if ttl:
-            cache[key] = time.monotonic(), result
-            cache.move_to_end(key)
-            while len(cache) > 4:
-                cache.popitem(last=False)
+            with lock:
+                cache[key] = time.monotonic(), result
+                cache.move_to_end(key)
+                while len(cache) > 4:
+                    cache.popitem(last=False)
         return result

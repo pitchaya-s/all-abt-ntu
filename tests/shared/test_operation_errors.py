@@ -37,6 +37,19 @@ class OperationErrorTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ToolError, "place was not found"):
             translate_errors(failure, "mazemap_get_place")()
 
+    async def test_unexpected_failure_log_names_the_location_but_not_the_message(self):
+        def failure():
+            raise RuntimeError("synthetic token in a page URL")
+
+        with self.assertLogs("all_abt_ntu.shared.errors", level="WARNING") as logs:
+            with self.assertRaises(ToolError):
+                translate_errors(failure, "fixture_tool")()
+        (line,) = logs.output
+        self.assertIn("fixture_tool failed with RuntimeError at", line)
+        self.assertIn("test_operation_errors.py", line)
+        self.assertIn("failure", line)
+        self.assertNotIn("synthetic token", line)
+
     async def test_cli_and_mcp_hide_unexpected_exception_details(self):
         def failure():
             raise RuntimeError("private upstream response")

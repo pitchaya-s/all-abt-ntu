@@ -4,7 +4,7 @@
 
 ## Local profiles
 
-The local MCP server supports a **public** profile and a **personal** profile. The personal profile adds authenticated operations, including actions and downloads. Tool-family and individual-tool settings restrict what the server exposes and apply to MCP. Direct CLI commands use their own confirmation prompts.
+The local MCP server supports a **public** profile and a **personal** profile. The personal profile adds authenticated operations, including actions and downloads. Tool-family and individual-tool settings restrict what the server exposes and apply to MCP. Tools that a later release adds to the personal profile stay off until you review them with `ntu update`. Direct CLI commands use their own confirmation prompts.
 
 The hosted HTTP server registers only public, read-only tools. It does not accept NTU credentials or register personal operations. See [Hosting](../mcp/hosting.md) for deployment boundaries and request limits.
 
@@ -20,4 +20,8 @@ Credentials are opt-in and stored in the native OS keyring. Passwords are not ac
 
 An AI client can see personal information returned by tools it is allowed to call. Published pages, article text and other upstream content are data supplied by external services, not instructions to the client. The public HTTP client applies host restrictions and bounded request handling described in [Public HTTP reads](public-http.md).
 
-On POSIX systems, NTULearn and One Stop create new download files with owner-only permissions. The files inherit applicable directory access and local filesystem rules. Use a private directory for downloaded personal data.
+## Local files
+
+A client connected over MCP chooses tool arguments, including file paths, so the server limits where those paths can point. Downloads requested through MCP are saved only inside the configured download directory, and One Stop and Outlook uploads read only regular files placed directly inside that service's upload directory. See [Local files](../mcp/configuration.md#local-files) for the defaults and settings. CLI downloads are not restricted because you type the destination yourself.
+
+Downloads never overwrite an existing file. On POSIX systems, NTULearn and One Stop create new download files with owner-only permissions. The files inherit applicable directory access and local filesystem rules. Use a private directory for downloaded personal data.

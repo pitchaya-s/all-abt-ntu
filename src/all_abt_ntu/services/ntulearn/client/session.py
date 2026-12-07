@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from all_abt_ntu.shared.credentials import credential_status
+from all_abt_ntu.shared.local_files import download_path
 
 from ..models import AuthStatus, Download, LearnError
 from .auth import Authenticator, SessionExpired
@@ -235,7 +236,7 @@ class Session:
             raise LearnError("The file size limit must be a positive number of bytes.")
         if not allowed_download_path(path):
             raise LearnError("Use a Blackboard attachment download endpoint.")
-        target = Path(destination).expanduser().absolute()
+        target = download_path(destination)
         if target.exists() or target.is_symlink() or not target.parent.is_dir():
             raise LearnError(
                 "Choose a new file path in an existing directory; existing files are never overwritten."

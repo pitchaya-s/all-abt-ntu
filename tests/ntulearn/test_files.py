@@ -1,3 +1,4 @@
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -155,16 +156,24 @@ class FileTests(unittest.IsolatedAsyncioTestCase):
         self,
     ):
         with tempfile.TemporaryDirectory() as directory:
+            real = Path(directory) / "real"
+            real.mkdir()
             link = Path(directory) / "link"
-            link.symlink_to(Path(directory), target_is_directory=True)
-            with self.assertRaisesRegex(LearnError, "symbolic"):
-                await files.download_course(self.client, COURSE, str(link))
+            link.symlink_to(real, target_is_directory=True)
             with patch.object(
                 self.client,
                 "download_file",
                 side_effect=LearnError("Download denied (HTTP 403)."),
             ):
-                result = await files.download_course(self.client, COURSE, directory)
-            self.assertFalse(result.complete)
-            self.assertEqual(result.files[0].status, "failed")
-            self.assertEqual(result.bytes_written, 0)
+                # A destination reached through a link is the person's own choice.
+                result = await files.download_course(self.client, COURSE, str(link))
+                self.assertFalse(result.complete)
+                self.assertEqual(result.files[0].status, "failed")
+                self.assertEqual(result.bytes_written, 0)
+                course = real / Path(result.destination).name
+                self.assertTrue(course.is_dir())
+                # A link inside the download must not send files elsewhere.
+                shutil.rmtree(course)
+                course.symlink_to(directory, target_is_directory=True)
+                with self.assertRaisesRegex(LearnError, "symbolic"):
+                    await files.download_course(self.client, COURSE, str(link))

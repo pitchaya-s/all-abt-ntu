@@ -6,16 +6,18 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from dataclasses import dataclass
+import logging
 import re
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from all_abt_ntu.shared.browser import IdleRelease
 from all_abt_ntu.shared.credentials import (
     CredentialError,
     Credentials,
     read_credentials,
 )
-from all_abt_ntu.shared.errors import OperationError
+from all_abt_ntu.shared.errors import OperationError, describe_failure
 from all_abt_ntu.shared.microsoft.login import (
     AUTHENTICATOR_APPROVAL,
     MicrosoftInteractionRequired,
@@ -87,6 +89,27 @@ class OutlookSession:
         self._profile: MicrosoftProfile | None = None
         self._status = OutlookAuthStatus(state="signed_out")
         self._closed = False
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._idle = IdleRelease(self._schedule_idle_release)
+
+    def _schedule_idle_release(self) -> None:
+        # Runs on a timer thread; the browser belongs to the event loop.
+        if self._loop is not None and not self._loop.is_closed():
+            self._loop.call_soon_threadsafe(
+                lambda: asyncio.ensure_future(self._release_idle())
+            )
+
+    async def _release_idle(self) -> None:
+        async with self._lock:
+            # Only a remembered sign-in resumes without the person approving again.
+            if (
+                not self._closed
+                and self._idle.expired()
+                and self._status.state == "signed_in"
+                and self._profile is not None
+            ):
+                await self._close_browser()
+                self._status = OutlookAuthStatus(state="signed_out")
 
     async def _close_browser(self) -> None:
         self._workspace = None
@@ -168,6 +191,10 @@ class OutlookSession:
                 state="signed_in", remembered=self._profile is not None
             )
         except Exception as error:
+            if not isinstance(error, (MicrosoftLoginError, MicrosoftProfileError)):
+                logging.getLogger(__name__).warning(
+                    "Outlook sign-in failed with %s", describe_failure(error)
+                )
             await self._close_browser()
             self._status = OutlookAuthStatus(
                 state="signed_out",
@@ -250,6 +277,8 @@ class OutlookSession:
                     self._status.error
                     or "Outlook requires sign-in. Run `ntu auth microsoft login` in your terminal."
                 )
+            self._loop = asyncio.get_running_loop()
+            self._idle.touch()
             yield self._workspace
 
     async def forget_microsoft_login(self) -> OutlookAuthStatus:
@@ -261,6 +290,7 @@ class OutlookSession:
             return self._status
 
     async def close(self) -> None:
+        self._idle.cancel()
         async with self._lock:
             self._closed = True
             await self._reset()

@@ -19,6 +19,12 @@ _SECRET_NAME = re.compile(
     re.IGNORECASE,
 )
 _CONFIG_LOCATION_VARS = {"XDG_CONFIG_HOME", "APPDATA", "HOME", "USERPROFILE"}
+# Directory settings must be absolute so they do not depend on where a client starts the server.
+_DIRECTORY_SETTINGS = {
+    ("onestop", "upload_dir"),
+    ("outlook", "upload_dir"),
+    ("downloads", "dir"),
+}
 _RENAMED_TOOLS = {
     "outlook_auth_start": "microsoft_auth_start",
     "outlook_auth_status": "microsoft_auth_status",
@@ -87,7 +93,7 @@ def setting_entry(section: str, name: str, value, *, parse: bool = False):
         )
     if valid and kind is str:
         valid = "\0" not in value
-        if section == "onestop" and name == "upload_dir" and value:
+        if (section, name) in _DIRECTORY_SETTINGS and value:
             valid = Path(value).expanduser().is_absolute()
     if not valid:
         raise ConfigError(f"Invalid value for {section}.{name}.")
@@ -162,6 +168,12 @@ def load_config(*, validate_mcp: bool = True) -> dict:
             for name in families[key]
         )
         or set(families["enabled"]) & set(families["disabled"])
+        or not (
+            # Absent until the catalogue is first reviewed in setup or `ntu update`.
+            "known" not in tools
+            or isinstance(tools["known"], list)
+            and all(isinstance(name, str) and name for name in tools["known"])
+        )
     ):
         raise ConfigError(f"Invalid configuration at {path}; fix or remove the file.")
     selected = set(tools["enabled"]) | set(tools["disabled"])
@@ -171,6 +183,10 @@ def load_config(*, validate_mcp: bool = True) -> dict:
             for name in tools[key]
             if name not in _RENAMED_TOOLS or _RENAMED_TOOLS[name] not in selected
         ]
+    if "known" in tools:
+        tools["known"] = sorted(
+            {_RENAMED_TOOLS.get(name, name) for name in tools["known"]}
+        )
     return data
 
 

@@ -10,6 +10,8 @@ import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from all_abt_ntu.shared.local_files import download_path
+
 from ..client.client import identifier, model
 from ..client.embedded_files import DOCUMENT, EMBEDDED_ID
 from ..models import CourseDownload, CourseDownloadFile, FileContent, LearnError
@@ -86,9 +88,13 @@ def _component(value):
     return re.sub(r"[^\w. -]", "_", value).strip(" .")[:70] or "item"
 
 
-def _directory(path):
-    if any(part.is_symlink() for part in (path, *path.parents)):
-        raise LearnError("Download directories must not contain symbolic links.")
+def _directory(path, base):
+    """Create path below base, refusing symbolic links inside the download."""
+    for part in (path, *path.parents):
+        if part == base:
+            break
+        if part.is_symlink():
+            raise LearnError("Download directories must not contain symbolic links.")
     path.mkdir(parents=True, exist_ok=True)
     if not path.is_dir():
         raise LearnError("Choose a directory for course downloads.")
@@ -117,9 +123,10 @@ async def download_course(
             raise LearnError("max_files and max_total_mb must be between 1 and 500.")
         scan = Scan(max_requests)
         course_id = (await resolve_course_ids(client, scan, [course_id], refresh))[0]
-        root = Path(destination).expanduser().absolute() / course_id
+        base = download_path(destination)
+        root = base / course_id
         try:
-            _directory(root)
+            _directory(root, base)
         except OSError:
             raise LearnError(
                 "Could not create the course download directory."
@@ -157,7 +164,7 @@ async def download_course(
                         filename = f"{node.id}-{attachment.id}-{_component(attachment.file_name)}"
                         path = directory / filename
                         try:
-                            _directory(directory)
+                            _directory(directory, base)
                             if path.is_symlink():
                                 raise LearnError(
                                     "A download destination is a symbolic link."

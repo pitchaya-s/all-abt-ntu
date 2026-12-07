@@ -1,11 +1,10 @@
 """Stateless HTTP application exposing only public NTU tools."""
 
 import os
-import logging
 import re
 import time
 from collections import deque
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from threading import Lock
 
 from mcp.server.mcpserver.exceptions import ToolError
@@ -15,7 +14,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from all_abt_ntu import public_server
-from all_abt_ntu.mcp_adapters.tools import NTUMCPServer
+from all_abt_ntu.mcp_adapters.tools import InvalidArguments, NTUMCPServer
 from all_abt_ntu.shared.version import VERSION
 
 EXPENSIVE_TOOLS = frozenset(
@@ -29,7 +28,6 @@ EXPENSIVE_TOOLS = frozenset(
         "drntu_oai_list_sets",
     }
 )
-logger = logging.getLogger(__name__)
 
 
 class PublicServer(NTUMCPServer):
@@ -42,20 +40,7 @@ class PublicServer(NTUMCPServer):
         self._clock = time.monotonic
 
     async def call_tool(self, name, arguments, context=None):
-        started = time.monotonic()
-        outcome = "error"
-        try:
-            result = await self._call_public_tool(name, arguments, context)
-            outcome = "ok"
-            return result
-        finally:
-            logger.info(
-                "Public MCP call %s in %d ms",
-                outcome,
-                round((time.monotonic() - started) * 1000),
-            )
-
-    async def _call_public_tool(self, name, arguments, context):
+        reserved = None
         if name in self._expensive_calls:
             now = self._clock()
             with self._rate_lock:
@@ -67,7 +52,15 @@ class PublicServer(NTUMCPServer):
                         "This public tool is temporarily rate-limited; try again in a minute."
                     )
                 calls.append(now)
-        return await super().call_tool(name, arguments, context)
+                reserved = now
+        try:
+            return await super().call_tool(name, arguments, context)
+        except InvalidArguments:
+            # Rejected before any upstream request, so it must not use up the limit.
+            if reserved is not None:
+                with self._rate_lock, suppress(ValueError):
+                    self._expensive_calls[name].remove(reserved)
+            raise
 
 
 def transport_security():

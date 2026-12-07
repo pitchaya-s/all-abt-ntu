@@ -149,7 +149,7 @@ class TimeSlot(BaseModel):
 def _load_course(course_code: str, academic_year: int, semester: Semester) -> Course:
     try:
         return fetch_course(course_code, academic_year, semester)
-    except (NTURequestError, ValueError) as error:
+    except ValueError as error:
         raise OperationError(str(error)) from error
 
 
@@ -221,7 +221,7 @@ def search_courses(
         return fetch_course_search(
             query, academic_year, semester, study_mode, limit, offset
         )
-    except (NTURequestError, ValueError) as error:
+    except ValueError as error:
         raise OperationError(str(error)) from error
 
 
@@ -355,7 +355,7 @@ def get_prerequisite_tree(
                 retrieved_at=snapshot.retrieved_at,
             ),
         )
-    except (NTURequestError, ValueError) as error:
+    except ValueError as error:
         raise OperationError(str(error)) from error
 
 
@@ -406,7 +406,7 @@ def get_graduate_course_schedule(course_code: str) -> GraduateCourseResult:
             GraduateCourseResult,
             graduate_fields(fetch_graduate_course_schedule(course_code)),
         )
-    except (NTURequestError, ValueError) as error:
+    except ValueError as error:
         raise OperationError(str(error)) from error
 
 
@@ -423,7 +423,7 @@ def get_undergraduate_exam_schedule(
                 fetch_undergraduate_exam_schedule(course_code, academic_year, semester)
             ),
         )
-    except (NTURequestError, ValueError) as error:
+    except ValueError as error:
         raise OperationError(str(error)) from error
 
 

@@ -141,6 +141,35 @@ def setup(ctx: typer.Context):
         fail(error)
 
 
+def update(
+    profile: Profile = typer.Option(
+        None, help="Review tools for this profile instead of the configured one."
+    ),
+    no_upgrade: bool = typer.Option(
+        False, "--no-upgrade", help="Review new tools without upgrading the package."
+    ),
+):
+    """Upgrade all-abt-ntu, then choose which newly added MCP tools to enable."""
+    from .update import review_with_installed_version, upgrade
+
+    try:
+        upgraded = not no_upgrade and upgrade()
+    except (ConfigError, RuntimeError) as error:
+        fail(error)
+    if upgraded:
+        # The running process still holds the old code and tool list.
+        raise typer.Exit(review_with_installed_version())
+    if find_spec("mcp") is None:
+        print("MCP support is not installed, so there are no MCP tools to review.")
+        return
+    try:
+        from .tools.commands import review_new_tools
+
+        review_new_tools(profile)
+    except (ConfigError, RuntimeError) as error:
+        fail(error)
+
+
 @tools_app.command("list")
 def list_tools(
     ctx: typer.Context,

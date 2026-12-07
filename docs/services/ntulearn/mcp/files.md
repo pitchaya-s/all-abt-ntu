@@ -77,9 +77,9 @@ Unsupported, encrypted, malformed, or oversized documents produce an actionable 
 
 ### `ntulearn_download_file`
 
-Download a Blackboard attachment or a file embedded in an Ultra Document to an explicit local file path. Set `max_bytes` to impose a size limit.
+Download a Blackboard attachment or a file embedded in an Ultra Document to a new local file. Set `max_bytes` to impose a size limit.
 
-**Inputs:** `course_id`, `content_id`, `attachment_id`, and an explicit local `destination` file path. Its parent directory must already exist.
+**Inputs:** `course_id`, `content_id`, `attachment_id`, and a `destination`: a file name or a path inside the [download directory](../../../mcp/configuration.md#local-files). Its parent directory must already exist.
 
 **Returns:** saved path, bytes written, and download time. Downloads never overwrite an existing file. Supported redirects stay on NTU or Blackboard delivery hosts. University cookies stay on NTULearn.
 
@@ -105,7 +105,7 @@ Download a Blackboard attachment or a file embedded in an Ultra Document to an e
 
 Download a Kaltura video embedded in an NTULearn content item to a new local file. Uses your normal course access and a short-lived viewer session; max_mb is 1–2000, existing files are never overwritten, and NTULearn is not modified.
 
-**Inputs:** `course_id`, `content_id`, an explicit local `destination` file path, and optional `max_mb` from 1–2000 (default 1000). The parent directory must already exist.
+**Inputs:** `course_id`, `content_id`, a `destination` that is a file name or a path inside the [download directory](../../../mcp/configuration.md#local-files), and optional `max_mb` from 1–2000 (default 1000). The parent directory must already exist.
 
 **Returns:** saved path, bytes written, and download time. Supports Kaltura players embedded in NTULearn content. It obtains the player’s short-lived viewer session in a temporary Chromium context, then streams the Kaltura download to disk. NTU cookies are used only for the NTULearn WebDAV wrapper and are never sent to Blackboard or Kaltura. Existing files and symbolic-link directories are rejected; failed partial downloads are removed. The item must be visible to your account and Kaltura must provide a downloadable source. This tool requires the optional `personal` dependencies and installed Chromium.
 
@@ -134,7 +134,7 @@ Download a Kaltura video embedded in an NTULearn content item to a new local fil
 
 Recursively save readable Blackboard attachments under destination/course_id with content folder names and stable file IDs. Batch limits and inaccessible files are reported in issues.
 
-**Inputs:** `course_id`, `destination` directory; optional traversal limits and refresh; `max_files` of 1–500 with default 100, `max_total_mb` of 1–500 with default 200, and `max_requests` with default 200.
+**Inputs:** `course_id`, a `destination` directory inside the [download directory](../../../mcp/configuration.md#local-files); optional traversal limits and refresh; `max_files` of 1–500 with default 100, `max_total_mb` of 1–500 with default 200, and `max_requests` with default 200.
 
 **Returns:** destination, file statuses of `downloaded`, `skipped_existing`, or `failed`, bytes written, and coverage/issues. Files are saved beneath `destination/course_id` using content-folder names and stable IDs. Downloads run as the tree is traversed. Existing regular files are skipped, symbolic-link directories are rejected, and files are never overwritten. Each download counts toward the total batch size limit.
 

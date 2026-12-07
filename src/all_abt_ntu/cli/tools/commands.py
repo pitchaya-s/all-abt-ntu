@@ -25,6 +25,27 @@ FAMILY_LABELS = {
 }
 
 
+# Families that shipped before new tools needed a review. A configuration
+# without tools.known treats everything outside them as new. Never add to this.
+_ORIGINAL_FAMILIES = frozenset(
+    {
+        "careeraxis",
+        "drntu",
+        "faculty",
+        "library",
+        "mazemap",
+        "microsoft",
+        "news",
+        "ntulearn",
+        "omnibus",
+        "onestop",
+        "outlook",
+        "service",
+        "stars",
+    }
+)
+
+
 def tool_families(names: list[str]) -> dict[str, set[str]]:
     families: dict[str, set[str]] = {}
     for name in names:
@@ -83,22 +104,46 @@ def ensure_chromium() -> None:
     print("Playwright Chromium is ready.")
 
 
+def unreviewed_tools(config: dict, profile: str, names) -> set[str]:
+    """Personal-profile tools added since the person last reviewed the catalogue.
+
+    They stay off until accepted with `ntu update`, chosen in setup, or enabled
+    by name, so a new release cannot add account actions unnoticed.
+    """
+    if profile != "personal":
+        return set()
+    tools = config["tools"]
+    known = tools.get("known")
+    decided = set(tools["enabled"]) | set(tools["disabled"])
+    return {
+        name
+        for name in names
+        if name not in decided
+        and (
+            name not in known
+            if known is not None
+            else name.split("_", 1)[0] not in _ORIGINAL_FAMILIES
+        )
+    }
+
+
 def effective_disabled(config: dict, profile: str, registered=None) -> set[str]:
     tools = config["tools"]
     enabled = set(tools["enabled"])
     disabled = set(tools["disabled"])
     disabled_families = set(tools["families"]["disabled"])
-    if disabled_families:
+    if disabled_families or profile == "personal":
         names = (
             tool_names(profile)
             if registered is None
-            else (tool.name for tool in registered)
+            else [tool.name for tool in registered]
         )
         disabled.update(
             name
             for name in names
             if name.split("_", 1)[0] in disabled_families and name not in enabled
         )
+        disabled.update(unreviewed_tools(config, profile, names))
     if profile == "personal" and not tools.get("write", True):
         available = registered_tools(profile) if registered is None else registered
         disabled.update(
@@ -170,14 +215,18 @@ def setup(profile_override: str | None = None) -> bool:
     tools = config["tools"]
     disabled_families = set(tools["families"]["disabled"])
     previously_disabled = set(disabled_families)
+    unreviewed = unreviewed_tools(config, profile, names)
     selected = questionary.checkbox(
         "Choose tool families",
         instruction="(arrows to move, space to toggle, enter to confirm)",
         choices=[
             questionary.Choice(
-                FAMILY_LABELS.get(name, name),
+                FAMILY_LABELS.get(name, name)
+                + (" (new)" if families[name] <= unreviewed else ""),
                 value=name,
-                checked=name not in disabled_families,
+                # A family made only of new tools starts unchecked.
+                checked=name not in disabled_families
+                and not families[name] <= unreviewed,
             )
             for name in sorted(families)
         ],
@@ -202,6 +251,9 @@ def setup(profile_override: str | None = None) -> bool:
         "enabled": sorted(enabled_families),
         "disabled": sorted(disabled_families),
     }
+    if profile == "personal":
+        # Choosing families here reviews every tool in the current catalogue.
+        tools["known"] = names
     config["profile"] = profile
     path = save_config(config)
     print(
@@ -247,17 +299,28 @@ def tools_command(
     families = tool_families(available)
     disabled = effective_disabled(config, profile)
     if action == "list":
+        unreviewed = unreviewed_tools(config, profile, available)
         print(f"Profile: {profile}")
         if all_tools:
             for name in available:
-                print(f"[{' ' if name in disabled else 'x'}] {name}")
+                print(
+                    f"[{' ' if name in disabled else 'x'}] {name}"
+                    + (" (new)" if name in unreviewed else "")
+                )
         else:
             for family, members in sorted(families.items()):
                 count = len(members - disabled)
                 state = " " if count == 0 else "x" if count == len(members) else "~"
+                new = len(members & unreviewed)
                 print(
-                    f"[{state}] {family} ({FAMILY_LABELS.get(family, family)}; {count}/{len(members)} tools)"
+                    f"[{state}] {family} ({FAMILY_LABELS.get(family, family)}; {count}/{len(members)} tools"
+                    + (f"; {new} new" if new else "")
+                    + ")"
                 )
+        if unreviewed:
+            print(
+                f"{len(unreviewed)} new tool(s) are off until you review them. Run `ntu update`."
+            )
         return
     unknown = sorted(set(names) - set(available) - set(families))
     if unknown:
@@ -298,3 +361,66 @@ def tools_command(
     )
     if action == "enable" and "onestop_upload_attachment" in expanded:
         prepare_upload_directory()
+
+
+def review_new_tools(profile_override: str | None = None) -> None:
+    """Ask which tools added since the last review should be enabled."""
+    config = load_config()
+    profile = profile_override or config["profile"]
+    if profile != "personal":
+        print("The public profile enables every public tool; nothing to review.")
+        return
+    registered = registered_tools(profile)
+    names = sorted(tool.name for tool in registered)
+    tools = config["tools"]
+    disabled_families = set(tools["families"]["disabled"])
+    unreviewed = unreviewed_tools(config, profile, names)
+    offered = sorted(
+        name for name in unreviewed if name.split("_", 1)[0] not in disabled_families
+    )
+    if not offered:
+        print("No new tools to review.")
+    elif not sys.stdin.isatty() or not sys.stdout.isatty():
+        print(f"{len(offered)} new tool(s) stay off until you choose:")
+        for name in offered:
+            print(f"  {name}")
+        print(
+            "Run `ntu update` in a terminal to choose, or `ntu mcp tools enable <name>`."
+        )
+        return
+    else:
+        import questionary
+
+        descriptions = {tool.name: tool for tool in registered}
+
+        def label(name: str) -> str:
+            tool = descriptions[name]
+            summary = (tool.description or "").split(". ")[0].strip().rstrip(".")
+            changes = (
+                not tool.annotations or tool.annotations.read_only_hint is not True
+            )
+            return (
+                name
+                + (" [can change data or save files]" if changes else "")
+                + (f": {summary[:90]}" if summary else "")
+            )
+
+        accepted = questionary.checkbox(
+            "This version adds new tools. Choose the ones to enable",
+            instruction="(space to toggle, enter to confirm; unchecked tools stay off)",
+            choices=[questionary.Choice(label(name), value=name) for name in offered],
+        ).unsafe_ask()
+        if accepted is None:
+            raise ConfigError("Review cancelled; new tools stay off.")
+        declined = set(offered) - set(accepted)
+        tools["disabled"] = sorted(set(tools["disabled"]) | declined)
+        print(
+            f"Enabled {len(accepted)} of {len(offered)} new tool(s). "
+            "Change this later with `ntu mcp tools enable` or `disable`."
+        )
+    skipped = len(unreviewed) - len(offered)
+    if skipped:
+        print(f"{skipped} new tool(s) belong to families you disabled and stay off.")
+    tools["known"] = names
+    path = save_config(config)
+    print(f"Saved to {path}. Restart the MCP server to apply.")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection
 from contextlib import asynccontextmanager, nullcontext
+import logging
 import re
 import time
 from typing import TYPE_CHECKING, Literal
@@ -12,7 +13,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel
 
 from ..credentials import Credentials
-from ..errors import OperationError
+from ..errors import OperationError, describe_failure
 from .profile import MicrosoftProfile, MicrosoftProfileError
 
 if TYPE_CHECKING:
@@ -164,8 +165,11 @@ async def microsoft_browser(
                         await browser.close()
     except (MicrosoftLoginError, MicrosoftProfileError):
         raise
-    except Exception:
+    except Exception as error:
         # Browser errors may contain sign-in URLs, form details or tokens.
+        logging.getLogger(__name__).warning(
+            "Microsoft browser failed with %s", describe_failure(error)
+        )
         raise MicrosoftLoginError(
             "The Microsoft browser sign-in failed or timed out."
         ) from None
