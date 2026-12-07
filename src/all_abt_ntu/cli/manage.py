@@ -15,6 +15,7 @@ from all_abt_ntu.shared.credentials import (
     credential_status,
     delete_credentials,
     read_credentials,
+    require_keyring,
     save_credentials,
 )
 from .common import fail
@@ -56,6 +57,8 @@ def setup_cli(ctx: typer.Context):
 
     try:
         ctx.with_resource(service_environment())
+        # Both steps below belong to the personal extra.
+        require_keyring()
         status = credential_status()
         if status["credential_error"]:
             print(
@@ -101,7 +104,7 @@ def setup_cli(ctx: typer.Context):
         print("CLI setup complete.")
     except KeyboardInterrupt:
         fail(ConfigError("CLI setup cancelled."))
-    except (ConfigError, OSError) as error:
+    except (ConfigError, CredentialError, OSError) as error:
         fail(error)
 
 
@@ -227,6 +230,8 @@ def save_auth():
             raise CredentialError(
                 "Credential setup requires an interactive terminal; piped input is refused."
             )
+        # Checked first, so nobody types a password that cannot be saved.
+        require_keyring()
         username = input("NTU network username or email: ")
         with warnings.catch_warnings():
             warnings.simplefilter("error", GetPassWarning)

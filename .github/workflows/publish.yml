@@ -51,8 +51,8 @@ jobs:
           for wheel in dist/*.whl; do
             uvx --isolated --from "${wheel}[cli]" ntu --help
             uvx --isolated --from "${wheel}[mcp]" ntu mcp --help
-            uv run --isolated --no-project --with "${wheel}[cli]" python -I -c 'import importlib.util; import typer, rich; assert importlib.util.find_spec("mcp") is None'
-            uv run --isolated --no-project --with "${wheel}[mcp]" python -I -c 'import importlib.util; from all_abt_ntu.server import create_server; assert importlib.util.find_spec("typer") is None; create_server()'
+            uv run --isolated --no-project --with "${wheel}[cli]" python -I -c 'import importlib.util; import typer, rich; assert not any(map(importlib.util.find_spec, ("mcp", "keyring", "pypdf")))'
+            uv run --isolated --no-project --with "${wheel}[mcp]" python -I -c 'import importlib.util; from all_abt_ntu.server import create_server; assert not any(map(importlib.util.find_spec, ("typer", "keyring", "pypdf"))); create_server()'
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

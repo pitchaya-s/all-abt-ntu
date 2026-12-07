@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import sys
 import unittest
 from unittest.mock import Mock, patch
@@ -98,9 +99,7 @@ class BackendSelectionTests(unittest.TestCase):
         with (
             patch.object(sys, "platform", "linux"),
             patch.object(type(chain), "backends", [unsafe, native]),
-            patch(
-                "all_abt_ntu.shared.credentials.keyring.get_keyring", return_value=chain
-            ),
+            patch("keyring.get_keyring", return_value=chain),
         ):
             self.assertIs(_backend(), native)
             unsafe.get_password.assert_not_called()
@@ -108,18 +107,47 @@ class BackendSelectionTests(unittest.TestCase):
     def test_plaintext_null_custom_and_unavailable_backends_are_rejected(self):
         for backend in (NullKeyring(), MemoryKeyring(), Mock()):
             with patch(
-                "all_abt_ntu.shared.credentials.keyring.get_keyring",
+                "keyring.get_keyring",
                 return_value=backend,
             ):
                 with self.assertRaisesRegex(CredentialError, "No plaintext fallback"):
                     _backend()
         with patch(
-            "all_abt_ntu.shared.credentials.keyring.get_keyring",
+            "keyring.get_keyring",
             side_effect=RuntimeError("secret-detail"),
         ):
             with self.assertRaises(CredentialError) as error:
                 _backend()
             self.assertNotIn("secret-detail", str(error.exception))
+
+
+class MissingExtraTests(unittest.TestCase):
+    def test_missing_keyring_names_the_personal_extra(self):
+        with patch.dict(sys.modules, {"keyring": None}):
+            status = credential_status()
+            self.assertIsNone(status["credentials_configured"])
+            self.assertIn("all-abt-ntu[cli,personal]", status["credential_error"])
+            for call in (
+                read_credentials,
+                delete_credentials,
+                lambda: save_credentials("student001", "password"),
+            ):
+                with self.assertRaisesRegex(CredentialError, "personal extra"):
+                    call()
+
+    def test_cli_and_personal_server_start_without_loading_keyring_or_pypdf(self):
+        code = (
+            "import sys\n"
+            "import all_abt_ntu.cli.cli\n"
+            "from all_abt_ntu.server import create_server\n"
+            "create_server()\n"
+            "loaded = {'keyring', 'pypdf'} & set(sys.modules)\n"
+            "assert not loaded, loaded\n"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class SessionCredentialTests(unittest.IsolatedAsyncioTestCase):

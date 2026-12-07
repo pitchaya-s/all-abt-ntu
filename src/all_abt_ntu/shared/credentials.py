@@ -7,7 +7,6 @@ import sys
 from typing import Literal
 from uuid import uuid4
 
-import keyring
 from typing_extensions import TypedDict
 
 
@@ -25,6 +24,10 @@ _NATIVE_BACKENDS = {
 _UNAVAILABLE = (
     "The native OS keyring is unavailable or locked. Unlock/configure Secret Service or KWallet "
     "on Linux, Keychain on macOS, or Credential Manager on Windows. No plaintext fallback is used."
+)
+_NOT_INSTALLED = (
+    "NTU sign-in needs the personal extra. Install 'all-abt-ntu[cli,personal]', "
+    "or 'all-abt-ntu[mcp,personal]' for the MCP server."
 )
 SETUP_MESSAGE = (
     "No NTU credentials are stored. Run `ntu auth save` in your own terminal."
@@ -53,7 +56,17 @@ class CredentialStatus(TypedDict):
     credential_error: str | None
 
 
+def require_keyring():
+    """Return the keyring module, which only the personal extra installs."""
+    try:
+        import keyring
+    except ImportError:
+        raise CredentialError(_NOT_INSTALLED) from None
+    return keyring
+
+
 def _backend():
+    keyring = require_keyring()
     try:
         backend = keyring.get_keyring()
         if (type(backend).__module__, type(backend).__name__) == (

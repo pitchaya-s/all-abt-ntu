@@ -79,6 +79,16 @@ class CLISetupTests(unittest.TestCase):
         self.assertIn("all-abt-ntu[cli,personal]", result.output)
         run.assert_not_called()
 
+    def test_setup_without_the_personal_extra_asks_nothing(self):
+        with (
+            patch.dict(sys.modules, {"keyring": None}),
+            patch("questionary.confirm") as prompt,
+        ):
+            result = self.invoke()
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertIn("all-abt-ntu[cli,personal]", result.output)
+        prompt.assert_not_called()
+
     def test_install_failure_is_reported(self):
         prompt = Mock()
         prompt.return_value.unsafe_ask.side_effect = [False, True]

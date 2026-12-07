@@ -90,7 +90,7 @@ class WishSessionManager(PinnedBrowser):
     def _launch_failure(self, error: Exception) -> Exception:
         if isinstance(error, ImportError):
             return NTUAuthError(
-                "Authenticated WISH tools require Playwright. Add `--with 'playwright>=1.50,<2'` to your uvx command or run `uv sync --extra personal` locally."
+                "Authenticated WISH tools need the personal extra. Use 'all-abt-ntu[mcp,personal]' in your uvx command or run `uv sync --extra personal` locally."
             )
         return NTUAuthError(
             "Could not start Playwright Chromium for NTU WISH. Use `ntu cli setup` "

@@ -2,6 +2,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from getpass import GetPassWarning
 from io import StringIO
 import os
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -67,6 +68,23 @@ class CredentialCLITests(unittest.TestCase):
                 self.call("auth", "save")
             prompt.assert_not_called()
             password.assert_not_called()
+
+    def test_missing_personal_extra_is_reported_before_any_prompt(self):
+        errors = StringIO()
+        errors.isatty = lambda: True
+        with (
+            patch.dict(sys.modules, {"keyring": None}),
+            patch("sys.argv", ["ntu", "auth", "save"]),
+            patch("sys.stdin.isatty", return_value=True),
+            patch("builtins.input") as prompt,
+            patch("all_abt_ntu.cli.manage.getpass") as password,
+            redirect_stderr(errors),
+        ):
+            with self.assertRaises(SystemExit):
+                main()
+            prompt.assert_not_called()
+            password.assert_not_called()
+        self.assertIn("needs the personal extra", errors.getvalue())
 
     def test_cancelled_input_never_saves_partial_credentials(self):
         with (

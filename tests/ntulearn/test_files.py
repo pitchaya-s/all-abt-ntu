@@ -92,6 +92,16 @@ class FileTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(LearnError):
                 extract(path)
 
+    async def test_pdf_without_the_personal_extra_names_it(self):
+        module = "all_abt_ntu.services.ntulearn.parser.documents"
+        with (
+            patch(f"{module}.find_spec", return_value=None),
+            patch(f"{module}.subprocess.run") as run,
+        ):
+            with self.assertRaisesRegex(LearnError, "personal extra"):
+                extract(Path("notes.pdf"))
+            run.assert_not_called()
+
     async def test_inline_read_uses_attachment_metadata_and_cleans_temporary_files(
         self,
     ):

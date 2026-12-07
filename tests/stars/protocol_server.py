@@ -84,7 +84,7 @@ if __name__ == "__main__":
             )
         stack.enter_context(
             patch(
-                "all_abt_ntu.shared.credentials.keyring.get_keyring",
+                "keyring.get_keyring",
                 side_effect=RuntimeError("Offline test has no keyring"),
             )
         )

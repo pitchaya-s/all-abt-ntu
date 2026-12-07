@@ -60,4 +60,3 @@ src/all_abt_ntu/services/onestop/services/cart.py: error: Item "None" of "Any | 
 src/all_abt_ntu/services/stars/domain/rooms.py: error: Argument "room_type" to "RoomIdentity" has incompatible type "str"; expected "Literal['tutorial_room', 'seminar_room', 'lecture_theatre', 'laboratory', 'other']"  [arg-type]
 src/all_abt_ntu/services/stars/domain/rooms.py: error: Need type annotation for "rooms" (hint: "rooms: dict[<type>, <type>] = ...")  [var-annotated]
 src/all_abt_ntu/services/stars/wish/session.py: error: "None" has no attribute "on"  [attr-defined]
-src/all_abt_ntu/shared/credentials.py: error: "KeyringBackend" has no attribute "backends"  [attr-defined]

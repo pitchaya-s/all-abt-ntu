@@ -50,11 +50,11 @@ jobs:
           for wheel in "$RUNNER_TEMP"/ntu-wheel/*.whl; do
             uvx --isolated --from "${wheel}[cli]" ntu --help
             uvx --isolated --from "${wheel}[mcp]" ntu mcp --help
-            uv run --isolated --no-project --with "${wheel}[cli]" python -I -c 'import importlib.util; import typer, rich; assert importlib.util.find_spec("mcp") is None'
-            uv run --isolated --no-project --with "${wheel}[mcp]" python -I -c 'import importlib.util; from all_abt_ntu.server import create_server; assert importlib.util.find_spec("typer") is None; create_server()'
+            uv run --isolated --no-project --with "${wheel}[cli]" python -I -c 'import importlib.util; import typer, rich; assert not any(map(importlib.util.find_spec, ("mcp", "keyring", "pypdf")))'
+            uv run --isolated --no-project --with "${wheel}[mcp]" python -I -c 'import importlib.util; from all_abt_ntu.server import create_server; assert not any(map(importlib.util.find_spec, ("typer", "keyring", "pypdf"))); create_server()'
           done
           UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/ntu-hosted" uv sync --locked --no-dev
-          "$RUNNER_TEMP/ntu-hosted/bin/python" -c 'import importlib.util; from api.index import app; assert importlib.util.find_spec("typer") is None'
+          "$RUNNER_TEMP/ntu-hosted/bin/python" -c 'import importlib.util; from api.index import app; assert not any(map(importlib.util.find_spec, ("typer", "keyring", "pypdf")))'
       - name: TypeScript SDK interoperability
         if: matrix.python == '3.12'
         run: |

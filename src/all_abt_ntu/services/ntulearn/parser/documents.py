@@ -1,5 +1,6 @@
 """Extract text in a short-lived worker with time and memory limits."""
 
+from importlib.util import find_spec
 import json
 from pathlib import Path
 import re
@@ -148,6 +149,10 @@ def extract(path, max_chars=20000, max_pages=20):
         or not 1 <= max_pages <= 50
     ):
         raise LearnError("max_chars must be 1–100000 and max_pages must be 1–50.")
+    if path.suffix.lower() == ".pdf" and find_spec("pypdf") is None:
+        raise LearnError(
+            "Reading PDFs needs the personal extra. Install 'all-abt-ntu[cli,personal]', or 'all-abt-ntu[mcp,personal]' for the MCP server, or use ntulearn_download_file."
+        )
     try:
         result = subprocess.run(
             [
