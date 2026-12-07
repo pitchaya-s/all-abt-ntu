@@ -48,7 +48,7 @@ Documentation = "https://pitchaya-s.github.io/all-abt-ntu/"
 Issues = "https://github.com/pitchaya-s/all-abt-ntu/issues"
 
 [project.scripts]
-ntu = "cli.entrypoint:main"
+ntu = "all_abt_ntu.cli.entrypoint:main"
 
 [tool.hatch.build]
 exclude = [
@@ -61,18 +61,7 @@ exclude = [
 ]
 
 [tool.hatch.build.targets.wheel]
-only-include = [
-    "src/cli",
-    "src/mcp_adapters",
-    "src/services",
-    "src/shared",
-    "src/application.py",
-    "src/server.py",
-    "src/public_server.py",
-    "src/public_http_server.py",
-    "src/public_http_client.py",
-]
-sources = ["src"]
+packages = ["src/all_abt_ntu"]
 
 [build-system]
 requires = ["hatchling>=1.27,<2"]

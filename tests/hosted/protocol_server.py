@@ -3,8 +3,8 @@
 from contextlib import nullcontext
 from unittest.mock import patch
 
-from application import Application
-from public_http_server import create_app
+from all_abt_ntu.application import Application
+from all_abt_ntu.public_http_server import create_app
 from tests.faculty.fixtures import fake_get as faculty_get
 from tests.library.fixtures import fake_get as library_get
 from tests.mazemap.fixtures import fake_get as map_get
@@ -17,7 +17,9 @@ from tests.stars.mcp_fixtures import COURSE
 
 application = Application()
 PATCHES = [
-    patch("services.stars.tools.academic.fetch_course", return_value=COURSE),
+    patch(
+        "all_abt_ntu.services.stars.tools.academic.fetch_course", return_value=COURSE
+    ),
     patch.object(application.faculty.http, "get", side_effect=faculty_get),
     patch.object(application.library.http, "get", side_effect=library_get),
     patch.object(

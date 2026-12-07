@@ -3,7 +3,7 @@
 from contextlib import contextmanager
 from unittest.mock import patch
 
-from shared.credentials import save_credentials
+from all_abt_ntu.shared.credentials import save_credentials
 
 
 class MemoryKeyring:
@@ -23,6 +23,6 @@ class MemoryKeyring:
 @contextmanager
 def stored_credentials(username="test-user", password="test-secret"):
     backend = MemoryKeyring()
-    with patch("shared.credentials._backend", return_value=backend):
+    with patch("all_abt_ntu.shared.credentials._backend", return_value=backend):
         save_credentials(username, password)
         yield backend

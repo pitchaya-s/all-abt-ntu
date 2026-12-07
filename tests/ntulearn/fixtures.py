@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-from services.ntulearn.models import AuthStatus, Download
+from all_abt_ntu.services.ntulearn.models import AuthStatus, Download
 
 PREFIX = "/learn/api/public/v1"
 COURSE = "_100_1"

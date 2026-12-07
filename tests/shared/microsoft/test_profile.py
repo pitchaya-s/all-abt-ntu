@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from shared.microsoft.profile import MicrosoftProfile, MicrosoftProfileError
+from all_abt_ntu.shared.microsoft.profile import MicrosoftProfile, MicrosoftProfileError
 
 
 class MicrosoftProfileTests(unittest.TestCase):

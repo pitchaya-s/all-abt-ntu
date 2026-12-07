@@ -4,8 +4,8 @@ from unittest.mock import PropertyMock, patch
 
 from fixtures import COURSE, PREFIX, RESPONSES, FixtureSession
 
-from application import Application
-from server import main
+from all_abt_ntu.application import Application
+from all_abt_ntu.server import main
 
 if __name__ == "__main__":
     RESPONSES[f"{PREFIX}/courses/{COURSE}/contents/_202_1/attachments"]["results"][

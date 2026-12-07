@@ -21,7 +21,11 @@ def local_stdio(profile="public"):
                 overrides[name] = os.environ[name]
     return StdioServerParameters(
         command=sys.executable,
-        args=["-c", "import sys; from server import main; main(sys.argv[1])", profile],
+        args=[
+            "-c",
+            "import sys; from all_abt_ntu.server import main; main(sys.argv[1])",
+            profile,
+        ],
         env=overrides,
         cwd=str(Path(__file__).resolve().parents[1]),
     )

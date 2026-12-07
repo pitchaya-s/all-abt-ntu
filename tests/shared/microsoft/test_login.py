@@ -12,13 +12,16 @@ from mcp import Client
 import typer
 from typer.testing import CliRunner
 
-from cli.cli import create_app
-from server import create_server
-from services.outlook.browser.session import OutlookError, verify_login
-from shared.browser import chromium_installed
-from shared.credentials import Credentials
-from shared.microsoft.login import MicrosoftInteractionRequired, microsoft_browser
-from shared.microsoft.profile import MicrosoftProfile
+from all_abt_ntu.cli.cli import create_app
+from all_abt_ntu.server import create_server
+from all_abt_ntu.services.outlook.browser.session import OutlookError, verify_login
+from all_abt_ntu.shared.browser import chromium_installed
+from all_abt_ntu.shared.credentials import Credentials
+from all_abt_ntu.shared.microsoft.login import (
+    MicrosoftInteractionRequired,
+    microsoft_browser,
+)
+from all_abt_ntu.shared.microsoft.profile import MicrosoftProfile
 
 
 class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
@@ -132,12 +135,13 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
                 yield context
 
         browser = patch(
-            "services.outlook.browser.session.microsoft_browser", intercepted_browser
+            "all_abt_ntu.services.outlook.browser.session.microsoft_browser",
+            intercepted_browser,
         )
         browser.start()
         self.addCleanup(browser.stop)
         credentials = patch(
-            "services.outlook.browser.session.read_credentials",
+            "all_abt_ntu.services.outlook.browser.session.read_credentials",
             return_value=self.credentials,
         )
         self.read_credentials = credentials.start()
@@ -216,7 +220,8 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
                     self.approved = True
 
             with patch(
-                "cli.commands.outlook.typer.echo", side_effect=approve_after_prompt
+                "all_abt_ntu.cli.commands.outlook.typer.echo",
+                side_effect=approve_after_prompt,
             ):
                 terminal = await asyncio.to_thread(
                     CliRunner().invoke,

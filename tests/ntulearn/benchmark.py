@@ -24,11 +24,11 @@ import httpx
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from services.ntulearn.client.browser_cookies import SessionCookie  # noqa: E402
-from services.ntulearn.client.client import LearnClient  # noqa: E402
-from services.ntulearn.client.session import Session  # noqa: E402
-from services.ntulearn.services.overview import whats_new  # noqa: E402
-from shared.credentials import Credentials  # noqa: E402
+from all_abt_ntu.services.ntulearn.client.browser_cookies import SessionCookie  # noqa: E402
+from all_abt_ntu.services.ntulearn.client.client import LearnClient  # noqa: E402
+from all_abt_ntu.services.ntulearn.client.session import Session  # noqa: E402
+from all_abt_ntu.services.ntulearn.services.overview import whats_new  # noqa: E402
+from all_abt_ntu.shared.credentials import Credentials  # noqa: E402
 
 PREFIX = "/learn/api/public/v1"
 COURSES = PREFIX + "/users/me/courses"
@@ -333,7 +333,7 @@ async def run():
     with (
         patch.dict(os.environ, env),
         patch(
-            "services.ntulearn.client.auth.read_credentials",
+            "all_abt_ntu.services.ntulearn.client.auth.read_credentials",
             return_value=LOGIN_CREDENTIALS,
         ),
     ):

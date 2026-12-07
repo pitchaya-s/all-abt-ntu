@@ -7,19 +7,21 @@ from unittest.mock import patch
 
 import httpx
 
-from public_http_client import PublicHTTPClient, PublicRequestError
+from all_abt_ntu.public_http_client import PublicHTTPClient, PublicRequestError
 
 URL = "https://example.org/feed"
 
 
 class PublicHTTPTests(unittest.TestCase):
     def setUp(self):
-        schedulers = patch.dict("public_http_client._SCHEDULERS", clear=True)
+        schedulers = patch.dict(
+            "all_abt_ntu.public_http_client._SCHEDULERS", clear=True
+        )
         schedulers.start()
         self.addCleanup(schedulers.stop)
         self.clock_offset = 0.0
         clock = patch(
-            "public_http_client.monotonic",
+            "all_abt_ntu.public_http_client.monotonic",
             side_effect=lambda: time.monotonic() + self.clock_offset,
         )
         clock.start()
@@ -29,7 +31,9 @@ class PublicHTTPTests(unittest.TestCase):
         self.clock_offset += delay
 
     def skip_wait(self):
-        return patch("public_http_client.time.sleep", side_effect=self.advance_clock)
+        return patch(
+            "all_abt_ntu.public_http_client.time.sleep", side_effect=self.advance_clock
+        )
 
     def make_client(self, handler, *, content_types=("application/json",)):
         client = PublicHTTPClient(
@@ -84,7 +88,7 @@ class PublicHTTPTests(unittest.TestCase):
             )
         )
         with (
-            patch("public_http_client.MAX_CACHE_BYTES", 8),
+            patch("all_abt_ntu.public_http_client.MAX_CACHE_BYTES", 8),
             self.skip_wait(),
         ):
             client.get(URL + "?1")
@@ -94,7 +98,7 @@ class PublicHTTPTests(unittest.TestCase):
         self.assertEqual(list(client._cache), [URL + "?1", URL + "?3"])
 
     def test_research_data_host_has_conservative_shared_pacing(self):
-        from public_http_client import _scheduler_for
+        from all_abt_ntu.public_http_client import _scheduler_for
 
         scheduler = _scheduler_for("https://researchdata.ntu.edu.sg/api/datasets")
         self.assertGreaterEqual(scheduler._interval, 60.0)
@@ -267,7 +271,7 @@ class PublicHTTPTests(unittest.TestCase):
         client = self.make_client(handle)
         with (
             self.skip_wait(),
-            patch("public_http_client.defer_host_requests") as defer,
+            patch("all_abt_ntu.public_http_client.defer_host_requests") as defer,
         ):
             body, _ = client.get(URL)
         self.assertEqual(body, b"{}")
@@ -316,7 +320,10 @@ class PublicHTTPTests(unittest.TestCase):
                     "NTU_PUBLIC_HTTP_CONCURRENCY": "2",
                 },
             ),
-            patch("public_http_client.time.sleep", side_effect=wait_for_cooldown),
+            patch(
+                "all_abt_ntu.public_http_client.time.sleep",
+                side_effect=wait_for_cooldown,
+            ),
             ThreadPoolExecutor(max_workers=2) as pool,
         ):
             busy = pool.submit(client.get, "https://example.org/busy")
@@ -344,7 +351,7 @@ class PublicHTTPTests(unittest.TestCase):
 
         client = self.make_client(handle)
         with (
-            patch("public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+            patch("all_abt_ntu.public_http_client.REQUEST_INTERVAL_SECONDS", 0),
             ThreadPoolExecutor(max_workers=2) as pool,
         ):
             futures = [
@@ -397,8 +404,8 @@ class PublicHTTPTests(unittest.TestCase):
         self.addCleanup(second.close)
 
         with (
-            patch("public_http_client.REQUEST_CONCURRENCY", 1),
-            patch("public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+            patch("all_abt_ntu.public_http_client.REQUEST_CONCURRENCY", 1),
+            patch("all_abt_ntu.public_http_client.REQUEST_INTERVAL_SECONDS", 0),
             ThreadPoolExecutor(max_workers=2) as pool,
         ):
             first_request = pool.submit(first.get, url)
@@ -430,7 +437,7 @@ class PublicHTTPTests(unittest.TestCase):
 
         client = self.make_client(handle)
         with (
-            patch("public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+            patch("all_abt_ntu.public_http_client.REQUEST_INTERVAL_SECONDS", 0),
             ThreadPoolExecutor(max_workers=2) as pool,
         ):
             first = pool.submit(client.get, URL)

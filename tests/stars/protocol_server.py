@@ -7,9 +7,9 @@ from unittest.mock import patch
 from mcp_fixtures import COURSE, EXAM_COURSE, GRADUATE_COURSE
 from room_fixtures import snapshot as room_snapshot
 
-from server import main
-from services.stars.client import NTURequestError, validate_course_code
-from services.stars.client.validation import _academic_term
+from all_abt_ntu.server import main
+from all_abt_ntu.services.stars.client import NTURequestError, validate_course_code
+from all_abt_ntu.services.stars.client.validation import _academic_term
 
 
 def course_fixture(course_code, academic_year, semester):
@@ -24,18 +24,19 @@ if __name__ == "__main__":
     with ExitStack() as stack:
         stack.enter_context(
             patch(
-                "services.stars.tools.rooms.get_teaching_snapshot",
+                "all_abt_ntu.services.stars.tools.rooms.get_teaching_snapshot",
                 side_effect=room_snapshot,
             )
         )
         stack.enter_context(
             patch(
-                "services.stars.tools.academic.fetch_course", side_effect=course_fixture
+                "all_abt_ntu.services.stars.tools.academic.fetch_course",
+                side_effect=course_fixture,
             )
         )
         stack.enter_context(
             patch(
-                "services.stars.client.search._fetch_html",
+                "all_abt_ntu.services.stars.client.search._fetch_html",
                 return_value=(
                     (
                         Path(__file__).parent / "fixtures" / "search-zz00-2026-1.html"
@@ -46,7 +47,7 @@ if __name__ == "__main__":
         )
         stack.enter_context(
             patch(
-                "services.stars.tools.academic.fetch_course_vacancies",
+                "all_abt_ntu.services.stars.tools.academic.fetch_course_vacancies",
                 return_value={
                     "status": "term_mismatch",
                     "academic_year": 2026,
@@ -58,13 +59,13 @@ if __name__ == "__main__":
         )
         stack.enter_context(
             patch(
-                "services.stars.tools.academic.fetch_graduate_course_schedule",
+                "all_abt_ntu.services.stars.tools.academic.fetch_graduate_course_schedule",
                 return_value=GRADUATE_COURSE,
             )
         )
         stack.enter_context(
             patch(
-                "services.stars.tools.academic.fetch_undergraduate_exam_schedule",
+                "all_abt_ntu.services.stars.tools.academic.fetch_undergraduate_exam_schedule",
                 return_value=EXAM_COURSE,
             )
         )
@@ -75,7 +76,7 @@ if __name__ == "__main__":
         ):
             stack.enter_context(
                 patch(
-                    f"services.stars.wish.session.WishSessionManager.{target}",
+                    f"all_abt_ntu.services.stars.wish.session.WishSessionManager.{target}",
                     side_effect=NTURequestError(
                         "Personal actions are disabled in protocol fixtures."
                     ),
@@ -83,13 +84,13 @@ if __name__ == "__main__":
             )
         stack.enter_context(
             patch(
-                "shared.credentials.keyring.get_keyring",
+                "all_abt_ntu.shared.credentials.keyring.get_keyring",
                 side_effect=RuntimeError("Offline test has no keyring"),
             )
         )
         stack.enter_context(
             patch(
-                "services.stars.client.http._request_html",
+                "all_abt_ntu.services.stars.client.http._request_html",
                 side_effect=AssertionError("Offline test attempted HTTP"),
             )
         )

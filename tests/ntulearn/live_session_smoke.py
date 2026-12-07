@@ -6,7 +6,7 @@ from pathlib import Path
 
 from mcp import Client
 
-from server import create_server
+from all_abt_ntu.server import create_server
 
 from tests.live import failure_kind
 

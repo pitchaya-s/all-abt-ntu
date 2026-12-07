@@ -11,10 +11,10 @@ from unittest.mock import AsyncMock, Mock, call, patch
 import typer
 from typer.testing import CliRunner
 
-from cli.cli import create_app
-from cli.commands.outlook import compose, create_event
-from services.outlook.models import OutlookEvent, OutlookEventPreview
-from services.outlook.browser.session import OutlookError
+from all_abt_ntu.cli.cli import create_app
+from all_abt_ntu.cli.commands.outlook import compose, create_event
+from all_abt_ntu.services.outlook.models import OutlookEvent, OutlookEventPreview
+from all_abt_ntu.services.outlook.browser.session import OutlookError
 
 
 class OutlookWorkflowTests(unittest.TestCase):
@@ -24,7 +24,7 @@ class OutlookWorkflowTests(unittest.TestCase):
         message = {"message_id": "fixture1234"}
         with (
             TemporaryDirectory() as local,
-            patch("cli.commands.outlook._call") as invoke,
+            patch("all_abt_ntu.cli.commands.outlook._call") as invoke,
         ):
             path = Path(local) / "body.txt"
             path.write_text("Example body", encoding="utf-8")
@@ -155,7 +155,7 @@ class OutlookWorkflowTests(unittest.TestCase):
         for args, expected in cases:
             with (
                 self.subTest(command=args),
-                patch("cli.commands.outlook._call") as invoke,
+                patch("all_abt_ntu.cli.commands.outlook._call") as invoke,
             ):
                 result = runner.invoke(app, ["outlook", *args, "--json"])
                 self.assertEqual(result.exit_code, 0, result.output)
@@ -163,7 +163,10 @@ class OutlookWorkflowTests(unittest.TestCase):
 
     def test_compose_collects_a_multiline_body_for_confirmation(self):
         with (
-            patch("cli.commands.outlook.session_scope", return_value=nullcontext()),
+            patch(
+                "all_abt_ntu.cli.commands.outlook.session_scope",
+                return_value=nullcontext(),
+            ),
             patch(
                 "typer.prompt",
                 side_effect=[
@@ -175,8 +178,8 @@ class OutlookWorkflowTests(unittest.TestCase):
                 "builtins.input",
                 side_effect=["First paragraph", "", "Second paragraph", "."],
             ),
-            patch("cli.commands.outlook.Console"),
-            patch("cli.commands.outlook._call") as call,
+            patch("all_abt_ntu.cli.commands.outlook.Console"),
+            patch("all_abt_ntu.cli.commands.outlook._call") as call,
         ):
             compose(None, False)
 
@@ -206,7 +209,7 @@ class OutlookWorkflowTests(unittest.TestCase):
         session = SimpleNamespace(discard_prepared_event=object())
         with (
             patch(
-                "cli.commands.outlook.session_scope",
+                "all_abt_ntu.cli.commands.outlook.session_scope",
                 return_value=nullcontext(
                     SimpleNamespace(outlook=client, outlook_session=session)
                 ),
@@ -215,13 +218,15 @@ class OutlookWorkflowTests(unittest.TestCase):
                 "typer.prompt",
                 side_effect=["Review event", "2026-12-10 14:20", "2026-12-10 15:30"],
             ),
-            patch("cli.commands.outlook._call", return_value=review) as prepare,
-            patch("cli.commands.outlook.Console"),
-            patch("cli.services.sys.stdin.isatty", return_value=True),
-            patch("cli.services.sys.stderr.isatty", return_value=True),
+            patch(
+                "all_abt_ntu.cli.commands.outlook._call", return_value=review
+            ) as prepare,
+            patch("all_abt_ntu.cli.commands.outlook.Console"),
+            patch("all_abt_ntu.cli.services.sys.stdin.isatty", return_value=True),
+            patch("all_abt_ntu.cli.services.sys.stderr.isatty", return_value=True),
             patch("typer.confirm", return_value=False),
-            patch("cli.services.run") as save,
-            patch("cli.commands.outlook.run") as cleanup,
+            patch("all_abt_ntu.cli.services.run") as save,
+            patch("all_abt_ntu.cli.commands.outlook.run") as cleanup,
             self.assertRaises(typer.Exit),
         ):
             create_event(False)
@@ -236,7 +241,7 @@ class OutlookWorkflowTests(unittest.TestCase):
 @unittest.skipUnless(find_spec("playwright"), "Outlook calendar uses Playwright")
 class OutlookCalendarSaveTests(unittest.IsolatedAsyncioTestCase):
     async def test_changed_calendar_review_is_rejected_before_save(self):
-        from services.outlook.browser.calendar import save_prepared_event
+        from all_abt_ntu.services.outlook.browser.calendar import save_prepared_event
 
         event = OutlookEvent.model_validate(
             {
@@ -251,9 +256,12 @@ class OutlookCalendarSaveTests(unittest.IsolatedAsyncioTestCase):
         changed = review.model_copy(update={"end_zone": "UTC+09:00"})
         editor = Mock()
         with (
-            patch("services.outlook.browser.calendar._editor", return_value=editor),
             patch(
-                "services.outlook.browser.calendar._readback",
+                "all_abt_ntu.services.outlook.browser.calendar._editor",
+                return_value=editor,
+            ),
+            patch(
+                "all_abt_ntu.services.outlook.browser.calendar._readback",
                 AsyncMock(return_value=changed),
             ),
             self.assertRaisesRegex(OutlookError, "changed after review"),

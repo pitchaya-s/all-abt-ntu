@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 from mcp import Client
 
-from services.onestop.browser import action_result
-from server import create_server
+from all_abt_ntu.services.onestop.browser import action_result
+from all_abt_ntu.server import create_server
 
 
 class ProfileBoundaryTests(unittest.IsolatedAsyncioTestCase):
@@ -81,10 +81,10 @@ class ProfileBoundaryTests(unittest.IsolatedAsyncioTestCase):
     def test_public_import_does_not_load_personal_modules(self):
         root = Path(__file__).resolve().parents[2]
         program = (
-            "import sys; import server; "
+            "import sys; from all_abt_ntu import server; "
             "assert not any(name in sys.modules for name in "
-            "('services.ntulearn', 'services.onestop', 'services.careeraxis', 'playwright', "
-            "'services.stars.wish', 'services.library.personal_tools'))"
+            "('all_abt_ntu.services.ntulearn', 'all_abt_ntu.services.onestop', 'all_abt_ntu.services.careeraxis', 'playwright', "
+            "'all_abt_ntu.services.stars.wish', 'all_abt_ntu.services.library.personal_tools'))"
         )
         completed = subprocess.run(
             [sys.executable, "-c", program], cwd=root, capture_output=True, text=True

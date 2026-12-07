@@ -3,8 +3,8 @@
 from copy import deepcopy
 from datetime import datetime, timezone
 
-from services.onestop.models import AuthStatus
-from services.onestop.session import LIST_PAGES, PortalPage, page_url
+from all_abt_ntu.services.onestop.models import AuthStatus
+from all_abt_ntu.services.onestop.session import LIST_PAGES, PortalPage, page_url
 
 
 CATEGORY, CHILD, FORM, ARTICLE, REQUEST = (str(i) * 32 for i in range(1, 6))

@@ -10,10 +10,10 @@ from keyring.backends.null import Keyring as NullKeyring
 from keyring.backends.SecretService import Keyring as SecretService
 from mcp import Client
 
-from services.ntulearn.client.browser_cookies import SessionCookie
-from services.ntulearn.client.session import Session
-from services.ntulearn.models import LearnError
-from shared.credentials import (
+from all_abt_ntu.services.ntulearn.client.browser_cookies import SessionCookie
+from all_abt_ntu.services.ntulearn.client.session import Session
+from all_abt_ntu.services.ntulearn.models import LearnError
+from all_abt_ntu.shared.credentials import (
     ACCOUNT,
     SERVICE,
     CredentialError,
@@ -23,15 +23,17 @@ from shared.credentials import (
     read_credentials,
     save_credentials,
 )
-from services.stars.wish.models import NTUAuthError
-from services.stars.wish.session import WishSessionManager
+from all_abt_ntu.services.stars.wish.models import NTUAuthError
+from all_abt_ntu.services.stars.wish.session import WishSessionManager
 from tests.shared.credential_fixtures import MemoryKeyring, stored_credentials
 
 
 class KeyringTests(unittest.TestCase):
     def setUp(self):
         self.backend = MemoryKeyring()
-        self.patch = patch("shared.credentials._backend", return_value=self.backend)
+        self.patch = patch(
+            "all_abt_ntu.shared.credentials._backend", return_value=self.backend
+        )
         self.patch.start()
         self.addCleanup(self.patch.stop)
 
@@ -96,18 +98,23 @@ class BackendSelectionTests(unittest.TestCase):
         with (
             patch.object(sys, "platform", "linux"),
             patch.object(type(chain), "backends", [unsafe, native]),
-            patch("shared.credentials.keyring.get_keyring", return_value=chain),
+            patch(
+                "all_abt_ntu.shared.credentials.keyring.get_keyring", return_value=chain
+            ),
         ):
             self.assertIs(_backend(), native)
             unsafe.get_password.assert_not_called()
 
     def test_plaintext_null_custom_and_unavailable_backends_are_rejected(self):
         for backend in (NullKeyring(), MemoryKeyring(), Mock()):
-            with patch("shared.credentials.keyring.get_keyring", return_value=backend):
+            with patch(
+                "all_abt_ntu.shared.credentials.keyring.get_keyring",
+                return_value=backend,
+            ):
                 with self.assertRaisesRegex(CredentialError, "No plaintext fallback"):
                     _backend()
         with patch(
-            "shared.credentials.keyring.get_keyring",
+            "all_abt_ntu.shared.credentials.keyring.get_keyring",
             side_effect=RuntimeError("secret-detail"),
         ):
             with self.assertRaises(CredentialError) as error:
@@ -210,7 +217,7 @@ class MCPCredentialTests(unittest.IsolatedAsyncioTestCase):
     async def test_inaccessible_saved_credentials_are_reported_as_unknown_over_mcp(
         self,
     ):
-        from server import create_server
+        from all_abt_ntu.server import create_server
 
         mcp = create_server("personal")
         with stored_credentials("example001", "mcp-test-secret") as backend:
@@ -237,7 +244,7 @@ class MCPCredentialTests(unittest.IsolatedAsyncioTestCase):
                         )
 
     async def test_status_and_credential_errors_never_expose_keyring_secrets(self):
-        from server import create_server
+        from all_abt_ntu.server import create_server
 
         mcp = create_server("personal")
         with stored_credentials("example001", "mcp-test-secret"):

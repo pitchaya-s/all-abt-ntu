@@ -12,19 +12,19 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import httpx
 
-from services.ntulearn.client.browser_cookies import (
+from all_abt_ntu.services.ntulearn.client.browser_cookies import (
     SessionCookie,
     install_cookies,
     playwright_cookies,
     read_browser_cookie_sets,
 )
-from services.ntulearn.client.client import LearnClient
-from services.ntulearn.client.config import SessionConfig
-from services.ntulearn.client.http import AuthGenerationChanged
-from services.ntulearn.client.session import Session
-from services.ntulearn.models import LearnError
-from shared.credentials import CredentialError, Credentials
-from shared.http import request_budget
+from all_abt_ntu.services.ntulearn.client.client import LearnClient
+from all_abt_ntu.services.ntulearn.client.config import SessionConfig
+from all_abt_ntu.services.ntulearn.client.http import AuthGenerationChanged
+from all_abt_ntu.services.ntulearn.client.session import Session
+from all_abt_ntu.services.ntulearn.models import LearnError
+from all_abt_ntu.shared.credentials import CredentialError, Credentials
+from all_abt_ntu.shared.http import request_budget
 
 PREFIX = "/learn/api/public/v1"
 COURSES = PREFIX + "/users/me/courses"
@@ -193,7 +193,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
 
         session = self.make_session(handler)
         with (
-            patch("services.ntulearn.client.http.MAX_JSON_BYTES", 128),
+            patch("all_abt_ntu.services.ntulearn.client.http.MAX_JSON_BYTES", 128),
             self.assertRaisesRegex(LearnError, "response limit"),
         ):
             await session.http.get(COURSES)
@@ -383,11 +383,13 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         )
         with (
             patch(
-                "services.ntulearn.client.auth.read_environment_cookie"
+                "all_abt_ntu.services.ntulearn.client.auth.read_environment_cookie"
             ) as environment,
-            patch("services.ntulearn.client.auth.read_credentials") as read_keyring,
             patch(
-                "services.ntulearn.client.session.credential_status"
+                "all_abt_ntu.services.ntulearn.client.auth.read_credentials"
+            ) as read_keyring,
+            patch(
+                "all_abt_ntu.services.ntulearn.client.session.credential_status"
             ) as keyring_status,
         ):
             status = await session.verify()
@@ -431,7 +433,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.dict(os.environ, {"NTULEARN_SESSION_COOKIE": "expires:1,id:expired"}),
             patch(
-                "services.ntulearn.client.auth.read_credentials",
+                "all_abt_ntu.services.ntulearn.client.auth.read_credentials",
                 return_value=LOGIN_CREDENTIALS,
             ),
         ):
@@ -468,10 +470,10 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
                 with (
                     patch.dict(os.environ, {"NTULEARN_SESSION_COOKIE": value}),
                     patch(
-                        "services.ntulearn.client.auth.read_credentials"
+                        "all_abt_ntu.services.ntulearn.client.auth.read_credentials"
                     ) as read_keyring,
                     patch(
-                        "services.ntulearn.client.session.credential_status"
+                        "all_abt_ntu.services.ntulearn.client.session.credential_status"
                     ) as keyring_status,
                 ):
                     await session.get(COURSES)
@@ -507,7 +509,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
                 os.environ, {"NTULEARN_SESSION_COOKIE": "secret; unrelated=value"}
             ),
             patch(
-                "services.ntulearn.client.auth.read_credentials",
+                "all_abt_ntu.services.ntulearn.client.auth.read_credentials",
                 return_value=LOGIN_CREDENTIALS,
             ),
         ):
@@ -530,7 +532,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             browser_cookies=True,
         )
         with patch(
-            "services.ntulearn.client.auth.read_credentials",
+            "all_abt_ntu.services.ntulearn.client.auth.read_credentials",
             return_value=LOGIN_CREDENTIALS,
         ):
             data, _ = await session.get(COURSES)
@@ -547,7 +549,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             self.authenticated_handler, browser_reader=reader, sso_login=sso
         )
         with patch(
-            "services.ntulearn.client.auth.read_credentials",
+            "all_abt_ntu.services.ntulearn.client.auth.read_credentials",
             return_value=LOGIN_CREDENTIALS,
         ):
             await session.get(COURSES)
@@ -569,7 +571,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             browser_cookies=True,
         )
         with patch(
-            "services.ntulearn.client.auth.read_credentials",
+            "all_abt_ntu.services.ntulearn.client.auth.read_credentials",
             return_value=LOGIN_CREDENTIALS,
         ):
             self.assertIsNone(session.auth.state)
@@ -590,7 +592,10 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             return cookies("expires:1,id:sso")
 
         session = self.make_session(self.authenticated_handler, sso_login=sso)
-        with patch("services.ntulearn.client.auth.read_credentials", side_effect=read):
+        with patch(
+            "all_abt_ntu.services.ntulearn.client.auth.read_credentials",
+            side_effect=read,
+        ):
             async with session.operation():
                 async with session.operation():
                     await asyncio.gather(
@@ -613,7 +618,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
 
         session = self.make_session(self.authenticated_handler, sso_login=broken_login)
         with patch(
-            "services.ntulearn.client.auth.read_credentials",
+            "all_abt_ntu.services.ntulearn.client.auth.read_credentials",
             return_value=LOGIN_CREDENTIALS,
         ):
             with self.assertRaises(LearnError) as error:
@@ -695,7 +700,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         api.async_playwright = Manager
         modules = {"playwright": package, "playwright.async_api": api}
         with patch.dict(sys.modules, modules):
-            from services.ntulearn.client.sso import login
+            from all_abt_ntu.services.ntulearn.client.sso import login
 
             with self.assertRaisesRegex(LearnError, "MFA or CAPTCHA"):
                 await login(LOGIN_CREDENTIALS, headless=True)
@@ -837,7 +842,10 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             return api_response(request, data={"results": [{"version": api_calls}]})
 
         session = self.make_session(handler, sso_login=sso)
-        with patch("services.ntulearn.client.auth.read_credentials", side_effect=read):
+        with patch(
+            "all_abt_ntu.services.ntulearn.client.auth.read_credentials",
+            side_effect=read,
+        ):
             first, _ = await session.get(COURSES)
             self.assertEqual((await session.get(COURSES))[1]["from_cache"], True)
             current = Credentials(
@@ -880,7 +888,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
 
         session = self.make_session(handler, sso_login=sso, transport_type="async")
         with patch(
-            "services.ntulearn.client.auth.read_credentials",
+            "all_abt_ntu.services.ntulearn.client.auth.read_credentials",
             side_effect=lambda: current,
         ):
             old_read = asyncio.create_task(session.get(COURSES, {"offset": 0}, True))
@@ -928,9 +936,13 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             now += delay
 
         with (
-            patch("services.ntulearn.client.http.monotonic", side_effect=lambda: now),
             patch(
-                "services.ntulearn.client.http.asyncio.sleep", side_effect=advance_clock
+                "all_abt_ntu.services.ntulearn.client.http.monotonic",
+                side_effect=lambda: now,
+            ),
+            patch(
+                "all_abt_ntu.services.ntulearn.client.http.asyncio.sleep",
+                side_effect=advance_clock,
             ) as sleep,
         ):
             await session.get(COURSES, refresh=True)
@@ -1023,7 +1035,9 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         session = self.make_session(
             slow, browser_reader=lambda: [cookies()], browser_cookies=True
         )
-        with patch("services.ntulearn.client.http.asyncio.sleep", new=AsyncMock()):
+        with patch(
+            "all_abt_ntu.services.ntulearn.client.http.asyncio.sleep", new=AsyncMock()
+        ):
             with self.assertRaisesRegex(LearnError, "longer than one minute"):
                 await session.get(COURSES, refresh=True)
 
@@ -1361,7 +1375,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
 
 class SsoFlowTests(unittest.IsolatedAsyncioTestCase):
     async def test_sso_rejects_a_form_that_submits_to_another_origin(self):
-        from services.ntulearn.client.sso import _check_form
+        from all_abt_ntu.services.ntulearn.client.sso import _check_form
 
         host = "login.microsoftonline.com"
         page = SimpleNamespace(url=f"https://{host}/sign-in")
@@ -1487,7 +1501,7 @@ class SsoFlowTests(unittest.IsolatedAsyncioTestCase):
             new_context=AsyncMock(return_value=context), close=AsyncMock()
         )
         with patch.dict(sys.modules, self.modules_for(page, context, browser)):
-            from services.ntulearn.client.sso import login
+            from all_abt_ntu.services.ntulearn.client.sso import login
 
             result = await login(LOGIN_CREDENTIALS, headless=True)
         self.assertEqual(
@@ -1514,7 +1528,7 @@ class SsoFlowTests(unittest.IsolatedAsyncioTestCase):
             new_context=AsyncMock(return_value=context), close=AsyncMock()
         )
         with patch.dict(sys.modules, self.modules_for(None, context, browser)):
-            from services.ntulearn.client.sso import login
+            from all_abt_ntu.services.ntulearn.client.sso import login
 
             with self.assertRaisesRegex(LearnError, "unexpected host"):
                 await login(LOGIN_CREDENTIALS, headless=True)

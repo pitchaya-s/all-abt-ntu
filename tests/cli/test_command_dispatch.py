@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 from typer.main import get_command
 from typer.testing import CliRunner
 
-from cli.cli import create_app
+from all_abt_ntu.cli.cli import create_app
 
 SERVICES = (
     "stars",
@@ -77,7 +77,7 @@ class CommandDispatchTests(unittest.TestCase):
             courses_file = Path(directory) / "courses.json"
             courses_file.write_text("[]")
             for service in SERVICES:
-                module = import_module(f"cli.commands.{service}")
+                module = import_module(f"all_abt_ntu.cli.commands.{service}")
                 child_modules = [
                     import_module(child.name)
                     for child in iter_modules(
@@ -92,7 +92,7 @@ class CommandDispatchTests(unittest.TestCase):
                         )
                     )
             stack.enter_context(
-                patch("cli.session.session_scope", lambda: nullcontext())
+                patch("all_abt_ntu.cli.session.session_scope", lambda: nullcontext())
             )
             for command, path in paths:
                 with self.subTest(command=" ".join(path)):

@@ -3,9 +3,9 @@ import unittest
 from datetime import datetime, timedelta
 from unittest.mock import Mock, patch
 
-from services.ntulearn.client.client import LearnClient
-from services.ntulearn.models import LearnError
-from services.ntulearn.parser.response import records, text
+from all_abt_ntu.services.ntulearn.client.client import LearnClient
+from all_abt_ntu.services.ntulearn.models import LearnError
+from all_abt_ntu.services.ntulearn.parser.response import records, text
 
 from .fixtures import (
     CONTENT,

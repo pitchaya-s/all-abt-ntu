@@ -12,7 +12,7 @@ from mcp.client.stdio import StdioServerParameters
 async def main():
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-c", "from cli.cli import main; main()", "mcp"],
+        args=["-c", "from all_abt_ntu.cli.cli import main; main()", "mcp"],
         env={"PYTHON_KEYRING_BACKEND": "keyring.backends.null.Keyring"},
     )
     async with Client(params) as client:

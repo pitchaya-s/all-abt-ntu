@@ -3,11 +3,14 @@
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
-from services.careeraxis.browser.session import CareerAxisSession, SEARCH_PATH
-from services.ntulearn.client.session import Session
-from services.onestop.models import OneStopError
-from services.onestop.session import OneStopSession
-from services.stars.wish.session import WishSessionManager
+from all_abt_ntu.services.careeraxis.browser.session import (
+    CareerAxisSession,
+    SEARCH_PATH,
+)
+from all_abt_ntu.services.ntulearn.client.session import Session
+from all_abt_ntu.services.onestop.models import OneStopError
+from all_abt_ntu.services.onestop.session import OneStopSession
+from all_abt_ntu.services.stars.wish.session import WishSessionManager
 
 
 class ServiceAuthTests(unittest.TestCase):

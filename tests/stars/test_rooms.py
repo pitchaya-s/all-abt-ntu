@@ -5,21 +5,21 @@ from unittest.mock import patch
 from mcp import Client
 from pydantic import ValidationError
 
-from server import create_server
+from all_abt_ntu.server import create_server
 
-from services.stars.client import teaching
-from services.stars.domain.models import Course, Session
-from services.stars.domain.rooms import (
+from all_abt_ntu.services.stars.client import teaching
+from all_abt_ntu.services.stars.domain.models import Course, Session
+from all_abt_ntu.services.stars.domain.rooms import (
     available_rooms,
     build_catalogue,
     normalize_venue,
     room_schedule,
     room_type,
 )
-from services.stars.parser import NTUPageError, parse_course_page
-from services.stars.parser.schedule import parse_teaching_schedule
-from services.stars.parser.search import parse_course_search
-from services.stars.schemas.rooms import RoomFilters, RoomWindow
+from all_abt_ntu.services.stars.parser import NTUPageError, parse_course_page
+from all_abt_ntu.services.stars.parser.schedule import parse_teaching_schedule
+from all_abt_ntu.services.stars.parser.search import parse_course_search
+from all_abt_ntu.services.stars.schemas.rooms import RoomFilters, RoomWindow
 
 from .room_fixtures import FULL_TIME, PART_TIME, block, page, snapshot
 
@@ -288,7 +288,8 @@ class TeachingClientTests(unittest.TestCase):
 class RoomMCPTests(unittest.IsolatedAsyncioTestCase):
     async def test_discovery_structured_results_and_validation_before_fetch(self):
         with patch(
-            "services.stars.tools.rooms.get_teaching_snapshot", side_effect=snapshot
+            "all_abt_ntu.services.stars.tools.rooms.get_teaching_snapshot",
+            side_effect=snapshot,
         ) as fetch:
             async with Client(mcp) as client:
                 args = {

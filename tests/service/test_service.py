@@ -7,12 +7,12 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_adapters.tools import translate_errors
+from all_abt_ntu.mcp_adapters.tools import translate_errors
 
-from services.campus import parser
-from services.campus.client import ServiceClient
-from services.campus.models import ServiceError
-from public_http_client import PublicRequestError
+from all_abt_ntu.services.campus import parser
+from all_abt_ntu.services.campus.client import ServiceClient
+from all_abt_ntu.services.campus.models import ServiceError
+from all_abt_ntu.public_http_client import PublicRequestError
 
 from .fixtures import CATEGORY_ID, FORM, ROWS, TYPE_ID, fake_get
 
@@ -160,7 +160,7 @@ class ServiceTests(unittest.TestCase):
         ]:
             with self.assertRaises((ServiceError, ValueError)):
                 self.client.search(**args)
-        from application import Application
+        from all_abt_ntu.application import Application
 
         application = Application()
         self.addCleanup(lambda: asyncio.run(application.close()))

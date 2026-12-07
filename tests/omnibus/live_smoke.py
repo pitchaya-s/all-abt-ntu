@@ -5,8 +5,8 @@ import asyncio
 from jsonschema import Draft202012Validator
 from mcp import Client
 
-from services.omnibus.contracts import LTA_SERVICES
-from server import create_server
+from all_abt_ntu.services.omnibus.contracts import LTA_SERVICES
+from all_abt_ntu.server import create_server
 
 
 async def main():

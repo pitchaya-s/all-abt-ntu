@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import json
 from urllib.parse import parse_qs, urlsplit
 
-from services.faculty.client import DIRECTORY
+from all_abt_ntu.services.faculty.client import DIRECTORY
 
 
 INTEREST_ID = "11111111-1111-4111-8111-111111111111"

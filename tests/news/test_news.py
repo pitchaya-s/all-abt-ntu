@@ -5,12 +5,12 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_adapters.tools import translate_errors
+from all_abt_ntu.mcp_adapters.tools import translate_errors
 
-from services.news import parser
-from services.news.client import NewsClient
-from services.news.models import NewsError
-from public_http_client import PublicRequestError
+from all_abt_ntu.services.news import parser
+from all_abt_ntu.services.news.client import NewsClient
+from all_abt_ntu.services.news.models import NewsError
+from all_abt_ntu.public_http_client import PublicRequestError
 
 from .fixtures import ARTICLE, ARTICLE_URL, CATEGORY_ID, FORM, fake_get
 
@@ -106,7 +106,7 @@ class NewsTests(unittest.TestCase):
         ]:
             with self.assertRaises((NewsError, ValueError)):
                 self.client.search(**args)
-        from application import Application
+        from all_abt_ntu.application import Application
 
         application = Application()
         self.addCleanup(lambda: asyncio.run(application.close()))

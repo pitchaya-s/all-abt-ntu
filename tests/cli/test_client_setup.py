@@ -8,9 +8,9 @@ from unittest.mock import Mock, patch
 
 from typer.testing import CliRunner
 
-from cli.cli import create_app
-from cli.config import ConfigError
-from cli.tools import clients
+from all_abt_ntu.cli.cli import create_app
+from all_abt_ntu.cli.config import ConfigError
+from all_abt_ntu.cli.tools import clients
 
 
 class ClientSetupTests(unittest.TestCase):
@@ -29,8 +29,11 @@ class ClientSetupTests(unittest.TestCase):
         launcher.touch()
         (cache / "CACHEDIR.TAG").touch()
         with (
-            patch("cli.tools.clients.sys.prefix", str(prefix)),
-            patch("cli.tools.clients.sys.argv", [str(launcher), "mcp", "setup"]),
+            patch("all_abt_ntu.cli.tools.clients.sys.prefix", str(prefix)),
+            patch(
+                "all_abt_ntu.cli.tools.clients.sys.argv",
+                [str(launcher), "mcp", "setup"],
+            ),
         ):
             self.assertEqual(clients.mcp_launch_command(), clients.UVX_COMMAND)
 
@@ -41,9 +44,12 @@ class ClientSetupTests(unittest.TestCase):
         launcher.parent.mkdir()
         launcher.touch()
         with (
-            patch("cli.tools.clients.sys.platform", "linux"),
-            patch("cli.tools.clients.sys.prefix", str(tool)),
-            patch("cli.tools.clients.sys.argv", [str(launcher), "mcp", "setup"]),
+            patch("all_abt_ntu.cli.tools.clients.sys.platform", "linux"),
+            patch("all_abt_ntu.cli.tools.clients.sys.prefix", str(tool)),
+            patch(
+                "all_abt_ntu.cli.tools.clients.sys.argv",
+                [str(launcher), "mcp", "setup"],
+            ),
         ):
             self.assertEqual(clients.mcp_launch_command(), [str(launcher), "mcp"])
 
@@ -51,8 +57,11 @@ class ClientSetupTests(unittest.TestCase):
         launcher = Path(self.directory.name) / "ntu.exe"
         launcher.touch()
         with (
-            patch("cli.tools.clients.sys.platform", "win32"),
-            patch("cli.tools.clients.sys.argv", [str(launcher.with_suffix(""))]),
+            patch("all_abt_ntu.cli.tools.clients.sys.platform", "win32"),
+            patch(
+                "all_abt_ntu.cli.tools.clients.sys.argv",
+                [str(launcher.with_suffix(""))],
+            ),
         ):
             self.assertEqual(clients.mcp_launch_command(), [str(launcher), "mcp"])
 
@@ -62,9 +71,12 @@ class ClientSetupTests(unittest.TestCase):
         launcher = scripts / "ntu"
         launcher.touch()
         with (
-            patch("cli.tools.clients.sys.platform", "linux"),
-            patch("cli.tools.clients.sys.argv", ["ntu", "mcp", "setup"]),
-            patch("cli.tools.clients.sysconfig.get_path", return_value=str(scripts)),
+            patch("all_abt_ntu.cli.tools.clients.sys.platform", "linux"),
+            patch("all_abt_ntu.cli.tools.clients.sys.argv", ["ntu", "mcp", "setup"]),
+            patch(
+                "all_abt_ntu.cli.tools.clients.sysconfig.get_path",
+                return_value=str(scripts),
+            ),
         ):
             self.assertEqual(clients.mcp_launch_command(), [str(launcher), "mcp"])
 
@@ -72,14 +84,17 @@ class ClientSetupTests(unittest.TestCase):
         missing = SimpleNamespace(returncode=1, stdout="", stderr="not found")
         success = SimpleNamespace(returncode=0, stdout="", stderr="")
         with (
-            patch("cli.tools.clients.sys.platform", "linux"),
+            patch("all_abt_ntu.cli.tools.clients.sys.platform", "linux"),
             patch.dict(
                 os.environ, {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/example/bus"}
             ),
             patch(
-                "cli.tools.clients.subprocess.run", side_effect=[missing, success]
+                "all_abt_ntu.cli.tools.clients.subprocess.run",
+                side_effect=[missing, success],
             ) as run,
-            patch("cli.tools.clients.configure_codex_forwarding") as forwarding,
+            patch(
+                "all_abt_ntu.cli.tools.clients.configure_codex_forwarding"
+            ) as forwarding,
         ):
             clients.register_command("codex", clients.UVX_COMMAND)
         command = run.call_args.args[0]
@@ -92,7 +107,8 @@ class ClientSetupTests(unittest.TestCase):
         success = SimpleNamespace(returncode=0, stdout="", stderr="")
         launcher = [str(Path(self.directory.name) / "user bin" / "ntu"), "mcp"]
         with patch(
-            "cli.tools.clients.subprocess.run", side_effect=[missing, success]
+            "all_abt_ntu.cli.tools.clients.subprocess.run",
+            side_effect=[missing, success],
         ) as run:
             clients.register_command("claude", launcher)
         command = run.call_args.args[0]
@@ -148,7 +164,9 @@ class ClientSetupTests(unittest.TestCase):
         dialog = Mock()
         dialog.return_value.unsafe_ask.return_value = False
         with (
-            patch("cli.tools.clients.subprocess.run", return_value=existing) as run,
+            patch(
+                "all_abt_ntu.cli.tools.clients.subprocess.run", return_value=existing
+            ) as run,
             patch("questionary.confirm", dialog),
         ):
             clients.register_command("codex", clients.UVX_COMMAND)
@@ -251,10 +269,11 @@ class ClientSetupTests(unittest.TestCase):
         with (
             patch("questionary.checkbox", dialog),
             patch(
-                "cli.tools.clients.mcp_launch_command", return_value=launcher
+                "all_abt_ntu.cli.tools.clients.mcp_launch_command",
+                return_value=launcher,
             ) as select_launcher,
-            patch("cli.tools.clients.register_command") as command,
-            patch("cli.tools.clients.register_opencode") as opencode,
+            patch("all_abt_ntu.cli.tools.clients.register_command") as command,
+            patch("all_abt_ntu.cli.tools.clients.register_opencode") as opencode,
         ):
             clients.configure_clients()
         select_launcher.assert_called_once_with()
@@ -266,8 +285,8 @@ class ClientSetupTests(unittest.TestCase):
 
     def test_mcp_setup_opens_client_selection(self):
         with (
-            patch("cli.tools.commands.setup", return_value=False),
-            patch("cli.tools.clients.configure_clients") as configure,
+            patch("all_abt_ntu.cli.tools.commands.setup", return_value=False),
+            patch("all_abt_ntu.cli.tools.clients.configure_clients") as configure,
         ):
             result = CliRunner().invoke(create_app(), ["mcp", "setup"])
         self.assertEqual(result.exit_code, 0, result.output)
@@ -279,13 +298,14 @@ class ClientSetupTests(unittest.TestCase):
         with (
             patch("questionary.checkbox", dialog),
             patch(
-                "cli.tools.clients.mcp_launch_command", return_value=clients.UVX_COMMAND
+                "all_abt_ntu.cli.tools.clients.mcp_launch_command",
+                return_value=clients.UVX_COMMAND,
             ),
             patch(
-                "cli.tools.clients.register_command",
+                "all_abt_ntu.cli.tools.clients.register_command",
                 side_effect=ConfigError("missing client"),
             ),
-            patch("cli.tools.clients.register_opencode") as opencode,
+            patch("all_abt_ntu.cli.tools.clients.register_opencode") as opencode,
             self.assertRaisesRegex(ConfigError, "missing client"),
         ):
             clients.configure_clients()

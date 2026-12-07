@@ -8,10 +8,10 @@ from unittest.mock import patch
 
 import httpx
 
-from services.drntu.models import RepositoryError
-from services.drntu.oai.client import BASE, OAIClient
-from services.drntu.rest.client import API, RepositoryClient
-from public_http_client import PublicHTTPClient
+from all_abt_ntu.services.drntu.models import RepositoryError
+from all_abt_ntu.services.drntu.oai.client import BASE, OAIClient
+from all_abt_ntu.services.drntu.rest.client import API, RepositoryClient
+from all_abt_ntu.public_http_client import PublicHTTPClient
 
 URL = "https://example.org/feed"
 
@@ -85,7 +85,10 @@ class CacheRaceTests(unittest.TestCase):
                 raise ValueError("invalid JSON")
 
             with (
-                patch("services.drntu.rest.client.json.loads", side_effect=parse),
+                patch(
+                    "all_abt_ntu.services.drntu.rest.client.json.loads",
+                    side_effect=parse,
+                ),
                 self.assertRaises(RepositoryError),
             ):
                 client.get("/example")
@@ -109,7 +112,9 @@ class CacheRaceTests(unittest.TestCase):
                 raise RepositoryError("invalid OAI envelope")
 
             with (
-                patch("services.drntu.oai.client.envelope", side_effect=parse),
+                patch(
+                    "all_abt_ntu.services.drntu.oai.client.envelope", side_effect=parse
+                ),
                 self.assertRaises(RepositoryError),
             ):
                 client.request("Identify")

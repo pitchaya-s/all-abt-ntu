@@ -3,16 +3,16 @@ from datetime import timedelta
 import unittest
 from unittest.mock import MagicMock, patch
 
-from shared.credentials import CredentialError, Credentials
-from services.library.facilities import (
+from all_abt_ntu.shared.credentials import CredentialError, Credentials
+from all_abt_ntu.services.library.facilities import (
     FacilitiesClient,
     map_availability,
     requested_time,
     script_json,
 )
-from services.library.models import LibraryError
-from services.library.facilities.session import FacilitySession
-from services.library.facilities.schedule import parse_slots, schedule_path
+from all_abt_ntu.services.library.models import LibraryError
+from all_abt_ntu.services.library.facilities.session import FacilitySession
+from all_abt_ntu.services.library.facilities.schedule import parse_slots, schedule_path
 from .facility_fixtures import GRID, MAP, fake_facility_get, fake_schedule, snapshot
 
 
@@ -99,7 +99,7 @@ class FacilityTests(unittest.TestCase):
         session = FacilitySession()
         self.addCleanup(session.close)
         with patch(
-            "services.library.facilities.session.read_credentials",
+            "all_abt_ntu.services.library.facilities.session.read_credentials",
             side_effect=CredentialError("Keyring locked"),
         ):
             with self.assertRaisesRegex(LibraryError, "Keyring locked"):
@@ -120,7 +120,7 @@ class FacilityTests(unittest.TestCase):
             fake_schedule("2026-10-24", 100),
         )
         with patch(
-            "services.library.facilities.session.read_credentials",
+            "all_abt_ntu.services.library.facilities.session.read_credentials",
             return_value=credentials,
         ):
             first = session.get_schedule("2026-10-24", 100)
@@ -128,7 +128,7 @@ class FacilityTests(unittest.TestCase):
             self.assertTrue(session.get_schedule("2026-10-24", 100).spaces)
             self.assertTrue(first.cached)
         with patch(
-            "services.library.facilities.session.read_credentials",
+            "all_abt_ntu.services.library.facilities.session.read_credentials",
             return_value=Credentials(),
         ):
             with self.assertRaises(LibraryError):
@@ -183,7 +183,7 @@ class FacilityTests(unittest.TestCase):
                 context = session._context
                 with (
                     patch(
-                        "services.library.facilities.session.read_credentials",
+                        "all_abt_ntu.services.library.facilities.session.read_credentials",
                         return_value=credentials,
                     ),
                     patch.object(session, "_navigate") as login,
@@ -303,7 +303,7 @@ class FacilityTests(unittest.TestCase):
         context.request.post.return_value = response
         with (
             patch(
-                "services.library.facilities.session.read_credentials",
+                "all_abt_ntu.services.library.facilities.session.read_credentials",
                 return_value=credentials,
             ),
             patch.object(session, "_navigate"),
@@ -328,7 +328,7 @@ class FacilityTests(unittest.TestCase):
         )
         with (
             patch(
-                "services.library.facilities.session.read_credentials",
+                "all_abt_ntu.services.library.facilities.session.read_credentials",
                 return_value=credentials,
             ),
             patch.object(session, "_navigate"),

@@ -7,12 +7,12 @@ from unittest.mock import patch
 
 from mcp import Client
 
-from server import create_server
+from all_abt_ntu.server import create_server
 
-from services.stars import compact
-from services.stars.client import NTURequestError
-from services.stars.tools.academic import get_course_indexes, get_index
-from services.stars.parser import parse_course_page
+from all_abt_ntu.services.stars import compact
+from all_abt_ntu.services.stars.client import NTURequestError
+from all_abt_ntu.services.stars.tools.academic import get_course_indexes, get_index
+from all_abt_ntu.services.stars.parser import parse_course_page
 
 from .mcp_fixtures import COURSE, EXAM_COURSE, GRADUATE_COURSE
 
@@ -32,10 +32,11 @@ class CompactOutputTests(unittest.TestCase):
             course = replace(course, academic_year=2026, semester="1")
             with (
                 patch(
-                    "services.stars.tools.academic.fetch_course", return_value=course
+                    "all_abt_ntu.services.stars.tools.academic.fetch_course",
+                    return_value=course,
                 ),
                 patch(
-                    "services.stars.tools.academic.fetch_course_vacancies",
+                    "all_abt_ntu.services.stars.tools.academic.fetch_course_vacancies",
                     side_effect=NTURequestError("offline"),
                 ),
             ):
@@ -167,9 +168,12 @@ class OutputSchemaTests(unittest.IsolatedAsyncioTestCase):
         self,
     ):
         with (
-            patch("services.stars.tools.academic.fetch_course", return_value=COURSE),
             patch(
-                "services.stars.tools.academic.fetch_course_vacancies",
+                "all_abt_ntu.services.stars.tools.academic.fetch_course",
+                return_value=COURSE,
+            ),
+            patch(
+                "all_abt_ntu.services.stars.tools.academic.fetch_course_vacancies",
                 return_value={
                     "status": "closed",
                     "retrieved_at": None,
@@ -196,7 +200,7 @@ class OutputSchemaTests(unittest.IsolatedAsyncioTestCase):
     async def test_malformed_tool_results_fail_schema_validation(self):
         broken = {**GRADUATE_COURSE, "academic_year": "not-a-year"}
         with patch(
-            "services.stars.tools.academic.fetch_graduate_course_schedule",
+            "all_abt_ntu.services.stars.tools.academic.fetch_graduate_course_schedule",
             return_value=broken,
         ):
             async with Client(mcp) as client:

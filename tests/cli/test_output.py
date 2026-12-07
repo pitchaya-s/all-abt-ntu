@@ -7,11 +7,11 @@ import shlex
 import unittest
 from unittest.mock import patch
 
-from cli.cli import create_app
-from cli.output import render
-from cli.renderers import bus, learn, onestop, research, stars
-from cli.renderers.common import auth_status, pagination
-from services.omnibus.models import Stop, Stops
+from all_abt_ntu.cli.cli import create_app
+from all_abt_ntu.cli.output import render
+from all_abt_ntu.cli.renderers import bus, learn, onestop, research, stars
+from all_abt_ntu.cli.renderers.common import auth_status, pagination
+from all_abt_ntu.services.omnibus.models import Stop, Stops
 from datetime import datetime, timezone
 from typer.testing import CliRunner
 
@@ -205,11 +205,13 @@ class OutputTests(unittest.TestCase):
         page = Stops(**common, stops=[stop("Blue")], total_count=2, next_offset=1)
         all_stops = Stops(**common, stops=[stop("Blue"), stop("Red")], total_count=2)
         runner = CliRunner()
-        with patch("cli.commands.bus.invoke", side_effect=[page, all_stops]):
+        with patch(
+            "all_abt_ntu.cli.commands.bus.invoke", side_effect=[page, all_stops]
+        ):
             result = runner.invoke(create_app(), ["bus", "stops", "--limit", "1"])
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertIn("Blue, Red", result.output)
-        with patch("cli.commands.bus.invoke", return_value=page):
+        with patch("all_abt_ntu.cli.commands.bus.invoke", return_value=page):
             result = runner.invoke(
                 create_app(), ["bus", "stops", "--limit", "1", "--json"]
             )

@@ -3,7 +3,7 @@
 from importlib.util import find_spec
 import unittest
 
-from services.onestop.session import _EXTRACT
+from all_abt_ntu.services.onestop.session import _EXTRACT
 from tests.shared.browser import launch_chromium
 
 

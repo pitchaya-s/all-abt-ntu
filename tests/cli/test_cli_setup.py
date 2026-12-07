@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 from typer.testing import CliRunner
 
-from cli.cli import create_app
+from all_abt_ntu.cli.cli import create_app
 
 
 class CLISetupTests(unittest.TestCase):
@@ -12,7 +12,7 @@ class CLISetupTests(unittest.TestCase):
         self.runner = CliRunner()
         self.app = create_app()
         status = patch(
-            "cli.manage.credential_status",
+            "all_abt_ntu.cli.manage.credential_status",
             return_value={"credentials_configured": False, "credential_error": None},
         )
         status.start()
@@ -20,7 +20,7 @@ class CLISetupTests(unittest.TestCase):
 
     def invoke(self):
         terminal = Mock(executable=sys.executable)
-        with patch("cli.manage.sys", terminal):
+        with patch("all_abt_ntu.cli.manage.sys", terminal):
             return self.runner.invoke(self.app, ["cli", "setup"])
 
     def test_setup_can_save_credentials_and_install_chromium(self):
@@ -28,10 +28,14 @@ class CLISetupTests(unittest.TestCase):
         prompt.return_value.unsafe_ask.side_effect = [True, True]
         with (
             patch("questionary.confirm", prompt),
-            patch("cli.manage.save_auth") as save,
-            patch("cli.manage.chromium_installed", side_effect=[False, True]),
-            patch("cli.manage.find_spec", return_value=object()),
-            patch("cli.manage.subprocess.run", return_value=Mock(returncode=0)) as run,
+            patch("all_abt_ntu.cli.manage.save_auth") as save,
+            patch(
+                "all_abt_ntu.cli.manage.chromium_installed", side_effect=[False, True]
+            ),
+            patch("all_abt_ntu.cli.manage.find_spec", return_value=object()),
+            patch(
+                "all_abt_ntu.cli.manage.subprocess.run", return_value=Mock(returncode=0)
+            ) as run,
         ):
             result = self.invoke()
         self.assertEqual(result.exit_code, 0, result.output)
@@ -45,9 +49,9 @@ class CLISetupTests(unittest.TestCase):
         prompt.return_value.unsafe_ask.return_value = False
         with (
             patch("questionary.confirm", prompt),
-            patch("cli.manage.save_auth") as save,
-            patch("cli.manage.chromium_installed", return_value=False),
-            patch("cli.manage.subprocess.run") as run,
+            patch("all_abt_ntu.cli.manage.save_auth") as save,
+            patch("all_abt_ntu.cli.manage.chromium_installed", return_value=False),
+            patch("all_abt_ntu.cli.manage.subprocess.run") as run,
         ):
             result = self.invoke()
         self.assertEqual(result.exit_code, 0, result.output)
@@ -66,9 +70,9 @@ class CLISetupTests(unittest.TestCase):
         prompt.return_value.unsafe_ask.side_effect = [False, True]
         with (
             patch("questionary.confirm", prompt),
-            patch("cli.manage.chromium_installed", return_value=False),
-            patch("cli.manage.find_spec", return_value=None),
-            patch("cli.manage.subprocess.run") as run,
+            patch("all_abt_ntu.cli.manage.chromium_installed", return_value=False),
+            patch("all_abt_ntu.cli.manage.find_spec", return_value=None),
+            patch("all_abt_ntu.cli.manage.subprocess.run") as run,
         ):
             result = self.invoke()
         self.assertNotEqual(result.exit_code, 0)
@@ -80,9 +84,11 @@ class CLISetupTests(unittest.TestCase):
         prompt.return_value.unsafe_ask.side_effect = [False, True]
         with (
             patch("questionary.confirm", prompt),
-            patch("cli.manage.chromium_installed", return_value=False),
-            patch("cli.manage.find_spec", return_value=object()),
-            patch("cli.manage.subprocess.run", return_value=Mock(returncode=1)),
+            patch("all_abt_ntu.cli.manage.chromium_installed", return_value=False),
+            patch("all_abt_ntu.cli.manage.find_spec", return_value=object()),
+            patch(
+                "all_abt_ntu.cli.manage.subprocess.run", return_value=Mock(returncode=1)
+            ),
         ):
             result = self.invoke()
         self.assertNotEqual(result.exit_code, 0)
@@ -93,8 +99,8 @@ class CLISetupTests(unittest.TestCase):
         prompt.return_value.unsafe_ask.return_value = False
         with (
             patch("questionary.confirm", prompt),
-            patch("cli.manage.chromium_installed", return_value=True),
-            patch("cli.manage.subprocess.run") as run,
+            patch("all_abt_ntu.cli.manage.chromium_installed", return_value=True),
+            patch("all_abt_ntu.cli.manage.subprocess.run") as run,
         ):
             result = self.invoke()
         self.assertEqual(result.exit_code, 0, result.output)
@@ -107,7 +113,7 @@ class CLISetupTests(unittest.TestCase):
         prompt.return_value.unsafe_ask.return_value = False
         with (
             patch("questionary.confirm", prompt),
-            patch("cli.manage.chromium_installed", return_value=True),
+            patch("all_abt_ntu.cli.manage.chromium_installed", return_value=True),
         ):
             result = self.invoke()
         self.assertEqual(result.exit_code, 0, result.output)
@@ -116,9 +122,9 @@ class CLISetupTests(unittest.TestCase):
         prompt.reset_mock()
         with (
             patch("questionary.confirm", prompt),
-            patch("cli.manage.chromium_installed", return_value=True),
+            patch("all_abt_ntu.cli.manage.chromium_installed", return_value=True),
             patch(
-                "cli.manage.credential_status",
+                "all_abt_ntu.cli.manage.credential_status",
                 return_value={"credentials_configured": True, "credential_error": None},
             ),
         ):
@@ -132,9 +138,9 @@ class CLISetupTests(unittest.TestCase):
         prompt.return_value.unsafe_ask.return_value = False
         with (
             patch("questionary.confirm", prompt),
-            patch("cli.manage.chromium_installed", return_value=True),
+            patch("all_abt_ntu.cli.manage.chromium_installed", return_value=True),
             patch(
-                "cli.manage.credential_status",
+                "all_abt_ntu.cli.manage.credential_status",
                 return_value={
                     "credentials_configured": None,
                     "credential_error": "keyring unavailable",

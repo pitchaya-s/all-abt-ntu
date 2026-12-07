@@ -2,16 +2,16 @@ import os
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from services.ntulearn.client.session import Session
-from shared.credentials import read_credentials
-from services.stars.wish.session import WishSessionManager
+from all_abt_ntu.services.ntulearn.client.session import Session
+from all_abt_ntu.shared.credentials import read_credentials
+from all_abt_ntu.services.stars.wish.session import WishSessionManager
 from tests.shared.credential_fixtures import MemoryKeyring, stored_credentials
 
 
 class CredentialTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_stars_setting_does_not_disable_unrelated_tools(self):
         from mcp import Client
-        from server import create_server
+        from all_abt_ntu.server import create_server
 
         with patch.dict(os.environ, {"NTU_CACHE_TTL_SECONDS": "invalid"}):
             server = create_server("public")
@@ -28,7 +28,7 @@ class CredentialTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_profile_boundaries_and_missing_dependency(self):
         from mcp import Client
-        from server import create_server
+        from all_abt_ntu.server import create_server
 
         names = {}
         for profile in ("public", "personal"):
@@ -71,7 +71,9 @@ class CredentialTests(unittest.IsolatedAsyncioTestCase):
                 os.environ,
                 {"NTU_USERNAME": "student001", "NTU_PASSWORD": "ignored-secret"},
             ),
-            patch("shared.credentials._backend", return_value=MemoryKeyring()),
+            patch(
+                "all_abt_ntu.shared.credentials._backend", return_value=MemoryKeyring()
+            ),
         ):
             credentials = read_credentials()
             self.assertFalse(
@@ -95,8 +97,8 @@ class CredentialTests(unittest.IsolatedAsyncioTestCase):
                 await learn.close()
 
     def test_server_closes_all_sessions_even_if_one_cleanup_fails(self):
-        import server
-        from application import Application
+        from all_abt_ntu import server
+        from all_abt_ntu.application import Application
 
         application = Application()
         instance = server.create_server("personal", application=application)

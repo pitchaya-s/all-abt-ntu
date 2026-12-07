@@ -11,22 +11,26 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from services.onestop.services.appointments import AppointmentService
-from services.onestop.attachments import AttachmentService, FileContext, upload_file
-from services.onestop.browser import commit
-from services.onestop.services.cart import CartService, FavouriteService
-from services.onestop.services.forms import (
+from all_abt_ntu.services.onestop.services.appointments import AppointmentService
+from all_abt_ntu.services.onestop.attachments import (
+    AttachmentService,
+    FileContext,
+    upload_file,
+)
+from all_abt_ntu.services.onestop.browser import commit
+from all_abt_ntu.services.onestop.services.cart import CartService, FavouriteService
+from all_abt_ntu.services.onestop.services.forms import (
     Draft,
     FormService,
     apply_values,
     draft_for,
     preview,
 )
-from services.onestop.services.knowledge import KnowledgeService
-from services.onestop.models import OneStopError
-from services.onestop.services.portal import PortalService
-from services.onestop.session import BASE, OneStopSession, PortalPage
-from services.onestop.services.tickets import TicketContext, TicketService
+from all_abt_ntu.services.onestop.services.knowledge import KnowledgeService
+from all_abt_ntu.services.onestop.models import OneStopError
+from all_abt_ntu.services.onestop.services.portal import PortalService
+from all_abt_ntu.services.onestop.session import BASE, OneStopSession, PortalPage
+from all_abt_ntu.services.onestop.services.tickets import TicketContext, TicketService
 from tests.shared.browser import launch_chromium
 from tests.shared.credential_fixtures import stored_credentials
 
@@ -82,7 +86,9 @@ class SubmissionTests(unittest.TestCase):
             },
         )
         service = TicketService(session, reader)
-        with patch("services.onestop.services.tickets.evaluate", return_value={}):
+        with patch(
+            "all_abt_ntu.services.onestop.services.tickets.evaluate", return_value={}
+        ):
             context = service.context(session, "revision", parent)
         self.assertEqual(context.record_id, RECORD)
         self.assertEqual(session.read.call_count, 1)
@@ -152,8 +158,10 @@ class SubmissionTests(unittest.TestCase):
             SimpleNamespace(value=response)
         )
         with (
-            patch("services.onestop.services.forms.preview", return_value=info),
-            patch("services.onestop.services.forms.evaluate") as native,
+            patch(
+                "all_abt_ntu.services.onestop.services.forms.preview", return_value=info
+            ),
+            patch("all_abt_ntu.services.onestop.services.forms.evaluate") as native,
         ):
             service = FormService(s)
             receipt = service.submit(d.draft_id)
@@ -168,7 +176,9 @@ class SubmissionTests(unittest.TestCase):
     ):
         s, d, info = self.form()
         info.ready = False
-        with patch("services.onestop.services.forms.preview", return_value=info):
+        with patch(
+            "all_abt_ntu.services.onestop.services.forms.preview", return_value=info
+        ):
             self.assertEqual(
                 FormService(s).submit(d.draft_id).outcome, "requires_user_action"
             )
@@ -178,8 +188,10 @@ class SubmissionTests(unittest.TestCase):
             SimpleNamespace(value=Mock(status=500))
         )
         with (
-            patch("services.onestop.services.forms.preview", return_value=info),
-            patch("services.onestop.services.forms.evaluate") as native,
+            patch(
+                "all_abt_ntu.services.onestop.services.forms.preview", return_value=info
+            ),
+            patch("all_abt_ntu.services.onestop.services.forms.evaluate") as native,
         ):
             self.assertEqual(FormService(s).submit(d.draft_id).outcome, "uncertain")
             with self.assertRaisesRegex(OneStopError, "uncertain"):
@@ -755,7 +767,9 @@ class AttachmentTests(unittest.TestCase):
     def test_delete_rename_require_target_membership_and_edit_permission(self):
         with (
             patch.object(self.service, "context", return_value=self.context),
-            patch("services.onestop.attachments.service.evaluate") as native,
+            patch(
+                "all_abt_ntu.services.onestop.attachments.service.evaluate"
+            ) as native,
         ):
             for fn in (
                 lambda: self.service.delete({}, COMMENT),

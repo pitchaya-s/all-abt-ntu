@@ -6,11 +6,11 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import parse_qs
 
-from services.stars.client import NTURequestError
-from services.stars.parser import NTUPageError, parse_stars_planner_page
-from services.stars.parser.planner import parse_saved_plan_timetable
-from services.stars.wish.models import NTUPersonalDataError
-from services.stars.wish.planner import PLANNER_VIEW_URL, read_stars_planner
+from all_abt_ntu.services.stars.client import NTURequestError
+from all_abt_ntu.services.stars.parser import NTUPageError, parse_stars_planner_page
+from all_abt_ntu.services.stars.parser.planner import parse_saved_plan_timetable
+from all_abt_ntu.services.stars.wish.models import NTUPersonalDataError
+from all_abt_ntu.services.stars.wish.planner import PLANNER_VIEW_URL, read_stars_planner
 from tests.shared.browser import launch_chromium
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -165,7 +165,7 @@ class PlannerParserTests(unittest.TestCase):
             )
 
 
-@patch("services.stars.wish.planner._wait_for_request_slot")
+@patch("all_abt_ntu.services.stars.wish.planner._wait_for_request_slot")
 class PlannerNavigationTests(unittest.TestCase):
     def test_only_read_only_display_endpoints_are_requested(self, _pace):
         page = _Page(selection=True)
@@ -311,7 +311,7 @@ class PlannerBrowserTests(unittest.TestCase):
         with (
             sync_playwright() as p,
             patch(
-                "services.stars.wish.planner._post",
+                "all_abt_ntu.services.stars.wish.planner._post",
                 side_effect=[LOAD, CALENDAR, second_plan, CALENDAR],
             ) as post,
         ):

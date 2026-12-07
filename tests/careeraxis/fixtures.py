@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from services.careeraxis.models import AuthStatus
+from all_abt_ntu.services.careeraxis.models import AuthStatus
 
 
 BASE = "https://careeraxis.ntu.edu.sg"

@@ -5,12 +5,12 @@ import json
 import unittest
 from unittest.mock import patch
 
-from services.drntu.models import RepositoryError
-from services.drntu.oai import service as oai_service
-from services.drntu.oai.client import OAIClient
-from services.drntu.rest import repository
-from services.drntu.rest.client import RepositoryClient
-from services.library.client import LibraryClient
+from all_abt_ntu.services.drntu.models import RepositoryError
+from all_abt_ntu.services.drntu.oai import service as oai_service
+from all_abt_ntu.services.drntu.oai.client import OAIClient
+from all_abt_ntu.services.drntu.rest import repository
+from all_abt_ntu.services.drntu.rest.client import RepositoryClient
+from all_abt_ntu.services.library.client import LibraryClient
 from tests.library.fixtures import LOCAL
 from tests.drntu.fixtures import ITEM, ITEM_ID
 from tests.drntu.oai_fixtures import envelope, fake_get as oai_fixture

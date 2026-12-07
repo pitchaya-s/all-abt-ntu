@@ -6,12 +6,12 @@ from datetime import datetime, timezone
 from unittest.mock import patch
 
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_adapters.tools import translate_errors
+from all_abt_ntu.mcp_adapters.tools import translate_errors
 
-from services.mazemap import parser
-from services.mazemap.client import MapClient
-from services.mazemap.models import MapError
-from public_http_client import PublicRequestError
+from all_abt_ntu.services.mazemap import parser
+from all_abt_ntu.services.mazemap.client import MapClient
+from all_abt_ntu.services.mazemap.models import MapError
+from all_abt_ntu.public_http_client import PublicRequestError
 
 from .fixtures import COLLECTION, POI, ROUTING, SEARCH_POI, fake_get
 

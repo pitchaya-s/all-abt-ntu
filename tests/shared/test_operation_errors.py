@@ -4,10 +4,10 @@ from mcp import Client
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel
 
-from cli.execution import execute
-from services.mazemap.models import MapError
-from mcp_adapters.tools import NTUMCPServer, translate_errors
-from shared.errors import OperationError
+from all_abt_ntu.cli.execution import execute
+from all_abt_ntu.services.mazemap.models import MapError
+from all_abt_ntu.mcp_adapters.tools import NTUMCPServer, translate_errors
+from all_abt_ntu.shared.errors import OperationError
 
 
 class OperationErrorTests(unittest.IsolatedAsyncioTestCase):

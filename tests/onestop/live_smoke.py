@@ -21,7 +21,13 @@ async def main():
     }
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-c", "from cli.cli import main; main()", "mcp", "--profile", "personal"],
+        args=[
+            "-c",
+            "from all_abt_ntu.cli.cli import main; main()",
+            "mcp",
+            "--profile",
+            "personal",
+        ],
         env=env,
     )
     async with Client(params) as client:

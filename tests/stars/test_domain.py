@@ -1,14 +1,14 @@
 import unittest
 from pathlib import Path
 
-from services.stars.domain import (
+from all_abt_ntu.services.stars.domain import (
     Course,
     Session,
     clash_status,
     compare_indexes,
     find_matching_indexes,
 )
-from services.stars.parser import parse_course_page
+from all_abt_ntu.services.stars.parser import parse_course_page
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

@@ -1,8 +1,8 @@
 import unittest
 from pathlib import Path
 
-from services.stars.domain import session_signature
-from services.stars.parser import (
+from all_abt_ntu.services.stars.domain import session_signature
+from all_abt_ntu.services.stars.parser import (
     CourseUnavailable,
     NTUPageError,
     parse_course_description,

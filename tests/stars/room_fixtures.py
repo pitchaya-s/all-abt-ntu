@@ -1,7 +1,7 @@
 """Synthetic term-wide HTML with shared indexes, aliases and uncertain sessions."""
 
-from services.stars.client.teaching import TeachingSnapshot
-from services.stars.parser.schedule import parse_teaching_schedule
+from all_abt_ntu.services.stars.client.teaching import TeachingSnapshot
+from all_abt_ntu.services.stars.parser.schedule import parse_teaching_schedule
 
 
 def block(code, rows, au="3 AU"):

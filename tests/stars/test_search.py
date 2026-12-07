@@ -6,12 +6,12 @@ from urllib.parse import parse_qs
 import httpx
 from mcp import Client
 
-from server import create_server
+from all_abt_ntu.server import create_server
 
-from services.stars.client import NTURequestError, search, search_courses
-from services.stars.client.courses import _fetch_html
-from services.stars.client.public import StarsClient
-from services.stars.parser import NTUPageError, parse_course_search
+from all_abt_ntu.services.stars.client import NTURequestError, search, search_courses
+from all_abt_ntu.services.stars.client.courses import _fetch_html
+from all_abt_ntu.services.stars.client.public import StarsClient
+from all_abt_ntu.services.stars.parser import NTUPageError, parse_course_search
 
 mcp = create_server()
 
@@ -70,7 +70,8 @@ class SearchClientTests(unittest.TestCase):
 
     def test_request_reuses_official_post_form_and_study_mode(self):
         with patch(
-            "services.stars.client.courses._fetch_html_request", return_value=HTML
+            "all_abt_ntu.services.stars.client.courses._fetch_html_request",
+            return_value=HTML,
         ) as fetch:
             _fetch_html("2026;1", "DATA STRUCTURES", study_mode="P")
         request = fetch.call_args.args[0]
@@ -112,7 +113,7 @@ class SearchClientTests(unittest.TestCase):
         first_http = make_http("first", HTML)
         second_http = make_http("second", EMPTY_HTML)
         with patch(
-            "services.stars.client.public.create_public_client",
+            "all_abt_ntu.services.stars.client.public.create_public_client",
             side_effect=[first_http, second_http],
         ):
             first, second = StarsClient(), StarsClient()
@@ -121,8 +122,10 @@ class SearchClientTests(unittest.TestCase):
 
         with (
             patch.object(search, "cache_ttl_seconds", return_value=3600),
-            patch("services.stars.client.http.MIN_REQUEST_INTERVAL_SECONDS", 0),
-            patch("public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+            patch(
+                "all_abt_ntu.services.stars.client.http.MIN_REQUEST_INTERVAL_SECONDS", 0
+            ),
+            patch("all_abt_ntu.public_http_client.REQUEST_INTERVAL_SECONDS", 0),
         ):
             self.assertEqual(first.search_courses("ZZ00", 2026, 1)["total_count"], 6)
             self.assertEqual(
@@ -211,7 +214,7 @@ class SearchMCPTests(unittest.IsolatedAsyncioTestCase):
     async def test_tool_returns_typed_results_and_actionable_errors(self):
         with (
             patch(
-                "services.stars.tools.academic.fetch_course_search",
+                "all_abt_ntu.services.stars.tools.academic.fetch_course_search",
                 wraps=search_courses,
             ),
             patch.object(search, "_fetch_html", return_value=(TITLE_HTML, SOURCE)),
@@ -236,7 +239,7 @@ class SearchMCPTests(unittest.IsolatedAsyncioTestCase):
                     )
                     self.assertTrue(error.is_error)
                 with patch(
-                    "services.stars.tools.academic.fetch_course_search",
+                    "all_abt_ntu.services.stars.tools.academic.fetch_course_search",
                     side_effect=NTURequestError("NTU unavailable"),
                 ):
                     error = await client.call_tool("stars_search_courses", args)

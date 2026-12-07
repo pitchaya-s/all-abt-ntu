@@ -4,7 +4,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from cli import entrypoint
+from all_abt_ntu.cli import entrypoint
 
 
 class EntrypointTests(unittest.TestCase):
@@ -12,12 +12,12 @@ class EntrypointTests(unittest.TestCase):
         with (
             patch.object(sys, "argv", ["ntu", "mcp", "--profile", "public"]),
             patch(
-                "cli.entrypoint.find_spec",
+                "all_abt_ntu.cli.entrypoint.find_spec",
                 side_effect=lambda name: (
                     None if name in {"typer", "rich"} else object()
                 ),
             ),
-            patch("cli.mcp.run_server") as run_server,
+            patch("all_abt_ntu.cli.mcp.run_server") as run_server,
             contextlib.redirect_stdout(io.StringIO()) as stdout,
         ):
             entrypoint.main()
@@ -27,7 +27,7 @@ class EntrypointTests(unittest.TestCase):
     def test_mcp_server_reports_missing_extra(self):
         with (
             patch.object(sys, "argv", ["ntu", "mcp"]),
-            patch("cli.entrypoint.find_spec", return_value=None),
+            patch("all_abt_ntu.cli.entrypoint.find_spec", return_value=None),
             contextlib.redirect_stderr(io.StringIO()) as stderr,
             self.assertRaises(SystemExit) as exit_error,
         ):
@@ -38,7 +38,7 @@ class EntrypointTests(unittest.TestCase):
     def test_management_requires_cli_and_mcp(self):
         with (
             patch.object(sys, "argv", ["ntu", "mcp", "tools", "list"]),
-            patch("cli.entrypoint.find_spec", return_value=None),
+            patch("all_abt_ntu.cli.entrypoint.find_spec", return_value=None),
             contextlib.redirect_stderr(io.StringIO()) as stderr,
             self.assertRaises(SystemExit),
         ):
@@ -50,7 +50,7 @@ class EntrypointTests(unittest.TestCase):
             patch.object(
                 sys, "argv", ["ntu", "mcp", "--profile", "personal", "tools", "list"]
             ),
-            patch("cli.entrypoint._run_cli") as run_cli,
+            patch("all_abt_ntu.cli.entrypoint._run_cli") as run_cli,
         ):
             entrypoint.main()
         run_cli.assert_called_once_with(mcp_management=True)
@@ -58,7 +58,7 @@ class EntrypointTests(unittest.TestCase):
     def test_help_without_optional_interfaces(self):
         with (
             patch.object(sys, "argv", ["ntu", "--help"]),
-            patch("cli.entrypoint.find_spec", return_value=None),
+            patch("all_abt_ntu.cli.entrypoint.find_spec", return_value=None),
             contextlib.redirect_stdout(io.StringIO()) as stdout,
         ):
             entrypoint.main()

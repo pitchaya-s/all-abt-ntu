@@ -3,12 +3,12 @@ import asyncio
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from shared.errors import OperationError as ToolError
-from application import Application
+from all_abt_ntu.shared.errors import OperationError as ToolError
+from all_abt_ntu.application import Application
 
-from services.drntu import oai
-from services.drntu.oai import parser
-from services.drntu.models import RepositoryError
+from all_abt_ntu.services.drntu import oai
+from all_abt_ntu.services.drntu.oai import parser
+from all_abt_ntu.services.drntu.models import RepositoryError
 from .oai_fixtures import DELETED, IDENTIFIER, STAMP, TOKEN, envelope, fake_get, record
 
 

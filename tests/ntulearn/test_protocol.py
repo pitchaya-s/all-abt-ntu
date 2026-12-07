@@ -9,10 +9,10 @@ from jsonschema import Draft202012Validator
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
-from server import create_server
+from all_abt_ntu.server import create_server
 
 mcp = create_server("personal")
-from services.ntulearn.models import LearnError
+from all_abt_ntu.services.ntulearn.models import LearnError
 from .fixtures import CONTENT, COURSE, SECRET
 
 

@@ -3,11 +3,11 @@ from unittest.mock import patch
 
 from mcp import Client
 
-from server import create_server
+from all_abt_ntu.server import create_server
 
 mcp = create_server("personal")
-from services.stars.client.teaching import TeachingSnapshot
-from services.stars.domain import Course
+from all_abt_ntu.services.stars.client.teaching import TeachingSnapshot
+from all_abt_ntu.services.stars.domain import Course
 
 from .mcp_fixtures import COURSE, EXAM_COURSE, GRADUATE_COURSE
 
@@ -16,10 +16,11 @@ class MCPClientTests(unittest.IsolatedAsyncioTestCase):
     async def test_tools_discover_and_call_over_mcp_client(self) -> None:
         with (
             patch(
-                "services.stars.tools.academic.fetch_course", return_value=COURSE
+                "all_abt_ntu.services.stars.tools.academic.fetch_course",
+                return_value=COURSE,
             ) as fetch,
             patch(
-                "services.stars.tools.academic.fetch_course_vacancies",
+                "all_abt_ntu.services.stars.tools.academic.fetch_course_vacancies",
                 return_value={
                     "status": "term_mismatch",
                     "academic_year": 2026,
@@ -121,7 +122,7 @@ class MCPClientTests(unittest.IsolatedAsyncioTestCase):
                 )
 
                 with patch(
-                    "services.stars.tools.academic.fetch_graduate_course_schedule",
+                    "all_abt_ntu.services.stars.tools.academic.fetch_graduate_course_schedule",
                     return_value=GRADUATE_COURSE,
                 ):
                     graduate_result = await client.call_tool(
@@ -140,7 +141,7 @@ class MCPClientTests(unittest.IsolatedAsyncioTestCase):
                 )
 
                 with patch(
-                    "services.stars.tools.academic.fetch_undergraduate_exam_schedule",
+                    "all_abt_ntu.services.stars.tools.academic.fetch_undergraduate_exam_schedule",
                     return_value=EXAM_COURSE,
                 ):
                     exam_result = await client.call_tool(
@@ -202,7 +203,7 @@ class MCPClientTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("credentials_configured", status.structured_content)
 
                 with patch(
-                    "services.stars.wish.session.WishSessionManager.get_stars_planner",
+                    "all_abt_ntu.services.stars.wish.session.WishSessionManager.get_stars_planner",
                     return_value={
                         "service": "stars_planner",
                         "page_title": "STARS Planner",
@@ -226,7 +227,7 @@ class MCPClientTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(planner.structured_content["service"], "stars_planner")
 
                 with patch(
-                    "services.stars.wish.session.WishSessionManager.get_degree_audit",
+                    "all_abt_ntu.services.stars.wish.session.WishSessionManager.get_degree_audit",
                     return_value={
                         "service": "degree_audit",
                         "page_title": "Degree Audit",
@@ -278,11 +279,11 @@ class MCPClientTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch(
-                "services.stars.tools.academic.fetch_teaching_snapshot",
+                "all_abt_ntu.services.stars.tools.academic.fetch_teaching_snapshot",
                 side_effect=snapshots,
             ),
             patch(
-                "services.stars.tools.academic.fetch_course_prerequisite_metadata",
+                "all_abt_ntu.services.stars.tools.academic.fetch_course_prerequisite_metadata",
                 return_value={"course_name": "Requested course", "prerequisite": None},
             ),
         ):

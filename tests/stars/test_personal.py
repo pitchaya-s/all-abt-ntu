@@ -5,16 +5,16 @@ from threading import Barrier, get_ident
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from shared.credentials import delete_credentials
-from services.stars.client import NTURequestError
-from services.stars.parser import (
+from all_abt_ntu.shared.credentials import delete_credentials
+from all_abt_ntu.services.stars.client import NTURequestError
+from all_abt_ntu.services.stars.parser import (
     NTUPageError,
     parse_degree_audit_page,
     parse_stars_planner_page,
 )
-from services.stars.wish.forms import _is_login_page
-from services.stars.wish.models import NTUAuthError
-from services.stars.wish.session import (
+from all_abt_ntu.services.stars.wish.forms import _is_login_page
+from all_abt_ntu.services.stars.wish.models import NTUAuthError
+from all_abt_ntu.services.stars.wish.session import (
     DEGREE_AUDIT_URL,
     LOGIN_URL,
     PLANNER_URL,
@@ -202,7 +202,7 @@ class WishSessionTests(unittest.TestCase):
             page.on("response", manager._record_browser_response)
             manager._page = page
         parser = patch(
-            "services.stars.wish.session.read_stars_planner",
+            "all_abt_ntu.services.stars.wish.session.read_stars_planner",
             side_effect=lambda page: parse_stars_planner_page(page.content()),
         )
         parser.start()
@@ -255,13 +255,16 @@ class WishSessionTests(unittest.TestCase):
         page = _FakePage()
         manager = self._manager(page)
         with patch(
-            "services.stars.wish.session.read_stars_planner",
+            "all_abt_ntu.services.stars.wish.session.read_stars_planner",
             side_effect=[None, parse_stars_planner_page(PLANNER_HTML)],
         ):
             result = manager.get_stars_planner()
         self.assertEqual(result["registered_courses_status"], "parsed")
         self.assertEqual(page.goto_count, 2)
-        with patch("services.stars.wish.session.read_stars_planner", return_value=None):
+        with patch(
+            "all_abt_ntu.services.stars.wish.session.read_stars_planner",
+            return_value=None,
+        ):
             with self.assertRaisesRegex(NTUAuthError, "expired again"):
                 manager.get_stars_planner(refresh=True)
 

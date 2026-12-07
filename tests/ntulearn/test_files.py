@@ -7,10 +7,10 @@ from zipfile import ZipFile
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
-from services.ntulearn.client.client import LearnClient
-from services.ntulearn.models import Download, LearnError
-from services.ntulearn.parser.documents import _extract, extract
-from services.ntulearn.services import files
+from all_abt_ntu.services.ntulearn.client.client import LearnClient
+from all_abt_ntu.services.ntulearn.models import Download, LearnError
+from all_abt_ntu.services.ntulearn.parser.documents import _extract, extract
+from all_abt_ntu.services.ntulearn.services import files
 
 from .fixtures import COURSE, NOW, PREFIX, RESPONSES, FixtureSession
 

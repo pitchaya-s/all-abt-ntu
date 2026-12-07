@@ -7,12 +7,12 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_adapters.tools import translate_errors
+from all_abt_ntu.mcp_adapters.tools import translate_errors
 
-from services.faculty import parser
-from services.faculty.client import API, DIRECTORY, FacultyClient
-from services.faculty.models import FacultyError
-from public_http_client import PublicRequestError
+from all_abt_ntu.services.faculty import parser
+from all_abt_ntu.services.faculty.client import API, DIRECTORY, FacultyClient
+from all_abt_ntu.services.faculty.models import FacultyError
+from all_abt_ntu.public_http_client import PublicRequestError
 
 from .fixtures import INTEREST_ID, OPTIONS, OTHER_ID, PROFILE, fake_get
 
@@ -164,7 +164,7 @@ class FacultyTests(unittest.TestCase):
             self.assertTrue(client.search("Example").cached)
             self.assertFalse(client.search("Example", refresh=True).cached)
             self.assertEqual(fetch.call_count, 2)
-        from application import Application
+        from all_abt_ntu.application import Application
 
         application = Application()
         self.addCleanup(lambda: asyncio.run(application.close()))

@@ -16,9 +16,9 @@ import click
 from typer.main import get_command
 from typer.testing import CliRunner
 
-from cli.cli import create_app
-from cli.config import load_config, save_config
-from services.omnibus.models import Stops
+from all_abt_ntu.cli.cli import create_app
+from all_abt_ntu.cli.config import load_config, save_config
+from all_abt_ntu.services.omnibus.models import Stops
 from tests.ntulearn.fixtures import CONTENT, COURSE, FixtureSession
 
 
@@ -55,11 +55,11 @@ class UnifiedCLITests(unittest.TestCase):
                 self.assertIn(family, result.output)
         self.assertEqual(self.runner.invoke(self.app, ["--version"]).exit_code, 0)
         program = (
-            "import sys; from unittest.mock import patch; from cli.cli import main; "
-            "sys.argv=['ntu','mcp','--profile','public']; p=patch('server.main'); p.start(); "
+            "import sys; from unittest.mock import patch; from all_abt_ntu.cli.cli import main; "
+            "sys.argv=['ntu','mcp','--profile','public']; p=patch('all_abt_ntu.server.main'); p.start(); "
             "\ntry: main()\nexcept SystemExit as error: assert error.code == 0\n"
             "assert not any(n in sys.modules for n in "
-            "('services.ntulearn', 'services.onestop', 'services.careeraxis', 'playwright', 'services.stars.wish'))"
+            "('all_abt_ntu.services.ntulearn', 'all_abt_ntu.services.onestop', 'all_abt_ntu.services.careeraxis', 'playwright', 'all_abt_ntu.services.stars.wish'))"
         )
         result = subprocess.run(
             [sys.executable, "-c", program], capture_output=True, text=True
@@ -92,7 +92,7 @@ class UnifiedCLITests(unittest.TestCase):
         self.assertNotIn("__default__", result.output)
 
     def test_default_group_accepts_resource_arguments(self):
-        with patch("cli.commands.learn.invoke") as call:
+        with patch("all_abt_ntu.cli.commands.learn.invoke") as call:
             result = self.runner.invoke(self.app, ["learn", "content", "_100_1"])
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertEqual(call.call_args.args[1]["course_id"], "_100_1")
@@ -144,7 +144,7 @@ class UnifiedCLITests(unittest.TestCase):
             module = "onestop.auth" if service == "onestop" else service
             with (
                 self.subTest(service=service),
-                patch(f"cli.commands.{module}.invoke") as invoke,
+                patch(f"all_abt_ntu.cli.commands.{module}.invoke") as invoke,
             ):
                 result = self.runner.invoke(self.app, [service, "auth", "status"])
                 self.assertEqual(result.exit_code, 0, result.output)
@@ -152,9 +152,10 @@ class UnifiedCLITests(unittest.TestCase):
 
     def test_mcp_profile_launch(self):
         with (
-            patch("server.main") as server,
+            patch("all_abt_ntu.server.main") as server,
             patch(
-                "cli.tools.commands.effective_disabled", return_value={"news_search"}
+                "all_abt_ntu.cli.tools.commands.effective_disabled",
+                return_value={"news_search"},
             ) as disabled,
         ):
             result = self.runner.invoke(self.app, ["mcp", "--profile", "personal"])
@@ -168,12 +169,12 @@ class UnifiedCLITests(unittest.TestCase):
     def test_direct_command_does_not_load_mcp_registration(self):
         program = (
             "import sys; from unittest.mock import patch; "
-            "from typer.testing import CliRunner; from cli.cli import create_app; "
-            "p=patch('cli.commands.map.invoke', return_value={}); p.start(); "
+            "from typer.testing import CliRunner; from all_abt_ntu.cli.cli import create_app; "
+            "p=patch('all_abt_ntu.cli.commands.map.invoke', return_value={}); p.start(); "
             "result=CliRunner().invoke(create_app(), ['map','search','LT1']); "
             "assert result.exit_code == 0, result.output; "
-            "assert 'mcp_adapters.catalog' not in sys.modules; "
-            "assert 'services.mazemap.mcp' not in sys.modules"
+            "assert 'all_abt_ntu.mcp_adapters.catalog' not in sys.modules; "
+            "assert 'all_abt_ntu.services.mazemap.mcp' not in sys.modules"
         )
         result = subprocess.run(
             [sys.executable, "-c", program], capture_output=True, text=True
@@ -241,7 +242,7 @@ class UnifiedCLITests(unittest.TestCase):
         for arguments, course, content in cases:
             with (
                 self.subTest(arguments=arguments),
-                patch("cli.commands.learn.invoke") as call,
+                patch("all_abt_ntu.cli.commands.learn.invoke") as call,
             ):
                 result = self.runner.invoke(self.app, arguments)
                 self.assertEqual(result.exit_code, 0, result.output)
@@ -255,7 +256,10 @@ class UnifiedCLITests(unittest.TestCase):
             document.replace("ntulearn.ntu.edu.sg", "ntulearn.ntu.edu.sg.example.com"),
             launch.replace("%26course_id%3D_100_1", "%26course_id%3D_other"),
         ):
-            with self.subTest(url=url), patch("cli.commands.learn.invoke") as call:
+            with (
+                self.subTest(url=url),
+                patch("all_abt_ntu.cli.commands.learn.invoke") as call,
+            ):
                 result = self.runner.invoke(self.app, ["learn", "attachments", url])
                 self.assertNotEqual(result.exit_code, 0)
                 call.assert_not_called()
@@ -265,7 +269,7 @@ class UnifiedCLITests(unittest.TestCase):
         self.assertNotEqual(result.exit_code, 0)
         self.assertIn("does not match", result.output)
 
-        with patch("cli.commands.learn.invoke") as call:
+        with patch("all_abt_ntu.cli.commands.learn.invoke") as call:
             result = self.runner.invoke(
                 self.app,
                 [
@@ -290,7 +294,7 @@ class UnifiedCLITests(unittest.TestCase):
             f"https://ntulearn.ntu.edu.sg/ultra/courses/{COURSE}/document/{CONTENT}"
         )
         with patch(
-            "application.Application.learn_session",
+            "all_abt_ntu.application.Application.learn_session",
             new_callable=PropertyMock,
             return_value=FixtureSession(),
         ):
@@ -363,7 +367,7 @@ class UnifiedCLITests(unittest.TestCase):
         for module, arguments, expected in cases:
             with (
                 self.subTest(arguments=arguments),
-                patch(f"cli.commands.{module}.invoke") as call,
+                patch(f"all_abt_ntu.cli.commands.{module}.invoke") as call,
             ):
                 result = self.runner.invoke(self.app, arguments)
                 self.assertEqual(result.exit_code, 0, result.output)
@@ -417,7 +421,7 @@ class UnifiedCLITests(unittest.TestCase):
         for module, arguments, operation in cases:
             with (
                 self.subTest(arguments=arguments),
-                patch(f"cli.commands.{module}.invoke") as dispatch,
+                patch(f"all_abt_ntu.cli.commands.{module}.invoke") as dispatch,
             ):
                 if module == "bus":
                     dispatch.return_value = Stops(
@@ -444,10 +448,13 @@ class UnifiedCLITests(unittest.TestCase):
         }
         with (
             patch(
-                "services.stars.tools.academic.fetch_course_search",
+                "all_abt_ntu.services.stars.tools.academic.fetch_course_search",
                 return_value=response,
             ) as search,
-            patch("server.create_server", side_effect=AssertionError("transport used")),
+            patch(
+                "all_abt_ntu.server.create_server",
+                side_effect=AssertionError("transport used"),
+            ),
         ):
             result = self.runner.invoke(
                 self.app,
@@ -470,7 +477,7 @@ class UnifiedCLITests(unittest.TestCase):
     def test_files_and_prerequisite_options(self):
         constraints = self.directory / "constraints.json"
         constraints.write_text('{"avoid_days":["MON"]}', encoding="utf-8")
-        with patch("cli.commands.stars.invoke") as dispatch:
+        with patch("all_abt_ntu.cli.commands.stars.invoke") as dispatch:
             result = self.runner.invoke(
                 self.app,
                 [
@@ -490,7 +497,7 @@ class UnifiedCLITests(unittest.TestCase):
         self.assertEqual(
             dispatch.call_args.args[1]["constraints"], {"avoid_days": ["MON"]}
         )
-        with patch("cli.commands.stars.invoke") as dispatch:
+        with patch("all_abt_ntu.cli.commands.stars.invoke") as dispatch:
             result = self.runner.invoke(
                 self.app,
                 [
@@ -513,7 +520,7 @@ class UnifiedCLITests(unittest.TestCase):
     def test_learn_dates_are_passed_as_singapore_time(self):
         from datetime import timedelta
 
-        with patch("cli.commands.learn.invoke") as dispatch:
+        with patch("all_abt_ntu.cli.commands.learn.invoke") as dispatch:
             result = self.runner.invoke(
                 self.app,
                 ["learn", "calendar", "--since", "2026-11-15", "--course", "course1"],
@@ -524,7 +531,7 @@ class UnifiedCLITests(unittest.TestCase):
         )
 
     def test_room_filters_and_plan_replacement_warning(self):
-        with patch("cli.commands.stars.invoke") as dispatch:
+        with patch("all_abt_ntu.cli.commands.stars.invoke") as dispatch:
             result = self.runner.invoke(
                 self.app,
                 [
@@ -554,7 +561,7 @@ class UnifiedCLITests(unittest.TestCase):
         )
         plan = self.directory / "plan.json"
         plan.write_text('[{"course_code":"SC2001","index":"12345"}]', encoding="utf-8")
-        with patch("cli.commands.stars.invoke") as dispatch:
+        with patch("all_abt_ntu.cli.commands.stars.invoke") as dispatch:
             result = self.runner.invoke(
                 self.app,
                 [
@@ -575,7 +582,7 @@ class UnifiedCLITests(unittest.TestCase):
         self.assertEqual(dispatch.call_args.args[1]["courses"][0]["index"], "12345")
 
     def test_typed_attachments_and_fixed_cart_actions(self):
-        with patch("cli.commands.onestop.attachments.invoke") as dispatch:
+        with patch("all_abt_ntu.cli.commands.onestop.attachments.invoke") as dispatch:
             result = self.runner.invoke(
                 self.app,
                 ["onestop", "attachments", "list", "comment:article-id/comment-id"],
@@ -589,7 +596,7 @@ class UnifiedCLITests(unittest.TestCase):
                 "comment_id": "comment-id",
             },
         )
-        with patch("cli.commands.onestop.cart.invoke") as dispatch:
+        with patch("all_abt_ntu.cli.commands.onestop.cart.invoke") as dispatch:
             result = self.runner.invoke(
                 self.app, ["onestop", "cart", "quantity", "item-id", "3"]
             )
@@ -613,7 +620,9 @@ class UnifiedCLITests(unittest.TestCase):
 
         with (
             patch.dict(os.environ),
-            patch("cli.commands.learn.invoke", side_effect=inspect_settings),
+            patch(
+                "all_abt_ntu.cli.commands.learn.invoke", side_effect=inspect_settings
+            ),
         ):
             os.environ.pop("NTULEARN_BROWSER_COOKIES", None)
             result = self.runner.invoke(self.app, ["learn", "courses", "--json"])
@@ -631,13 +640,14 @@ class UnifiedCLITests(unittest.TestCase):
         current["tools"]["families"]["disabled"] = ["news"]
         current["tools"]["enabled"] = ["ntulearn_download_file"]
         save_config(current)
-        with patch("cli.services.run", return_value={}):
+        with patch("all_abt_ntu.cli.services.run", return_value={}):
             result = self.runner.invoke(self.app, ["news", "search", "test", "--json"])
             self.assertEqual(result.exit_code, 0, result.output)
             result = self.runner.invoke(self.app, ["learn", "courses", "--json"])
             self.assertEqual(result.exit_code, 0, result.output)
         with patch(
-            "services.ntulearn.client.session.Session.download", new=AsyncMock()
+            "all_abt_ntu.services.ntulearn.client.session.Session.download",
+            new=AsyncMock(),
         ) as download:
             result = self.runner.invoke(
                 self.app,
@@ -660,8 +670,8 @@ class UnifiedCLITests(unittest.TestCase):
     def test_video_confirmation_describes_action(self):
         import typer
         from functools import partial
-        from cli.services import invoke
-        from services.ntulearn.services.videos import download_video
+        from all_abt_ntu.cli.services import invoke
+        from all_abt_ntu.services.ntulearn.services.videos import download_video
 
         with (
             patch("sys.stdin.isatty", return_value=True),
@@ -674,8 +684,8 @@ class UnifiedCLITests(unittest.TestCase):
         self.assertNotIn("partial(", confirm.call_args.args[0])
 
     def test_apply_reviews_before_submit(self):
-        from cli.commands.onestop.requests import cmd_requests_apply
-        from services.onestop.services.forms import FormService
+        from all_abt_ntu.cli.commands.onestop.requests import cmd_requests_apply
+        from all_abt_ntu.services.onestop.services.forms import FormService
 
         field = SimpleNamespace(
             name="reason", label="Reason", read_only=False, choices=[]
@@ -695,12 +705,12 @@ class UnifiedCLITests(unittest.TestCase):
             ready=True,
         )
         with (
-            patch("cli.session.session_scope", return_value=nullcontext()),
+            patch("all_abt_ntu.cli.session.session_scope", return_value=nullcontext()),
             patch(
-                "cli.commands.onestop.requests.invoke",
+                "all_abt_ntu.cli.commands.onestop.requests.invoke",
                 side_effect=[initial, updated, {"ok": True}],
             ) as invoke,
-            patch("cli.commands.onestop.workflows.invoke", invoke),
+            patch("all_abt_ntu.cli.commands.onestop.workflows.invoke", invoke),
             patch("typer.prompt", return_value="Example"),
             patch("typer.confirm", return_value=False),
         ):
@@ -714,9 +724,12 @@ class UnifiedCLITests(unittest.TestCase):
         )
 
     def test_request_workflow_searches_references_and_selects_attachments(self):
-        from cli.commands.onestop.workflows import _add_draft_attachments, _fill_draft
-        from services.onestop.services.forms import FormService
-        from services.onestop.attachments import AttachmentService
+        from all_abt_ntu.cli.commands.onestop.workflows import (
+            _add_draft_attachments,
+            _fill_draft,
+        )
+        from all_abt_ntu.services.onestop.services.forms import FormService
+        from all_abt_ntu.services.onestop.attachments import AttachmentService
 
         field = SimpleNamespace(
             name="location",
@@ -744,7 +757,8 @@ class UnifiedCLITests(unittest.TestCase):
         )
         with (
             patch(
-                "cli.commands.onestop.workflows.invoke", side_effect=[choices, updated]
+                "all_abt_ntu.cli.commands.onestop.workflows.invoke",
+                side_effect=[choices, updated],
             ) as invoke,
             patch("typer.prompt", side_effect=["search", 1]),
             patch("typer.confirm", return_value=False),
@@ -757,7 +771,7 @@ class UnifiedCLITests(unittest.TestCase):
         self.assertEqual(invoke.call_args.args[1]["values"], {"location": "choice"})
         with (
             patch(
-                "cli.commands.onestop.workflows.invoke",
+                "all_abt_ntu.cli.commands.onestop.workflows.invoke",
                 side_effect=[{"ok": True}, updated],
             ) as invoke,
             patch("typer.prompt", return_value="/approved/file.pdf"),
@@ -778,8 +792,8 @@ class UnifiedCLITests(unittest.TestCase):
 
         from pydantic import BaseModel
 
-        from cli.commands.onestop.workflows import _show_workflow
-        from cli.renderers.onestop import draft_preview
+        from all_abt_ntu.cli.commands.onestop.workflows import _show_workflow
+        from all_abt_ntu.cli.renderers.onestop import draft_preview
 
         class Preview(BaseModel):
             draft_id: str = "internal-draft"
@@ -794,16 +808,19 @@ class UnifiedCLITests(unittest.TestCase):
         self.assertNotIn("internal-", output.getvalue())
 
     def test_checkout_and_booking_workflows(self):
-        from cli.commands.onestop.appointments import cmd_appointments_book
-        from cli.commands.onestop.cart import cmd_cart_checkout
-        from services.onestop.services.cart import CartService
-        from services.onestop.services.appointments import AppointmentService
+        from all_abt_ntu.cli.commands.onestop.appointments import cmd_appointments_book
+        from all_abt_ntu.cli.commands.onestop.cart import cmd_cart_checkout
+        from all_abt_ntu.services.onestop.services.cart import CartService
+        from all_abt_ntu.services.onestop.services.appointments import (
+            AppointmentService,
+        )
 
         preview = SimpleNamespace(checkout_id="checkout")
         with (
-            patch("cli.session.session_scope", return_value=nullcontext()),
+            patch("all_abt_ntu.cli.session.session_scope", return_value=nullcontext()),
             patch(
-                "cli.commands.onestop.cart.invoke", side_effect=[preview, {"ok": True}]
+                "all_abt_ntu.cli.commands.onestop.cart.invoke",
+                side_effect=[preview, {"ok": True}],
             ) as invoke,
         ):
             self.assertEqual(cmd_cart_checkout(), {"ok": True})
@@ -821,9 +838,9 @@ class UnifiedCLITests(unittest.TestCase):
         config = SimpleNamespace(enabled=True)
         slots = SimpleNamespace(slots=[SimpleNamespace(slot_id="slot", label="10:00")])
         with (
-            patch("cli.session.session_scope", return_value=nullcontext()),
+            patch("all_abt_ntu.cli.session.session_scope", return_value=nullcontext()),
             patch(
-                "cli.commands.onestop.appointments.invoke",
+                "all_abt_ntu.cli.commands.onestop.appointments.invoke",
                 side_effect=[draft, config, slots, {"ok": True}],
             ) as invoke,
             patch("typer.prompt", side_effect=["2026-11-15", 1]),
@@ -836,7 +853,7 @@ class UnifiedCLITests(unittest.TestCase):
     def test_apply_does_not_submit_when_confirmation_is_declined(self):
         import typer
 
-        from cli.commands.onestop.requests import cmd_requests_apply
+        from all_abt_ntu.cli.commands.onestop.requests import cmd_requests_apply
 
         current = load_config()
         current["profile"] = "personal"
@@ -853,25 +870,27 @@ class UnifiedCLITests(unittest.TestCase):
             ready=True,
         )
         with (
-            patch("cli.session.session_scope", return_value=nullcontext()),
+            patch("all_abt_ntu.cli.session.session_scope", return_value=nullcontext()),
             patch("sys.stdin.isatty", return_value=True),
             patch("sys.stderr.isatty", return_value=True),
             patch("typer.confirm", side_effect=[True, False, False]),
-            patch("cli.services.run", return_value=draft) as run,
-            patch("cli.services.render"),
+            patch("all_abt_ntu.cli.services.run", return_value=draft) as run,
+            patch("all_abt_ntu.cli.services.render"),
         ):
             with self.assertRaises(typer.Exit):
                 cmd_requests_apply("a" * 32)
             run.assert_called_once()
 
     def test_session_scope_reuses_one_loop_and_cleans_up(self):
-        from cli.execution import SESSION_APPLICATION, SESSION_LOOP
-        from cli.session import session_scope
+        from all_abt_ntu.cli.execution import SESSION_APPLICATION, SESSION_LOOP
+        from all_abt_ntu.cli.session import session_scope
 
         with (
             patch("sys.stdin.isatty", return_value=True),
             patch("sys.stderr.isatty", return_value=True),
-            patch("application.Application.close", new=AsyncMock()) as close,
+            patch(
+                "all_abt_ntu.application.Application.close", new=AsyncMock()
+            ) as close,
         ):
             with session_scope():
                 loop = SESSION_LOOP.get()

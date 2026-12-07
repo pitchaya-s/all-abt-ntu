@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import patch
 
-from services.ntulearn.client.client import LearnClient
-from services.ntulearn.services import people
+from all_abt_ntu.services.ntulearn.client.client import LearnClient
+from all_abt_ntu.services.ntulearn.services import people
 
 from .fixtures import COURSE, SECRET, FixtureSession
 

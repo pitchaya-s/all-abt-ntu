@@ -10,7 +10,8 @@ from mcp.client.stdio import StdioServerParameters
 
 async def main():
     params = StdioServerParameters(
-        command=sys.executable, args=["-c", "from cli.cli import main; main()", "mcp"]
+        command=sys.executable,
+        args=["-c", "from all_abt_ntu.cli.cli import main; main()", "mcp"],
     )
     async with Client(params, cache=None) as client:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}

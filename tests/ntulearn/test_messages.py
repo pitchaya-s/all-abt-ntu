@@ -3,9 +3,9 @@ from copy import deepcopy
 from datetime import timedelta
 from unittest.mock import patch
 
-from services.ntulearn.client.client import LearnClient
-from services.ntulearn.models import LearnError
-from services.ntulearn.services import messages
+from all_abt_ntu.services.ntulearn.client.client import LearnClient
+from all_abt_ntu.services.ntulearn.models import LearnError
+from all_abt_ntu.services.ntulearn.services import messages
 
 from .fixtures import COURSE, NOW, RESPONSES, SECRET, USER, FixtureSession
 

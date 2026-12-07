@@ -5,8 +5,8 @@ from urllib.parse import parse_qs
 
 import httpx
 
-from services.drntu.models import RepositoryError
-from services.drntu.rest.client import RepositoryClient
+from all_abt_ntu.services.drntu.models import RepositoryError
+from all_abt_ntu.services.drntu.rest.client import RepositoryClient
 
 
 class ClientTests(unittest.TestCase):
@@ -15,9 +15,14 @@ class ClientTests(unittest.TestCase):
         self.responses = []
         self.now = 1000.0
         for mocked in (
-            patch.dict("public_http_client._SCHEDULERS", clear=True),
-            patch("public_http_client.monotonic", side_effect=lambda: self.now),
-            patch("public_http_client.time.sleep", side_effect=self.advance_clock),
+            patch.dict("all_abt_ntu.public_http_client._SCHEDULERS", clear=True),
+            patch(
+                "all_abt_ntu.public_http_client.monotonic", side_effect=lambda: self.now
+            ),
+            patch(
+                "all_abt_ntu.public_http_client.time.sleep",
+                side_effect=self.advance_clock,
+            ),
         ):
             mocked.start()
             self.addCleanup(mocked.stop)

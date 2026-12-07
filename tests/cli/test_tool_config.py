@@ -9,8 +9,8 @@ from unittest.mock import patch
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
-from cli.cli import main
-from cli.config import config_path, load_config, save_config
+from all_abt_ntu.cli.cli import main
+from all_abt_ntu.cli.config import config_path, load_config, save_config
 
 
 class ToolConfigTests(unittest.TestCase):
@@ -23,7 +23,7 @@ class ToolConfigTests(unittest.TestCase):
         )
         environment.start()
         self.addCleanup(environment.stop)
-        client_setup = patch("cli.tools.clients.configure_clients")
+        client_setup = patch("all_abt_ntu.cli.tools.clients.configure_clients")
         client_setup.start()
         self.addCleanup(client_setup.stop)
 
@@ -74,12 +74,12 @@ class ToolConfigTests(unittest.TestCase):
 
     def test_saved_profile_and_explicit_override_are_used(self):
         self.seed("personal", {"news_search"})
-        with patch("server.main") as run:
+        with patch("all_abt_ntu.server.main") as run:
             self.call()
             self.assertEqual(run.call_args.args, ("personal",))
             select = run.call_args.kwargs["select_disabled_tools"]
             self.assertEqual(select([]), {"news_search"})
-        with patch("server.main") as run:
+        with patch("all_abt_ntu.server.main") as run:
             self.call("--profile", "public")
             self.assertEqual(run.call_args.args, ("public",))
             select = run.call_args.kwargs["select_disabled_tools"]
@@ -89,7 +89,7 @@ class ToolConfigTests(unittest.TestCase):
         path = config_path()
         path.parent.mkdir(parents=True)
         path.write_text("{broken", encoding="utf-8")
-        with patch("server.main") as run, self.assertRaises(SystemExit):
+        with patch("all_abt_ntu.server.main") as run, self.assertRaises(SystemExit):
             self.call()
         run.assert_not_called()
 
@@ -107,7 +107,7 @@ class ToolConfigTests(unittest.TestCase):
             patch("questionary.select", radio),
             patch("questionary.checkbox", checkbox),
             patch(
-                "cli.tools.commands.tool_names",
+                "all_abt_ntu.cli.tools.commands.tool_names",
                 return_value=["news_search", "mazemap_list_campuses"],
             ),
         ):
@@ -151,7 +151,7 @@ class ToolConfigTests(unittest.TestCase):
             )
 
     def test_disabled_tool_cannot_be_listed_or_called(self):
-        import server
+        from all_abt_ntu import server
 
         instance = server.create_server("public")
 
@@ -186,7 +186,7 @@ class ToolConfigTests(unittest.TestCase):
             patch("questionary.select", radio),
             patch("questionary.checkbox", checkbox),
             patch(
-                "cli.tools.commands.tool_names",
+                "all_abt_ntu.cli.tools.commands.tool_names",
                 return_value=["news_search", "mazemap_get_place"],
             ),
         ):
@@ -233,18 +233,18 @@ class ToolConfigTests(unittest.TestCase):
             patch("questionary.select", radio),
             patch("questionary.checkbox", checkbox),
             patch("questionary.confirm", auth_dialog),
-            patch("cli.tools.commands.tool_names", side_effect=names),
-            patch("cli.tools.commands.ensure_chromium"),
+            patch("all_abt_ntu.cli.tools.commands.tool_names", side_effect=names),
+            patch("all_abt_ntu.cli.tools.commands.ensure_chromium"),
             patch(
-                "shared.credentials.credential_status",
+                "all_abt_ntu.shared.credentials.credential_status",
                 return_value={
                     "credential_error": None,
                     "credentials_configured": False,
                 },
             ),
             patch("builtins.input", return_value="student001"),
-            patch("cli.manage.getpass", return_value="test-password"),
-            patch("cli.manage.save_credentials") as save,
+            patch("all_abt_ntu.cli.manage.getpass", return_value="test-password"),
+            patch("all_abt_ntu.cli.manage.save_credentials") as save,
         ):
             output = self.call("setup")
             auth_dialog.assert_called_once()
@@ -269,9 +269,9 @@ class ToolConfigTests(unittest.TestCase):
             patch("questionary.select", radio),
             patch("questionary.checkbox", checkbox),
             patch("questionary.confirm") as auth_dialog,
-            patch("cli.tools.commands.tool_names", side_effect=names),
-            patch("cli.tools.commands.ensure_chromium"),
-            patch("shared.credentials.credential_status") as status,
+            patch("all_abt_ntu.cli.tools.commands.tool_names", side_effect=names),
+            patch("all_abt_ntu.cli.tools.commands.ensure_chromium"),
+            patch("all_abt_ntu.shared.credentials.credential_status") as status,
         ):
             status.return_value = {
                 "credential_error": None,
@@ -303,8 +303,8 @@ class ToolConfigTests(unittest.TestCase):
             patch("questionary.select", radio),
             patch("questionary.checkbox", checkbox),
             patch("questionary.confirm") as auth_dialog,
-            patch("cli.tools.commands.tool_names", side_effect=names),
-            patch("cli.tools.commands.ensure_chromium"),
+            patch("all_abt_ntu.cli.tools.commands.tool_names", side_effect=names),
+            patch("all_abt_ntu.cli.tools.commands.ensure_chromium"),
         ):
             self.call("setup")
             auth_dialog.assert_not_called()
@@ -324,12 +324,12 @@ class ToolConfigTests(unittest.TestCase):
             patch("questionary.checkbox", checkbox),
             patch("questionary.confirm", auth),
             patch(
-                "cli.tools.commands.tool_names",
+                "all_abt_ntu.cli.tools.commands.tool_names",
                 side_effect=lambda profile: (
                     [] if profile == "public" else ["onestop_upload_attachment"]
                 ),
             ),
-            patch("cli.tools.commands.ensure_chromium"),
+            patch("all_abt_ntu.cli.tools.commands.ensure_chromium"),
         ):
             os.environ.pop("NTU_ONESTOP_UPLOAD_DIR", None)
             output = self.call("setup")
@@ -373,14 +373,15 @@ class ToolConfigTests(unittest.TestCase):
         self.call("tools", "disable", "news")
         self.assertIn("[ ] news ", self.call("tools", "list"))
         self.assertIn("[ ] news_search", self.call("tools", "list", "--all"))
-        with patch("server.main") as run:
+        with patch("all_abt_ntu.server.main") as run:
             self.call()
             select = run.call_args.kwargs["select_disabled_tools"]
             self.assertIn("news_search", select([SimpleNamespace(name="news_search")]))
-        from cli.tools.commands import effective_disabled
+        from all_abt_ntu.cli.tools.commands import effective_disabled
 
         with patch(
-            "cli.tools.commands.tool_names", return_value=["news_search", "news_new"]
+            "all_abt_ntu.cli.tools.commands.tool_names",
+            return_value=["news_search", "news_new"],
         ):
             self.assertTrue(
                 {"news_search", "news_new"}.issubset(
@@ -407,7 +408,9 @@ class ToolConfigTests(unittest.TestCase):
         self.assertIn("[ ] microsoft_auth_start", self.call("tools", "list", "--all"))
 
     def test_explicitly_enabling_personal_family_includes_its_actions(self):
-        with patch("cli.tools.commands.prepare_upload_directory") as prepare:
+        with patch(
+            "all_abt_ntu.cli.tools.commands.prepare_upload_directory"
+        ) as prepare:
             self.call("--profile", "personal", "tools", "enable", "onestop")
             prepare.assert_called_once()
         self.assertIn("onestop_upload_attachment", load_config()["tools"]["enabled"])
@@ -464,12 +467,12 @@ class ToolConfigTests(unittest.TestCase):
             sys.executable,
             "-c",
             "from unittest.mock import patch\n"
-            "from cli.cli import create_app\n"
-            "from services.stars.client.cache import cache_ttl_seconds\n"
+            "from all_abt_ntu.cli.cli import create_app\n"
+            "from all_abt_ntu.services.stars.client.cache import cache_ttl_seconds\n"
             "def show(*args, **kwargs): print('TTL:', cache_ttl_seconds())\n"
-            "with patch('cli.commands.stars.invoke', side_effect=show),\\\n"
-            "     patch('cli.tools.commands.tool_names', side_effect=lambda *_: show() or []),\\\n"
-            "     patch('cli.tools.commands.registered_tools', side_effect=lambda *_: show() or []):\n"
+            "with patch('all_abt_ntu.cli.commands.stars.invoke', side_effect=show),\\\n"
+            "     patch('all_abt_ntu.cli.tools.commands.tool_names', side_effect=lambda *_: show() or []),\\\n"
+            "     patch('all_abt_ntu.cli.tools.commands.registered_tools', side_effect=lambda *_: show() or []):\n"
             "    create_app()(standalone_mode=False)\n",
         ]
         env = {**os.environ}
@@ -499,15 +502,19 @@ class ToolConfigTests(unittest.TestCase):
         self.assertEqual(config_path().read_text(), before)
 
     def test_chromium_install_asks_and_respects_answer(self):
-        from cli.tools.commands import ensure_chromium
+        from all_abt_ntu.cli.tools.commands import ensure_chromium
         from unittest.mock import Mock
         import sys
 
         with (
-            patch("cli.tools.commands.chromium_installed", side_effect=[False, True]),
+            patch(
+                "all_abt_ntu.cli.tools.commands.chromium_installed",
+                side_effect=[False, True],
+            ),
             patch("builtins.input", side_effect=["invalid", ""]),
             patch(
-                "cli.tools.commands.subprocess.run", return_value=Mock(returncode=0)
+                "all_abt_ntu.cli.tools.commands.subprocess.run",
+                return_value=Mock(returncode=0),
             ) as install,
             redirect_stdout(StringIO()),
         ):
@@ -516,28 +523,37 @@ class ToolConfigTests(unittest.TestCase):
                 [sys.executable, "-m", "playwright", "install", "chromium"], check=False
             )
         with (
-            patch("cli.tools.commands.chromium_installed", return_value=False),
+            patch(
+                "all_abt_ntu.cli.tools.commands.chromium_installed", return_value=False
+            ),
             patch("builtins.input", return_value="n"),
-            patch("cli.tools.commands.subprocess.run") as install,
+            patch("all_abt_ntu.cli.tools.commands.subprocess.run") as install,
             redirect_stdout(StringIO()),
         ):
             ensure_chromium()
             install.assert_not_called()
         with (
-            patch("cli.tools.commands.chromium_installed", return_value=True),
+            patch(
+                "all_abt_ntu.cli.tools.commands.chromium_installed", return_value=True
+            ),
             patch("builtins.input") as prompt,
-            patch("cli.tools.commands.subprocess.run") as install,
+            patch("all_abt_ntu.cli.tools.commands.subprocess.run") as install,
         ):
             ensure_chromium()
             prompt.assert_not_called()
             install.assert_not_called()
         with (
-            patch("cli.tools.commands.chromium_installed", return_value=False),
+            patch(
+                "all_abt_ntu.cli.tools.commands.chromium_installed", return_value=False
+            ),
             patch("builtins.input", return_value="y"),
-            patch("cli.tools.commands.subprocess.run", return_value=Mock(returncode=1)),
+            patch(
+                "all_abt_ntu.cli.tools.commands.subprocess.run",
+                return_value=Mock(returncode=1),
+            ),
             redirect_stdout(StringIO()),
         ):
-            from cli.config import ConfigError
+            from all_abt_ntu.cli.config import ConfigError
 
             with self.assertRaisesRegex(ConfigError, "choices were saved"):
                 ensure_chromium()
@@ -550,7 +566,11 @@ class FamilyProtocolTests(unittest.IsolatedAsyncioTestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             env = {**os.environ, "XDG_CONFIG_HOME": directory, "APPDATA": directory}
-            command = [sys.executable, "-c", "from cli.cli import main; main()"]
+            command = [
+                sys.executable,
+                "-c",
+                "from all_abt_ntu.cli.cli import main; main()",
+            ]
             subprocess.run(
                 [*command, "mcp", "tools", "disable", "news"],
                 env=env,

@@ -12,8 +12,8 @@ from jsonschema import Draft202012Validator
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from public_http_server import create_app
-from public_http_server import PublicServer
+from all_abt_ntu.public_http_server import create_app
+from all_abt_ntu.public_http_server import PublicServer
 from tests.faculty.fixtures import fake_get as faculty_get
 from tests.library.fixtures import fake_get as library_get
 from tests.mazemap.fixtures import fake_get as map_get
@@ -84,7 +84,7 @@ def http_client(app=None):
 
 class PublicHTTPTests(unittest.IsolatedAsyncioTestCase):
     async def test_sdk_clients_discovery_calls_schemas_and_resources(self):
-        from application import Application
+        from all_abt_ntu.application import Application
 
         application = Application()
         self.addAsyncCleanup(application.close)
@@ -114,7 +114,10 @@ class PublicHTTPTests(unittest.IsolatedAsyncioTestCase):
             ]:
                 stack.enter_context(patch.object(target, attribute, side_effect=data))
             stack.enter_context(
-                patch("services.stars.tools.academic.fetch_course", return_value=COURSE)
+                patch(
+                    "all_abt_ntu.services.stars.tools.academic.fetch_course",
+                    return_value=COURSE,
+                )
             )
             async with http_client(create_app(application)) as http:
                 for mode in ("auto", "legacy"):
@@ -267,7 +270,7 @@ import importlib.abc
 import sys
 class RejectPersonal(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname in {"keyring", "shared.credentials", "server", "services.library.personal_tools", "services.library.facilities.session"} or fullname.startswith(("services.ntulearn", "services.stars.wish", "playwright", "services.onestop", "services.careeraxis")):
+        if fullname in {"keyring", "all_abt_ntu.shared.credentials", "server", "all_abt_ntu.services.library.personal_tools", "all_abt_ntu.services.library.facilities.session"} or fullname.startswith(("all_abt_ntu.services.ntulearn", "all_abt_ntu.services.stars.wish", "playwright", "all_abt_ntu.services.onestop", "all_abt_ntu.services.careeraxis")):
             raise AssertionError("Hosted entrypoint imported a personal module: " + fullname)
 sys.meta_path.insert(0, RejectPersonal())
 from api.index import app

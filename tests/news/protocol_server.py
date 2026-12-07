@@ -1,7 +1,7 @@
 from unittest.mock import patch
 
-from application import Application
-from server import main
+from all_abt_ntu.application import Application
+from all_abt_ntu.server import main
 from tests.news.fixtures import fake_get
 
 

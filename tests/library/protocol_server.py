@@ -1,9 +1,9 @@
 from unittest.mock import patch
 
-from application import Application
+from all_abt_ntu.application import Application
 from tests.library.fixtures import fake_get
 from tests.library.facility_fixtures import fake_facility_get, fake_schedule
-from server import main
+from all_abt_ntu.server import main
 
 
 if __name__ == "__main__":

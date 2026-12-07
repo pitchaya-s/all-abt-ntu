@@ -10,10 +10,10 @@ from urllib.parse import urlsplit
 
 from mcp import Client
 
-from server import create_server
-from services.outlook.browser.session import OutlookBrowser
-from shared.browser import chromium_installed
-from shared.microsoft.login import microsoft_browser
+from all_abt_ntu.server import create_server
+from all_abt_ntu.services.outlook.browser.session import OutlookBrowser
+from all_abt_ntu.shared.browser import chromium_installed
+from all_abt_ntu.shared.microsoft.login import microsoft_browser
 
 
 MAIL_HOST = "https://outlook.cloud.microsoft"

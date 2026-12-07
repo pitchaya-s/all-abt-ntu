@@ -2,10 +2,10 @@
 
 from unittest.mock import patch
 
-from application import Application
+from all_abt_ntu.application import Application
 from tests.drntu.fixtures import fake_get
 from tests.drntu.oai_fixtures import fake_get as oai_get
-from server import main
+from all_abt_ntu.server import main
 
 
 if __name__ == "__main__":

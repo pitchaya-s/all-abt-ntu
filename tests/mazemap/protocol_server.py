@@ -4,9 +4,9 @@ from unittest.mock import patch
 
 from contextlib import nullcontext
 
-from application import Application
+from all_abt_ntu.application import Application
 from tests.mazemap.fixtures import fake_get
-from server import main
+from all_abt_ntu.server import main
 
 
 if __name__ == "__main__":

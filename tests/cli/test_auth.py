@@ -7,8 +7,8 @@ import unittest
 from unittest.mock import patch
 import warnings
 
-from cli.cli import main
-from shared.credentials import credential_status, read_credentials
+from all_abt_ntu.cli.cli import main
+from all_abt_ntu.shared.credentials import credential_status, read_credentials
 from tests.shared.credential_fixtures import stored_credentials
 
 
@@ -42,7 +42,9 @@ class CredentialCLITests(unittest.TestCase):
             stored_credentials(),
             patch("sys.stdin.isatty", return_value=True),
             patch("builtins.input", return_value="student001") as prompt,
-            patch("cli.manage.getpass", return_value="hidden-test-secret") as password,
+            patch(
+                "all_abt_ntu.cli.manage.getpass", return_value="hidden-test-secret"
+            ) as password,
             patch("typer.confirm", return_value=True),
         ):
             output = self.call("auth", "save")
@@ -59,7 +61,7 @@ class CredentialCLITests(unittest.TestCase):
         with (
             patch("sys.stdin.isatty", return_value=False),
             patch("builtins.input") as prompt,
-            patch("cli.manage.getpass") as password,
+            patch("all_abt_ntu.cli.manage.getpass") as password,
         ):
             with self.assertRaises(SystemExit):
                 self.call("auth", "save")
@@ -70,8 +72,8 @@ class CredentialCLITests(unittest.TestCase):
         with (
             patch("sys.stdin.isatty", return_value=True),
             patch("builtins.input", return_value="student001"),
-            patch("cli.manage.getpass", side_effect=EOFError),
-            patch("cli.manage.save_credentials") as save,
+            patch("all_abt_ntu.cli.manage.getpass", side_effect=EOFError),
+            patch("all_abt_ntu.cli.manage.save_credentials") as save,
         ):
             with self.assertRaises(SystemExit):
                 self.call("auth", "save")
@@ -85,8 +87,8 @@ class CredentialCLITests(unittest.TestCase):
         with (
             patch("sys.stdin.isatty", return_value=True),
             patch("builtins.input", return_value="student001"),
-            patch("cli.manage.getpass", side_effect=echo_fallback),
-            patch("cli.manage.save_credentials") as save,
+            patch("all_abt_ntu.cli.manage.getpass", side_effect=echo_fallback),
+            patch("all_abt_ntu.cli.manage.save_credentials") as save,
         ):
             with self.assertRaises(SystemExit):
                 self.call("auth", "save")
@@ -116,9 +118,9 @@ class CredentialCLITests(unittest.TestCase):
 
     def test_no_command_shows_help_without_credential_prompts(self):
         with (
-            patch("server.main") as server,
+            patch("all_abt_ntu.server.main") as server,
             patch("builtins.input") as prompt,
-            patch("cli.manage.getpass") as password,
+            patch("all_abt_ntu.cli.manage.getpass") as password,
         ):
             self.assertIn("NTU services", self.call())
             server.assert_not_called()

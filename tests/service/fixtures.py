@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import json
 from urllib.parse import parse_qs, urlsplit
 
-from services.campus.client import DIRECTORY
+from all_abt_ntu.services.campus.client import DIRECTORY
 
 
 TYPE_ID = "11111111-1111-4111-8111-111111111111"

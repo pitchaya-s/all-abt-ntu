@@ -6,9 +6,9 @@ from urllib.request import Request
 
 import httpx
 
-from services.stars.client import http
-from services.stars.client.courses import BASE_URL
-from services.stars.client.http import NTURequestError
+from all_abt_ntu.services.stars.client import http
+from all_abt_ntu.services.stars.client.courses import BASE_URL
+from all_abt_ntu.services.stars.client.http import NTURequestError
 
 
 class StarsHTTPTests(unittest.TestCase):
@@ -44,7 +44,7 @@ class StarsHTTPTests(unittest.TestCase):
         with (
             patch.object(http, "_public_client", client),
             patch.object(http, "MIN_REQUEST_INTERVAL_SECONDS", 0),
-            patch("public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+            patch("all_abt_ntu.public_http_client.REQUEST_INTERVAL_SECONDS", 0),
         ):
             self.assertEqual(
                 http._fetch_html_request(self.request(), "fixture"), "<html>ok</html>"
@@ -71,7 +71,7 @@ class StarsHTTPTests(unittest.TestCase):
         with (
             patch.object(http, "_public_client", client),
             patch.object(http, "MIN_REQUEST_INTERVAL_SECONDS", 0),
-            patch("public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+            patch("all_abt_ntu.public_http_client.REQUEST_INTERVAL_SECONDS", 0),
             self.assertRaisesRegex(NTURequestError, "unexpected URL or redirect"),
         ):
             http._fetch_html_request(self.request(), "fixture")
@@ -99,7 +99,7 @@ class StarsHTTPTests(unittest.TestCase):
             patch.object(http, "_public_client", client),
             patch.object(http, "MIN_REQUEST_INTERVAL_SECONDS", 0),
             patch.object(http, "MAX_RETRIES", 1),
-            patch("public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+            patch("all_abt_ntu.public_http_client.REQUEST_INTERVAL_SECONDS", 0),
         ):
             self.assertEqual(
                 http._fetch_html_request(self.request(), "fixture"),
@@ -136,7 +136,7 @@ class StarsHTTPTests(unittest.TestCase):
             patch.object(http, "_public_client", client),
             patch.object(http, "_await_inflight", side_effect=wait_for_flight),
             patch.object(http, "MIN_REQUEST_INTERVAL_SECONDS", 0),
-            patch("public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+            patch("all_abt_ntu.public_http_client.REQUEST_INTERVAL_SECONDS", 0),
             ThreadPoolExecutor(max_workers=2) as pool,
         ):
             first = pool.submit(http._fetch_html_request, self.request(), "fixture")
@@ -169,7 +169,7 @@ class StarsHTTPTests(unittest.TestCase):
             with (
                 patch.object(http, "_public_client", client),
                 patch.object(http, "MIN_REQUEST_INTERVAL_SECONDS", 0),
-                patch("public_http_client.REQUEST_INTERVAL_SECONDS", 0),
+                patch("all_abt_ntu.public_http_client.REQUEST_INTERVAL_SECONDS", 0),
                 self.assertRaisesRegex(NTURequestError, message),
             ):
                 http._fetch_html_request(self.request(), "fixture")

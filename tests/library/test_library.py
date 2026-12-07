@@ -4,9 +4,9 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from services.library import parser
-from services.library.client import LibraryClient
-from services.library.models import LibraryError
+from all_abt_ntu.services.library import parser
+from all_abt_ntu.services.library.client import LibraryClient
+from all_abt_ntu.services.library.models import LibraryError
 from .fixtures import LOCAL, fake_get
 
 
