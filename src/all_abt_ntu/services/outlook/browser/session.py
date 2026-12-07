@@ -20,6 +20,7 @@ from all_abt_ntu.shared.credentials import (
 )
 from all_abt_ntu.shared.errors import OperationError, describe_failure
 from all_abt_ntu.shared.microsoft.login import (
+    APPROVAL_NEXT_STEP,
     AUTHENTICATOR_APPROVAL,
     SIGN_IN_HINT,
     MicrosoftAuthStatus,
@@ -44,6 +45,8 @@ _WORKSPACE_HOSTS = _OUTLOOK_HOSTS | {"to-do.office.com"}
 # The number can render a moment after the approval text, so an approval
 # without one is reported only after this many seconds.
 _NUMBER_GRACE = 3.0
+# How long starting a sign-in waits for the approval prompt or the result.
+_START_WAIT = 20.0
 
 
 class OutlookError(OperationError):
@@ -188,6 +191,7 @@ class OutlookSession:
             method=method,
             approval_number=number,
             prompt=approval_prompt(number),
+            next_step=APPROVAL_NEXT_STEP,
         )
         self._ready.set()
 
@@ -264,7 +268,7 @@ class OutlookSession:
                 )
             ready = self._ready
         with suppress(asyncio.TimeoutError):
-            await asyncio.wait_for(ready.wait(), timeout=10)
+            await asyncio.wait_for(ready.wait(), timeout=_START_WAIT)
         return await self.auth_status()
 
     async def auth_status(self) -> MicrosoftAuthStatus:

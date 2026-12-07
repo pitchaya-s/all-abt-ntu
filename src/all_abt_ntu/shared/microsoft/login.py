@@ -21,6 +21,10 @@ if TYPE_CHECKING:
 
 
 _TIMEOUT_MS = 30_000
+# Seconds for the flow to reach the service or a challenge, and then for the
+# person to answer that challenge.
+_REACH_SECONDS = 60
+_CHALLENGE_SECONDS = 180
 _MICROSOFT = "login.microsoftonline.com"
 _FEDERATION = "loginfs.ntu.edu.sg"
 _IDENTITY_HOSTS = {_MICROSOFT, _FEDERATION}
@@ -87,8 +91,20 @@ class MicrosoftAuthStatus(BaseModel):
         default=None,
         description="What to tell the person while Microsoft waits for their approval.",
     )
+    next_step: str | None = Field(
+        default=None,
+        description="What the assistant does next while the approval is pending.",
+    )
     error: str | None = None
     remembered: bool = False
+
+
+APPROVAL_NEXT_STEP = (
+    "Give the user the prompt now and end your turn; they may not see it while "
+    "you are still calling tools. Call microsoft_auth_status after they say they "
+    f"have approved. The request expires about {_CHALLENGE_SECONDS // 60} minutes "
+    "after it appeared."
+)
 
 
 def approval_prompt(number: str | None) -> str:
@@ -210,9 +226,8 @@ async def sign_in(
     if _https_host(entry_url) not in service_hosts:
         raise MicrosoftLoginError("The sign-in entry URL has an unexpected host.")
     await page.goto(entry_url, wait_until="domcontentloaded", timeout=_TIMEOUT_MS)
-    timeout = 15 if resume_only else (180 if allow_interaction else 60)
-    deadline = time.monotonic() + timeout
-    username_sent = password_sent = False
+    deadline = time.monotonic() + (15 if resume_only else _REACH_SECONDS)
+    username_sent = password_sent = challenged = False
 
     while time.monotonic() < deadline:
         host = _https_host(page.url)
@@ -235,6 +250,10 @@ async def sign_in(
                 raise MicrosoftInteractionRequired(
                     f"{method} is required. {SIGN_IN_HINT}", method=method
                 )
+            if not challenged:
+                # The person gets the whole window from when the challenge appears.
+                challenged = True
+                deadline = time.monotonic() + _CHALLENGE_SECONDS
             if on_challenge is not None:
                 number = (
                     await _approval_number(page, body)
@@ -285,6 +304,13 @@ async def sign_in(
             await _check_form(page, password, host)
             await _check_form(page, submit, host)
             await submit.click()
+        elif (
+            host == _MICROSOFT
+            and not username_sent
+            and await page.locator("#otherTile:visible").count()
+        ):
+            # A saved profile opens on the account picker; ask for the address field.
+            await page.locator("#otherTile").click()
         elif "Stay signed in?" in body and host == _MICROSOFT:
             if remember:
                 stay = page.get_by_role("button", name="Yes", exact=True)

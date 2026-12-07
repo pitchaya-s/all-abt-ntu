@@ -53,6 +53,7 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
         self.profile = MicrosoftProfile(self.credentials.revision)
         self.posts = []
         self.approved = False
+        self.first_page = "address"
         microsoft = "https://login.microsoftonline.com"
 
         async def route_login(route):
@@ -100,10 +101,27 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
             elif url.hostname != "login.microsoftonline.com":
                 await route.abort()
             elif url.path == "/authorize":
+                address = (
+                    '<form method="post" action="/identifier">'
+                    '<input name="loginfmt"><button>Next</button></form>'
+                )
                 await route.fulfill(
                     content_type="text/html",
-                    body='<form method="post" action="/identifier">'
-                    '<input name="loginfmt"><button>Next</button></form>',
+                    body={
+                        "address": address,
+                        # What Microsoft shows first when the profile has signed in before.
+                        "picker": f"""
+                        <h1>Pick an account</h1>
+                        <div role="button" tabindex="0">student@e.ntu.edu.sg</div>
+                        <div id="otherTile" role="button" tabindex="0">Use another account</div>
+                        <script>
+                          document.getElementById('otherTile').onclick = () => {{
+                            document.body.innerHTML = '{address}';
+                          }};
+                        </script>
+                        """,
+                        "unknown": "<h1>A page this flow has not seen</h1>",
+                    }[self.first_page],
                 )
             elif url.path == "/identifier":
                 await route.fulfill(
@@ -196,6 +214,7 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
                         "method",
                         "approval_number",
                         "prompt",
+                        "next_step",
                         "error",
                         "remembered",
                     },
@@ -211,6 +230,8 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
                 pending["prompt"],
                 "Enter 42 in Microsoft Authenticator to approve this sign-in.",
             )
+            self.assertIn("end your turn", pending["next_step"])
+            self.assertIn("microsoft_auth_status after", pending["next_step"])
             self.assertIsNone(pending["error"])
             self.assertNotIn("test-password", str(started.content))
 
@@ -227,6 +248,7 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(finished.structured_content["state"], "signed_in")
             self.assertIsNone(finished.structured_content["approval_number"])
             self.assertIsNone(finished.structured_content["prompt"])
+            self.assertIsNone(finished.structured_content["next_step"])
             inbox = await client.call_tool("outlook_list_inbox", {"limit": 1})
             self.assertFalse(inbox.is_error)
             self.assertEqual(
@@ -239,6 +261,51 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
                 ("login.microsoftonline.com", "/password"),
             ],
         )
+
+    async def test_a_profile_that_opens_on_the_account_picker_reaches_the_prompt(self):
+        self.first_page = "picker"
+        session = OutlookSession()
+        self.addAsyncCleanup(session.close)
+
+        status = await session.start_login()
+
+        self.assertEqual(status.state, "approval_required")
+        self.assertEqual(status.approval_number, "42")
+        self.assertEqual(
+            self.posts,
+            [
+                ("login.microsoftonline.com", "/identifier"),
+                ("login.microsoftonline.com", "/password"),
+            ],
+        )
+
+    async def test_an_unrecognised_page_fails_in_the_time_allowed_to_reach_a_prompt(
+        self,
+    ):
+        self.first_page = "unknown"
+        session = OutlookSession()
+        self.addAsyncCleanup(session.close)
+
+        with patch("all_abt_ntu.shared.microsoft.login._REACH_SECONDS", 1):
+            status = await session.start_login()
+
+        self.assertEqual(status.state, "signed_out")
+        self.assertIn("timed out", status.error)
+        self.assertEqual(self.posts, [])
+
+    async def test_the_approval_window_starts_when_the_prompt_appears(self):
+        session = OutlookSession()
+        self.addAsyncCleanup(session.close)
+
+        with patch("all_abt_ntu.shared.microsoft.login._CHALLENGE_SECONDS", 1):
+            status = await session.start_login()
+            self.assertEqual(status.state, "approval_required")
+            await session.wait_for_login()
+
+        status = await session.auth_status()
+        self.assertEqual(status.state, "signed_out")
+        self.assertIn("timed out", status.error)
+        self.assertIsNone(status.next_step)
 
     async def test_cli_prompts_in_the_terminal_and_mcp_reuses_the_renewed_profile(self):
         with self.profile.own():

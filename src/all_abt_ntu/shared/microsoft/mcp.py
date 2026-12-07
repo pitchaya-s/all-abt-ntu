@@ -10,8 +10,8 @@ INSTRUCTIONS = (
     "Microsoft sign-in uses a shared machine-local browser profile. "
     "Call microsoft_auth_start only when the user asks to sign in. "
     "If it returns approval_required, give the user its prompt, including approval_number "
-    "when present, so they can approve in Microsoft Authenticator on their phone. "
-    "Then call microsoft_auth_status, which waits briefly for the result. "
+    "when present, and end your turn so they can approve in Microsoft Authenticator on their phone. "
+    "Call microsoft_auth_status after they reply; it waits briefly for the result. "
     "If it returns signing_in, call microsoft_auth_status for the prompt. "
     "Other verification methods cannot be completed here; report the method and error. "
     "Never ask for a password or verification code, and keep them out of chat and MCP arguments. "
@@ -34,7 +34,7 @@ def register_tools(registrar: ToolRegistrar) -> None:
         ),
     )
     async def start(remember: bool = False) -> MicrosoftAuthStatus:
-        """Start Microsoft sign-in. An Authenticator approval is returned as a prompt and number for the user."""
+        """Start Microsoft sign-in. On approval_required, give the user the prompt and number, then end your turn."""
         return await session.start_login(remember=remember)
 
     @registrar.tool(
@@ -46,7 +46,7 @@ def register_tools(registrar: ToolRegistrar) -> None:
         ),
     )
     async def status() -> MicrosoftAuthStatus:
-        """Report the Microsoft sign-in state and any approval prompt, waiting briefly while sign-in is in progress."""
+        """Report the Microsoft sign-in state, waiting briefly while it is in progress. After approval_required, call it once the user says they approved."""
         await session.wait_for_progress(_STATUS_WAIT)
         return await session.auth_status()
 
