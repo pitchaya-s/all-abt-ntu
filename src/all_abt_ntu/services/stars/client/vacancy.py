@@ -5,12 +5,10 @@ from datetime import datetime, timedelta, timezone
 from threading import Lock
 import time
 from typing import Any
-from urllib.parse import urlencode
-from urllib.request import Request
 
 from ..runtime import scoped_cache
 from .cache import cache_ttl_seconds, CACHE_TTL_SECONDS, MAX_CACHE_ENTRIES
-from .http import USER_AGENT, NTURequestError, _fetch_html_request
+from .http import NTURequestError, _fetch_html_request, form_request
 from .validation import _academic_term, validate_course_code
 from ..parser import NTUPageError, parse_course_vacancies
 
@@ -49,17 +47,10 @@ def get_course_vacancies(
         if from_cache and cached is not None:
             result = deepcopy(cached[1])
         else:
-            request = Request(
-                VACANCY_URL,
-                data=urlencode({"subj": code}).encode(),
-                headers={
-                    "User-Agent": USER_AGENT,
-                    "Accept": "text/html",
-                    "Content-Type": "application/x-www-form-urlencoded",
-                    "Referer": VACANCY_FORM_URL,
-                },
+            html = _fetch_html_request(
+                form_request(VACANCY_URL, {"subj": code}, VACANCY_FORM_URL),
+                f"vacancies for {code}",
             )
-            html = _fetch_html_request(request, f"vacancies for {code}")
             try:
                 result = parse_course_vacancies(html, code)
             except NTUPageError as error:

@@ -67,13 +67,6 @@ class ServiceClient:
             query_text(query).casefold(),
             query_text(location_contains).casefold(),
         )
-        if (
-            type(limit) is not int
-            or not 1 <= limit <= 100
-            or type(offset) is not int
-            or offset < 0
-        ):
-            raise ServiceError("Use limit 1–100 and a non-negative offset.")
         if type_id is not None or category_id is not None:
             filters = self.list_filters(refresh)
             if type_id is not None:

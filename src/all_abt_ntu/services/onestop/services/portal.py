@@ -262,12 +262,7 @@ class PortalService:
         self, field_name: str, value: Annotated[str, Field(max_length=10000)]
     ) -> ActionResult:
         "Update one displayed editable own-profile field through its native inline editor. Copy field_name from get_profile; bio addresses the live-profile description. Read-only, hidden and password fields are not editable. The server's field validation and permissions apply."
-        if (
-            not isinstance(field_name, str)
-            or not isinstance(value, str)
-            or len(value) > 10000
-            or "\0" in value
-        ):
+        if "\0" in value:
             raise OneStopError(
                 "Supply a visible profile field name and a value up to 10,000 characters."
             )
@@ -337,8 +332,6 @@ class PortalService:
 
     def set_notifications(self, enabled: bool) -> ActionResult:
         "Enable or disable your ServiceNow notification preference. Reads the current setting first; an already matching value is unchanged."
-        if type(enabled) is not bool:
-            raise OneStopError("enabled must be a boolean.")
         return self.session.workflow(self._set_notifications, enabled)
 
     def _set_notifications(self, session, revision, enabled):

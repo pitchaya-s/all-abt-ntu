@@ -7,6 +7,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import ValidationError, validate_call
 from all_abt_ntu.mcp_adapters.tools import translate_errors
 
 from all_abt_ntu.services.faculty import parser
@@ -102,8 +103,11 @@ class FacultyTests(unittest.TestCase):
             dict(interest_id="not an ID"),
             dict(interest_id="33333333-3333-4333-8333-333333333333"),
         ]:
-            with self.subTest(args=args), self.assertRaises(FacultyError):
-                self.client.search(**args)
+            with (
+                self.subTest(args=args),
+                self.assertRaises((FacultyError, ValidationError)),
+            ):
+                validate_call(self.client.search)(**args)
         self.assertTrue(
             all(call.args[0] == DIRECTORY for call in self.fetch.call_args_list)
         )

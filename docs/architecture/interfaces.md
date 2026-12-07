@@ -10,6 +10,8 @@ The CLI and MCP expose different interfaces to the same service clients and oper
 2. An MCP client calls a registered tool. The server validates its inputs, applies the tool's policy and passes the call to the same service logic.
 3. Service clients and workflows handle the upstream request, parsing, models and any applicable cache. Both synchronous and asynchronous operations are supported.
 
+Both interfaces validate a call against the operation's annotations before it runs. An operation therefore states a constraint once, in its signature, and checks in its body only what an annotation cannot express, such as control characters or a URL's host.
+
 ## Resource ownership
 
 The CLI closes connections when the command finishes. A local MCP server can reuse connections while it runs and closes them when it stops. See the [service guides](../services/index.md) for session and cache behavior.

@@ -4,10 +4,10 @@ import time
 from copy import deepcopy
 from datetime import datetime, timezone
 from threading import Lock
-from urllib.parse import urlencode
-from urllib.request import Request
 
 import httpx
+
+from all_abt_ntu.shared.errors import InvalidInput
 
 from ..parser import (
     CourseUnavailable,
@@ -17,7 +17,13 @@ from ..parser import (
 )
 from ..runtime import scoped_cache
 from .cache import cache_ttl_seconds, CACHE_TTL_SECONDS, MAX_CACHE_ENTRIES
-from .http import USER_AGENT, NTURequestError, _fetch_html_request
+from .http import (
+    USER_AGENT,
+    NTURequestError,
+    PageRequest,
+    _fetch_html_request,
+    form_request,
+)
 from .validation import _academic_term, validate_course_code
 
 _cache_lock = Lock()
@@ -43,17 +49,7 @@ def _post_exam_form(
     referer: str,
     description: str,
 ) -> str:
-    request = Request(
-        url,
-        data=urlencode(fields).encode(),
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "text/html",
-            "Content-Type": "application/x-www-form-urlencoded",
-            "Referer": referer,
-        },
-    )
-    return _fetch_html_request(request, description, client)
+    return _fetch_html_request(form_request(url, fields, referer), description, client)
 
 
 def _fetch_exam_html(course_code: str, academic_year: int | None, semester: str | None):
@@ -62,12 +58,10 @@ def _fetch_exam_html(course_code: str, academic_year: int | None, semester: str 
         follow_redirects=False,
         headers={"User-Agent": USER_AGENT, "Accept": "text/html"},
     ) as client:
-        landing_request = Request(
-            UNDERGRAD_EXAM_FORM_URL,
-            headers={"User-Agent": USER_AGENT, "Accept": "text/html"},
-        )
         landing_html = _fetch_html_request(
-            landing_request, "undergraduate exam timetable form", client
+            PageRequest(UNDERGRAD_EXAM_FORM_URL),
+            "undergraduate exam timetable form",
+            client,
         )
         if (
             "General Access" not in landing_html
@@ -148,11 +142,11 @@ def get_undergraduate_exam_schedule(
     elif academic_year is not None and semester is not None:
         academic_year, semester_text, _ = _academic_term(academic_year, semester)
         if semester_text not in {"1", "2"}:
-            raise ValueError(
+            raise InvalidInput(
                 "Undergraduate exam timetables are available for semester 1 or 2, not Special Term."
             )
     else:
-        raise ValueError(
+        raise InvalidInput(
             "Provide both academic_year and semester, or neither for the latest published exam term."
         )
 

@@ -59,12 +59,6 @@ class NewsClient:
     ) -> SearchResults:
         "Search public NTU news by keyword and optional category, sorted latest or oldest. Omit query to browse. Copy category_id from news_list_categories. Returns titles, dates, URLs and summaries where supplied; pages start at 1 with up to ten stories. Follow next_page, then pass a story URL to news_get_article."
         query = query_text(query)
-        if (
-            type(page) is not int
-            or not 1 <= page <= 10000
-            or sort not in ("latest", "oldest")
-        ):
-            raise NewsError("Use page 1–10000 and sort latest or oldest.")
         if category_id is not None:
             category_id = str(UUID(category_id))
             if category_id not in {
@@ -92,12 +86,5 @@ class NewsClient:
             raise NewsError(
                 "Use an https://www.ntu.edu.sg/news/detail/ article URL returned by news_search."
             )
-        if (
-            type(offset) is not int
-            or offset < 0
-            or type(max_chars) is not int
-            or not 1 <= max_chars <= 50000
-        ):
-            raise NewsError("Use a non-negative offset and max_chars 1–50000.")
         with self.http.parsed_response(url, refresh) as (body, snapshot):
             return parser.article(body, snapshot, offset, max_chars)

@@ -5,12 +5,10 @@ from datetime import datetime, timezone
 from threading import Lock
 import time
 from typing import Literal
-from urllib.parse import urlencode
-from urllib.request import Request
 
 from ..runtime import scoped_cache
 from .cache import cache_ttl_seconds, CACHE_TTL_SECONDS, MAX_CACHE_ENTRIES
-from .http import USER_AGENT, NTURequestError, _fetch_html_request
+from .http import NTURequestError, _fetch_html_request, form_request
 from .validation import _academic_term, validate_course_code
 from ..domain import Course
 from ..parser import (
@@ -39,7 +37,8 @@ COURSE_CONTENT_FORM_URL = "https://wish.wis.ntu.edu.sg/webexe/owa/aus_subj_cont.
 def _fetch_html(
     acadsem: str, course_code: str, *, study_mode: str = "F"
 ) -> tuple[str, str]:
-    form = urlencode(
+    request = form_request(
+        BASE_URL,
         {
             "acadsem": acadsem,
             "r_course_yr": "",
@@ -48,17 +47,8 @@ def _fetch_html(
             "boption": "Search",
             # This is the hidden value in NTU's public form; no credentials are sent.
             "staff_access": "true",
-        }
-    ).encode()
-    request = Request(
-        BASE_URL,
-        data=form,
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "text/html",
-            "Content-Type": "application/x-www-form-urlencoded",
-            "Referer": SCHEDULE_FORM_URL,
         },
+        SCHEDULE_FORM_URL,
     )
     return _fetch_html_request(request, f"class schedule for {course_code}"), BASE_URL
 
@@ -66,7 +56,8 @@ def _fetch_html(
 def _fetch_course_content_html(
     year: int, semester: str, course_code: str
 ) -> tuple[str, str]:
-    form = urlencode(
+    request = form_request(
+        COURSE_CONTENT_URL,
         {
             "acad": year,
             "semester": semester,
@@ -74,17 +65,8 @@ def _fetch_course_content_html(
             "r_course_yr": "",
             "r_subj_code": course_code,
             "boption": "Search",
-        }
-    ).encode()
-    request = Request(
-        COURSE_CONTENT_URL,
-        data=form,
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "text/html",
-            "Content-Type": "application/x-www-form-urlencoded",
-            "Referer": COURSE_CONTENT_FORM_URL,
         },
+        COURSE_CONTENT_FORM_URL,
     )
     return _fetch_html_request(
         request, f"course content for {course_code}"

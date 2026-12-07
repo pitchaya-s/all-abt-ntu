@@ -3,21 +3,19 @@
 import re
 import time
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from threading import RLock, get_ident
+from threading import get_ident
 from urllib.parse import urlencode, urlsplit
 
-from all_abt_ntu.shared.browser import IdleRelease
+from all_abt_ntu.shared.browser import PinnedBrowser
 from all_abt_ntu.shared.credentials import (
     CredentialError,
     credential_status,
     read_credentials,
 )
-from all_abt_ntu.shared.errors import OperationError
 
 from .models import AuthStatus, OneStopError
 
@@ -155,47 +153,48 @@ def page_url(page_id, params):
     )
 
 
-class OneStopSession:
+class OneStopSession(PinnedBrowser):
+    _thread_name = "onestop"
+
     def __init__(self):
-        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="onestop")
-        self._lock = RLock()
-        self._closed = False
-        self._playwright = self._browser = self._context = self._page = None
+        super().__init__()
         self._revision = None
         self._verified = False
         self._last_verified = None
-        self._login_not_before = self._last_request = 0.0
+        self._login_not_before = 0.0
         self._cache = OrderedDict()
         self._drafts = {}
         self._checkouts = {}
         self._worker_id = None
-        self._idle = IdleRelease(lambda: self._executor.submit(self._dispose_if_idle))
 
-    def _dispose_if_idle(self):
-        if self._idle.expired():
-            self._dispose()
+    def _closed_error(self):
+        return OneStopError("The One Stop session is closed; restart the MCP server.")
+
+    def _failure(self, error):
+        # Playwright exceptions can embed login arguments and authenticated URLs.
+        return OneStopError(
+            "One Stop returned an unexpected page or the connection failed; retry later."
+        )
+
+    def _launch_failure(self, error):
+        return OneStopError(
+            "One Stop could not start Playwright Chromium. Install the personal extra and "
+            "the Chromium build matching this environment with `ntu cli setup` or your "
+            "environment's `playwright install chromium` command."
+        )
+
+    def _pending_work(self):
+        # A prepared request or checkout still waits for the person's decision.
+        now = time.monotonic()
+        return any(now <= draft.deadline for draft in self._drafts.values()) or any(
+            now <= entry["deadline"] for entry in self._checkouts.values()
+        )
 
     def _run(self, function, *args):
         if get_ident() == self._worker_id:
             return function(*args)
-        with self._lock:
-            if self._closed:
-                raise OneStopError(
-                    "The One Stop session is closed; restart the MCP server."
-                )
-            future = self._executor.submit(
-                copy_context().run, self._invoke, function, args
-            )
-        self._idle.touch()
-        try:
-            return future.result()
-        except OperationError:
-            raise
-        except Exception:
-            # Playwright exceptions can embed login arguments and authenticated URLs.
-            raise OneStopError(
-                "One Stop returned an unexpected page or the connection failed; retry later."
-            ) from None
+        # Carry the caller's settings, time budget and download limits across.
+        return super()._run(copy_context().run, self._invoke, function, args)
 
     def _invoke(self, function, args):
         self._worker_id = get_ident()
@@ -226,28 +225,12 @@ class OneStopSession:
         self._cache.clear()
 
     def _dispose(self):
-        for resource, method in ((self._browser, "close"), (self._playwright, "stop")):
-            if resource:
-                try:
-                    getattr(resource, method)()
-                except Exception:
-                    pass
-        self._playwright = self._browser = self._context = self._page = None
+        super()._dispose()
         self._verified = False
         self._last_verified = None
         self._cache.clear()
         self._drafts.clear()
         self._checkouts.clear()
-
-    def close(self):
-        self._idle.cancel()
-        with self._lock:
-            if not self._closed:
-                self._closed = True
-                try:
-                    self._executor.submit(self._dispose).result()
-                finally:
-                    self._executor.shutdown()
 
     def _credentials(self):
         try:
@@ -293,24 +276,6 @@ class OneStopSession:
             session_verified=self._verified,
             last_verified_at=self._last_verified,
         )
-
-    def _open(self):
-        if self._browser:
-            return
-        try:
-            from playwright.sync_api import sync_playwright
-
-            self._playwright = sync_playwright().start()
-            self._browser = self._playwright.chromium.launch(headless=True)
-            self._context = self._browser.new_context()
-            self._page = self._context.new_page()
-        except Exception:
-            self._dispose()
-            raise OneStopError(
-                "One Stop could not start Playwright Chromium. Install the personal extra and "
-                "the Chromium build matching this environment with `ntu cli setup` or your "
-                "environment's `playwright install chromium` command."
-            ) from None
 
     def _logged_in(self):
         u = urlsplit(self._page.url)
@@ -428,8 +393,7 @@ class OneStopSession:
         if not self._verified:
             self._login(credentials)
         for attempt in range(2):
-            time.sleep(max(0, 0.5 - (time.monotonic() - self._last_request)))
-            self._last_request = time.monotonic()
+            self._pace()
             response = self._page.goto(url, wait_until="networkidle", timeout=30000)
             if response is not None and response.status >= 400:
                 raise OneStopError(

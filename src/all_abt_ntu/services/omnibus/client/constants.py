@@ -10,7 +10,6 @@ _ALLOWED_HOSTS = frozenset({"apps.ntu.edu.sg"})
 _ROUTE_CODES = CAMPUS_ROUTES + LTA_SERVICES
 _STOP_CACHE_TTL_SECONDS = 300
 _MAX_RESPONSE_BYTES = 8_000_000
-_MAX_REDIRECTS = 5
 _MAX_ATTEMPTS = 2
 _ASSETS = (
     "/NTUOmnibus/scripts/CampusShuttle_MUI.controller.js",

@@ -33,13 +33,6 @@ async def read_file_content(
     "Read an attachment inline as text: PDF, DOCX, PPTX, XLSX and UTF text/code. Get attachment_id from ntulearn_get_content_attachments. Reports truncation; no OCR, image interpretation or external LTI downloads. Temporary files are removed."
     async with client.session.operation():
         content_id, attachment_id = identifier(content_id), identifier(attachment_id)
-        if (
-            type(max_chars) is not int
-            or not 1 <= max_chars <= 100000
-            or type(max_pages) is not int
-            or not 1 <= max_pages <= 50
-        ):
-            raise LearnError("max_chars must be 1–100000 and max_pages must be 1–50.")
         scan = Scan(20)
         course_id = (await resolve_course_ids(client, scan, [course_id]))[0]
         attachment = None
@@ -114,13 +107,6 @@ async def download_course(
     "Recursively save readable Blackboard attachments under destination/course_id with content folder names and stable file IDs. Creates local directories, skips existing regular files, rejects symlinks and never overwrites. Batch limits and denied/external content are reported in issues. NTULearn is never modified."
     async with client.session.operation():
         bounds(max_depth, max_nodes)
-        if (
-            type(max_files) is not int
-            or not 1 <= max_files <= 500
-            or type(max_total_mb) is not int
-            or not 1 <= max_total_mb <= 500
-        ):
-            raise LearnError("max_files and max_total_mb must be between 1 and 500.")
         scan = Scan(max_requests)
         course_id = (await resolve_course_ids(client, scan, [course_id], refresh))[0]
         base = download_path(destination)

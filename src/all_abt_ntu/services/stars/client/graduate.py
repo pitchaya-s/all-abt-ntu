@@ -4,11 +4,10 @@ from copy import deepcopy
 from threading import Lock
 import time
 from urllib.parse import urlencode
-from urllib.request import Request
 
 from ..runtime import scoped_cache
 from .cache import cache_ttl_seconds, CACHE_TTL_SECONDS, MAX_CACHE_ENTRIES
-from .http import USER_AGENT, NTURequestError, _fetch_html_request
+from .http import NTURequestError, PageRequest, _fetch_html_request
 from .validation import validate_course_code
 from ..parser import CourseUnavailable, NTUPageError, parse_graduate_course_page
 
@@ -35,10 +34,9 @@ def get_graduate_course_schedule(course_code: str) -> dict[str, object]:
 
     query = urlencode({"bOption": "Next", "choiceSubj": code})
     source_url = f"{GRADUATE_SCHEDULE_URL}?{query}"
-    request = Request(
-        source_url, headers={"User-Agent": USER_AGENT, "Accept": "text/html"}
+    html = _fetch_html_request(
+        PageRequest(source_url), f"graduate class schedule for {code}"
     )
-    html = _fetch_html_request(request, f"graduate class schedule for {code}")
     try:
         result = parse_graduate_course_page(html, code)
     except CourseUnavailable as error:

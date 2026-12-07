@@ -20,6 +20,8 @@ def main() -> int:
             "--no-error-summary",
             "--no-pretty",
             "--no-color-output",
+            # Most service code is unannotated; without this mypy skips it.
+            "--check-untyped-defs",
             "src",
         ],
         cwd=ROOT,

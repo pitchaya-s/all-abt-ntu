@@ -186,6 +186,104 @@ def schedule_host_retry(url, response, *, fallback, may_retry, retry_limit):
     return retry
 
 
+class RejectedResponse(Exception):
+    """Why a response was refused. Each service words its own message.
+
+    `reason` is "url", "redirect" (no Location), "redirects" (too many),
+    "content_type" or "size".
+    """
+
+    def __init__(self, reason, content_type=None):
+        super().__init__(reason)
+        self.reason = reason
+        self.content_type = content_type
+
+
+def read_response(
+    client,
+    url,
+    *,
+    hosts,
+    max_bytes,
+    timeout,
+    retry_fallback,
+    may_retry,
+    retry_limit,
+    content_types=None,
+    error_bodies=False,
+    method="GET",
+    content=None,
+    headers=None,
+):
+    """Follow redirects within `hosts` and read one size-limited response.
+
+    Returns (status, headers, body, retry). A response with status 400 or
+    above records the host's cooldown; its body is read only with
+    `error_bodies`, and never when `retry` says to try again.
+    """
+    current_url = url
+    for _ in range(MAX_REDIRECTS + 1):
+        if not allowed_https_url(current_url, hosts):
+            raise RejectedResponse("url")
+        with (
+            host_request_slot(current_url),
+            client.stream(
+                method,
+                current_url,
+                content=content,
+                headers=headers,
+                timeout=request_timeout(timeout),
+            ) as response,
+        ):
+            status = response.status_code
+            if status in REDIRECT_STATUS:
+                location = response.headers.get("location")
+                if not location:
+                    raise RejectedResponse("redirect")
+                current_url = urljoin(current_url, location)
+                if not allowed_https_url(current_url, hosts):
+                    raise RejectedResponse("url")
+                if status in {301, 302, 303} and method not in {"GET", "HEAD"}:
+                    method, content = "GET", None
+                    headers = {
+                        name: value
+                        for name, value in (headers or {}).items()
+                        if name.casefold() not in {"content-length", "content-type"}
+                    }
+                continue
+
+            if status >= 400:
+                retry = schedule_host_retry(
+                    current_url,
+                    response,
+                    fallback=retry_fallback,
+                    may_retry=may_retry,
+                    retry_limit=retry_limit,
+                )
+                if retry or not error_bodies:
+                    return status, response.headers, b"", retry
+            elif content_types is not None:
+                content_type = (
+                    response.headers.get("content-type", "")
+                    .split(";", 1)[0]
+                    .strip()
+                    .lower()
+                )
+                if content_type not in content_types:
+                    raise RejectedResponse("content_type", content_type)
+            length = response.headers.get("content-length")
+            if length and length.isdigit() and int(length) > max_bytes:
+                raise RejectedResponse("size")
+            body = bytearray()
+            for chunk in response.iter_bytes():
+                remaining_time()
+                if len(body) + len(chunk) > max_bytes:
+                    raise RejectedResponse("size")
+                body.extend(chunk)
+            return status, response.headers, bytes(body), False
+    raise RejectedResponse("redirects")
+
+
 class _Redirects:
     def __init__(self, hosts):
         self.hosts = frozenset(host.lower() for host in hosts)
@@ -354,62 +452,39 @@ class PublicHTTPClient:
         )
 
     def _request_chain(self, url, attempt):
-        current_url = url
-        for _ in range(MAX_REDIRECTS + 1):
-            self.redirects.validate(current_url)
-            with (
-                host_request_slot(current_url),
-                self.client.stream(
-                    "GET", current_url, timeout=request_timeout(self._timeout)
-                ) as response,
-            ):
-                if response.status_code in REDIRECT_STATUS:
-                    location = response.headers.get("location")
-                    if not location:
-                        raise PublicRequestError(
-                            f"{self.service} returned an incomplete redirect; retrieval stopped."
-                        )
-                    current_url = urljoin(current_url, location)
-                    self.redirects.validate(current_url)
-                    continue
+        try:
+            status, _, body, retry = read_response(
+                self.client,
+                url,
+                hosts=self.redirects.hosts,
+                content_types=self.content_types,
+                max_bytes=MAX_RESPONSE_BYTES,
+                timeout=self._timeout,
+                retry_fallback=1.0,
+                may_retry=attempt + 1 < MAX_ATTEMPTS,
+                retry_limit=self._max_retry_delay,
+            )
+        except RejectedResponse as rejected:
+            raise self._rejection(rejected) from None
+        return status, body, retry
 
-                headers = response.headers
-                status = response.status_code
-                if status >= 400:
-                    retry = schedule_host_retry(
-                        current_url,
-                        response,
-                        fallback=1.0,
-                        may_retry=attempt + 1 < MAX_ATTEMPTS,
-                        retry_limit=self._max_retry_delay,
-                    )
-                    return status, b"", retry
-                content_type = (
-                    headers.get("content-type", "").split(";", 1)[0].strip().lower()
-                )
-                if content_type not in self.content_types:
-                    raise PublicRequestError(
-                        f"{self.service} returned an unexpected content type; no data was inferred.",
-                        content_type=content_type,
-                    )
-                length = headers.get("content-length")
-                if length and length.isdigit() and int(length) > MAX_RESPONSE_BYTES:
-                    raise PublicRequestError(
-                        f"{self.service} response exceeded the 8 MB safety limit.",
-                        response_too_large=True,
-                    )
-                body = bytearray()
-                for chunk in response.iter_bytes():
-                    remaining_time()
-                    if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
-                        raise PublicRequestError(
-                            f"{self.service} response exceeded the 8 MB safety limit.",
-                            response_too_large=True,
-                        )
-                    body.extend(chunk)
-                return status, bytes(body), False
-        raise PublicRequestError(
-            f"{self.service} returned too many redirects; retrieval stopped."
+    def _rejection(self, rejected):
+        if rejected.reason == "content_type":
+            return PublicRequestError(
+                f"{self.service} returned an unexpected content type; no data was inferred.",
+                content_type=rejected.content_type,
+            )
+        if rejected.reason == "size":
+            return PublicRequestError(
+                f"{self.service} response exceeded the 8 MB safety limit.",
+                response_too_large=True,
+            )
+        return PublicRequestError(
+            {
+                "url": "The public service returned an unexpected URL or redirect; retrieval stopped.",
+                "redirect": f"{self.service} returned an incomplete redirect; retrieval stopped.",
+                "redirects": f"{self.service} returned too many redirects; retrieval stopped.",
+            }[rejected.reason]
         )
 
     def close(self):

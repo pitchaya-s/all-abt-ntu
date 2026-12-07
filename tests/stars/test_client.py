@@ -46,7 +46,7 @@ class ClientTests(unittest.TestCase):
         fields = dict(part.split("=", 1) for part in request.data.decode().split("&"))
         self.assertEqual(html, "page")
         self.assertEqual(source_url, courses.BASE_URL)
-        self.assertEqual(request.full_url, courses.BASE_URL)
+        self.assertEqual(request.url, courses.BASE_URL)
         self.assertEqual(fields["acadsem"], "2026%3B1")
         self.assertEqual(fields["r_subj_code"], "ZZ0001")
         self.assertEqual(fields["r_search_type"], "F")

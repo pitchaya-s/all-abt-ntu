@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 from jsonschema import Draft202012Validator
 from mcp import Client
 from mcp.server import MCPServer
+from pydantic import ValidationError, validate_call
 
 from all_abt_ntu.services.careeraxis import mcp as mcp_server, parser
 from all_abt_ntu.services.careeraxis.client import CareerAxisClient
@@ -73,8 +74,8 @@ class ClientTests(unittest.TestCase):
 
     def test_invalid_searches_and_malformed_empty_sources_fail_explicitly(self):
         for query in ("x\n", "x" * 201):
-            with self.assertRaises(CareerAxisError):
-                self.client.search_opportunities(query)
+            with self.assertRaises((CareerAxisError, ValidationError)):
+                validate_call(self.client.search_opportunities)(query)
         with self.assertRaises(CareerAxisError):
             self.client.search_section("events", current_opportunities_only=True)
         with self.assertRaises(CareerAxisError):

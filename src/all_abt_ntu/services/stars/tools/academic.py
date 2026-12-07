@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import Annotated, Any, Literal, cast
 
-from all_abt_ntu.shared.errors import OperationError
+from all_abt_ntu.shared.errors import InvalidInput, OperationError
 from pydantic import BaseModel, Field, model_validator
 
 from ..compact import exam_fields, graduate_fields, session_fields, timetable_fields
@@ -146,13 +146,6 @@ class TimeSlot(BaseModel):
         return self
 
 
-def _load_course(course_code: str, academic_year: int, semester: Semester) -> Course:
-    try:
-        return fetch_course(course_code, academic_year, semester)
-    except ValueError as error:
-        raise OperationError(str(error)) from error
-
-
 def _schedule_complete(sessions: tuple[Any, ...] | list[Any]) -> bool:
     return all(
         session.lesson_type is not None
@@ -217,19 +210,16 @@ def search_courses(
     offset: Annotated[int, Field(ge=0)] = 0,
 ) -> SearchCoursesResult:
     """Search NTU's public undergraduate Class Schedule by partial code or title keywords. Returns course codes, names and AUs for the requested term and study mode. Use offset/limit to page through matches, then stars_get_course_metadata or stars_get_course_indexes for details. This is not a graduate or all-catalogue search."""
-    try:
-        return fetch_course_search(
-            query, academic_year, semester, study_mode, limit, offset
-        )
-    except ValueError as error:
-        raise OperationError(str(error)) from error
+    return fetch_course_search(
+        query, academic_year, semester, study_mode, limit, offset
+    )
 
 
 def get_course_metadata(
     course_code: str, academic_year: int, semester: Semester
 ) -> CourseMetadataResult:
     """Get course name, AUs, prerequisites, description, and term metadata."""
-    course = _load_course(course_code, academic_year, semester)
+    course = fetch_course(course_code, academic_year, semester)
     return cast(CourseMetadataResult, course_metadata(course))
 
 
@@ -286,77 +276,71 @@ def get_prerequisite_tree(
     The before branch follows the course's prerequisite rules; the after branch finds courses
     that depend on it in the selected term. The center course is treated as completed for eligibility.
     """
-    try:
-        code = validate_course_code(course_code)
-        if completed_courses is not None and len(completed_courses) > 100:
-            raise ValueError("completed_courses may contain at most 100 course codes.")
-        completed = (
-            {
-                validate_course_code(completed_code)
-                for completed_code in completed_courses
-            }
-            if completed_courses is not None
-            else None
-        )
-        if only_eligible and completed is None:
-            raise ValueError("Provide completed_courses when only_eligible is true.")
-        snapshot = fetch_teaching_snapshot(academic_year, semester)
-        unavailable_codes: set[str] = set()
+    code = validate_course_code(course_code)
+    if completed_courses is not None and len(completed_courses) > 100:
+        raise InvalidInput("completed_courses may contain at most 100 course codes.")
+    completed = (
+        {validate_course_code(completed_code) for completed_code in completed_courses}
+        if completed_courses is not None
+        else None
+    )
+    if only_eligible and completed is None:
+        raise InvalidInput("Provide completed_courses when only_eligible is true.")
+    snapshot = fetch_teaching_snapshot(academic_year, semester)
+    unavailable_codes: set[str] = set()
 
-        def fetch_off_term_course(course_code_to_fetch: str) -> Course | None:
-            try:
-                metadata = fetch_course_prerequisite_metadata(
-                    course_code_to_fetch, snapshot.academic_year, snapshot.semester
-                )
-            except NTURequestError:
-                unavailable_codes.add(course_code_to_fetch)
-                return None
-            raw_text = metadata.get("prerequisite")
-            details = {"prerequisite": raw_text} if isinstance(raw_text, str) else {}
-            return Course(
-                course_code=course_code_to_fetch,
-                course_name=str(metadata.get("course_name") or course_code_to_fetch),
-                au=cast(float | None, metadata.get("au")),
-                details=details,
-                indexes={},
-                source_url=cast(str | None, metadata.get("source_url")),
-                retrieved_at=cast(str | None, metadata.get("retrieved_at")),
+    def fetch_off_term_course(course_code_to_fetch: str) -> Course | None:
+        try:
+            metadata = fetch_course_prerequisite_metadata(
+                course_code_to_fetch, snapshot.academic_year, snapshot.semester
             )
+        except NTURequestError:
+            unavailable_codes.add(course_code_to_fetch)
+            return None
+        raw_text = metadata.get("prerequisite")
+        details = {"prerequisite": raw_text} if isinstance(raw_text, str) else {}
+        return Course(
+            course_code=course_code_to_fetch,
+            course_name=str(metadata.get("course_name") or course_code_to_fetch),
+            au=cast(float | None, metadata.get("au")),
+            details=details,
+            indexes={},
+            source_url=cast(str | None, metadata.get("source_url")),
+            retrieved_at=cast(str | None, metadata.get("retrieved_at")),
+        )
 
-        extra_courses, failed_codes, not_loaded_codes, catalog_truncated = (
-            collect_prerequisite_courses(
-                code,
-                snapshot.courses,
-                max_depth=prerequisite_depth,
-                max_nodes=max_nodes,
-                include_corequisites=include_corequisites,
-                fetch_course=fetch_off_term_course,
-            )
+    extra_courses, failed_codes, not_loaded_codes, catalog_truncated = (
+        collect_prerequisite_courses(
+            code,
+            snapshot.courses,
+            max_depth=prerequisite_depth,
+            max_nodes=max_nodes,
+            include_corequisites=include_corequisites,
+            fetch_course=fetch_off_term_course,
         )
-        unavailable_codes.update(failed_codes)
-        return cast(
-            PrerequisiteTreeResult,
-            build_prerequisite_tree(
-                code,
-                snapshot.courses,
-                prerequisite_courses=extra_courses,
-                unavailable_prerequisite_codes=unavailable_codes,
-                not_loaded_prerequisite_codes=not_loaded_codes,
-                academic_year=snapshot.academic_year,
-                semester=snapshot.semester,
-                prerequisite_depth=prerequisite_depth,
-                dependent_depth=dependent_depth,
-                completed_courses=completed,
-                include_corequisites=include_corequisites,
-                only_eligible=only_eligible,
-                max_nodes=max_nodes,
-                prerequisite_catalog_truncated=catalog_truncated,
-                source_url=snapshot.source_url,
-                retrieved_at=snapshot.retrieved_at,
-            ),
-        )
-    except ValueError as error:
-        raise OperationError(str(error)) from error
+    )
+    unavailable_codes.update(failed_codes)
+    return cast(
+        PrerequisiteTreeResult,
+        build_prerequisite_tree(
+            code,
+            snapshot.courses,
+            prerequisite_courses=extra_courses,
+            unavailable_prerequisite_codes=unavailable_codes,
+            not_loaded_prerequisite_codes=not_loaded_codes,
+            academic_year=snapshot.academic_year,
+            semester=snapshot.semester,
+            prerequisite_depth=prerequisite_depth,
+            dependent_depth=dependent_depth,
+            completed_courses=completed,
+            include_corequisites=include_corequisites,
+            only_eligible=only_eligible,
+            max_nodes=max_nodes,
+            prerequisite_catalog_truncated=catalog_truncated,
+            source_url=snapshot.source_url,
+            retrieved_at=snapshot.retrieved_at,
+        ),
+    )
 
 
 def get_course_indexes(
@@ -367,14 +351,7 @@ def get_course_indexes(
     offset: Annotated[int, Field(ge=0, strict=True)] = 0,
 ) -> CourseIndexesResult:
     """List a page of indexes with timetable details and matching-term vacancies/waitlists. Follow next_offset to see the rest. Sessions inherit course_code and index from their enclosing result; null raw_day/raw_time are omitted."""
-    if (
-        type(limit) is not int
-        or not 1 <= limit <= 50
-        or type(offset) is not int
-        or offset < 0
-    ):
-        raise OperationError("Use limit 1–50 and a non-negative offset.")
-    course = _load_course(course_code, academic_year, semester)
+    course = fetch_course(course_code, academic_year, semester)
     vacancy_metadata, vacancies = _load_vacancies(course)
     index_page = list(course.indexes.items())[offset : offset + limit]
     return {
@@ -401,13 +378,10 @@ def get_course_indexes(
 
 def get_graduate_course_schedule(course_code: str) -> GraduateCourseResult:
     """Get a graduate course's class groups for NTU's currently published academic term."""
-    try:
-        return cast(
-            GraduateCourseResult,
-            graduate_fields(fetch_graduate_course_schedule(course_code)),
-        )
-    except ValueError as error:
-        raise OperationError(str(error)) from error
+    return cast(
+        GraduateCourseResult,
+        graduate_fields(fetch_graduate_course_schedule(course_code)),
+    )
 
 
 def get_undergraduate_exam_schedule(
@@ -416,31 +390,25 @@ def get_undergraduate_exam_schedule(
     semester: ExamSemester | None = None,
 ) -> UndergraduateExamResult:
     """Get public General Access exam dates and times for a course in the latest or specified published term."""
-    try:
-        return cast(
-            UndergraduateExamResult,
-            exam_fields(
-                fetch_undergraduate_exam_schedule(course_code, academic_year, semester)
-            ),
-        )
-    except ValueError as error:
-        raise OperationError(str(error)) from error
+    return cast(
+        UndergraduateExamResult,
+        exam_fields(
+            fetch_undergraduate_exam_schedule(course_code, academic_year, semester)
+        ),
+    )
 
 
 def get_index(
     course_code: str, index: str, academic_year: int, semester: Semester
 ) -> IndexResult:
     """Get one index's complete schedule, vacancies, and waitlist where matching-term counts are published."""
-    try:
-        code = validate_course_code(course_code)
-    except ValueError as error:
-        raise OperationError(str(error)) from error
+    code = validate_course_code(course_code)
     index = str(index).strip()
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,12}", index):
         raise OperationError(
             "Index number must contain only letters, digits, underscores, or hyphens."
         )
-    course = _load_course(code, academic_year, semester)
+    course = fetch_course(code, academic_year, semester)
     sessions = course.indexes.get(index)
     if sessions is None:
         raise OperationError(
@@ -476,43 +444,40 @@ def compare_indexes(
         raise OperationError(
             "Index numbers must contain only letters, digits, underscores, or hyphens."
         )
-    course = _load_course(course_code, academic_year, semester)
+    course = fetch_course(course_code, academic_year, semester)
     existing = (
         [slot.model_dump(exclude_none=True) for slot in against_sessions]
         if against_sessions is not None
         else None
     )
-    try:
-        result = compare(course, requested, existing)
-        clash_check = result["clash_check"]
-        if clash_check is not None:
-            clash_check = {
-                **clash_check,
-                "clashes_by_index": {
-                    index: [
-                        {
-                            **pair,
-                            "course_session": session_fields(pair["course_session"]),
-                        }
-                        for pair in pairs
-                    ]
-                    for index, pairs in clash_check["clashes_by_index"].items()
-                },
-            }
-        return {
-            **timetable_fields(result),
-            "indexes_compared": result["indexes_compared"],
-            "common_sessions": [
-                session_fields(session) for session in result["common_sessions"]
-            ],
-            "unique_sessions_by_index": {
-                index: [session_fields(session) for session in sessions]
-                for index, sessions in result["unique_sessions_by_index"].items()
+    result = compare(course, requested, existing)
+    clash_check = result["clash_check"]
+    if clash_check is not None:
+        clash_check = {
+            **clash_check,
+            "clashes_by_index": {
+                index: [
+                    {
+                        **pair,
+                        "course_session": session_fields(pair["course_session"]),
+                    }
+                    for pair in pairs
+                ]
+                for index, pairs in clash_check["clashes_by_index"].items()
             },
-            "clash_check": clash_check,
         }
-    except ValueError as error:
-        raise OperationError(str(error)) from error
+    return {
+        **timetable_fields(result),
+        "indexes_compared": result["indexes_compared"],
+        "common_sessions": [
+            session_fields(session) for session in result["common_sessions"]
+        ],
+        "unique_sessions_by_index": {
+            index: [session_fields(session) for session in sessions]
+            for index, sessions in result["unique_sessions_by_index"].items()
+        },
+        "clash_check": clash_check,
+    }
 
 
 def find_matching_indexes(
@@ -523,7 +488,7 @@ def find_matching_indexes(
     against_sessions: list[TimeSlot] | None = None,
 ) -> MatchingIndexesResult:
     """Find indexes matching day/time/lesson/week rules and avoiding supplied timetable clashes."""
-    course = _load_course(course_code, academic_year, semester)
+    course = fetch_course(course_code, academic_year, semester)
     rules = (
         constraints.model_dump(exclude_none=True, exclude_defaults=True)
         if constraints is not None

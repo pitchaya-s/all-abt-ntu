@@ -371,11 +371,8 @@ class AttachmentService:
         file_name: Annotated[str, Field(min_length=1, max_length=200)],
     ) -> ActionResult:
         "Rename a listed editable attachment using the native attachment service. The new name cannot contain path separators or control characters."
-        if (
-            not isinstance(file_name, str)
-            or not file_name.strip()
-            or len(file_name) > 200
-            or any(c in "/\\" or ord(c) < 32 or ord(c) == 127 for c in file_name)
+        if not file_name.strip() or any(
+            c in "/\\" or ord(c) < 32 or ord(c) == 127 for c in file_name
         ):
             raise OneStopError(
                 "Provide a filename of 1–200 characters without path separators or control characters."

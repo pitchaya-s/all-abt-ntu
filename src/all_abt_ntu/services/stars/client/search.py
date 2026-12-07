@@ -7,6 +7,7 @@ from threading import Lock
 import time
 from typing import Literal
 
+from all_abt_ntu.shared.errors import InvalidInput
 from ..runtime import scoped_cache
 from .cache import cache_ttl_seconds, CACHE_TTL_SECONDS, MAX_CACHE_ENTRIES
 from .courses import _fetch_html
@@ -35,18 +36,18 @@ def search_courses(
     if not 2 <= len(query) <= 80 or not re.fullmatch(
         r"[A-Z0-9][A-Z0-9 &'()+,./:-]*", query
     ):
-        raise ValueError(
+        raise InvalidInput(
             "Search query must be 2–80 characters, starting with a letter or digit; use course codes or title words without wildcards."
         )
     if study_mode not in {"full_time", "part_time"}:
-        raise ValueError("Study mode must be full_time or part_time.")
+        raise InvalidInput("Study mode must be full_time or part_time.")
     if (
         type(limit) is not int
         or not 1 <= limit <= 100
         or type(offset) is not int
         or offset < 0
     ):
-        raise ValueError(
+        raise InvalidInput(
             "Search limit must be 1–100 and offset must be a nonnegative integer."
         )
     year, term, acadsem = _academic_term(academic_year, semester)

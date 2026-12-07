@@ -29,8 +29,6 @@ async def download_video(
     "Download a Kaltura video embedded in an NTULearn content item to a new local file. Uses your normal course access and a short-lived viewer session; max_mb is 1–2000, existing files are never overwritten, and NTULearn is not modified."
     async with client.session.operation():
         content_id = identifier(content_id)
-        if type(max_mb) is not int or not 1 <= max_mb <= 2000:
-            raise LearnError("max_mb must be an integer from 1 to 2000.")
         target = download_path(destination)
         if target.exists() or target.is_symlink() or not target.parent.is_dir():
             raise LearnError(

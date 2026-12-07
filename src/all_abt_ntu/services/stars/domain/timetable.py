@@ -2,10 +2,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from all_abt_ntu.shared.errors import InvalidInput
+
 from .models import Course, Session, course_metadata, session_signature
+
 
 def _value(session: Session | dict[str, Any], key: str) -> Any:
     return getattr(session, key) if isinstance(session, Session) else session.get(key)
+
 
 def _minutes(value: str | None) -> int | None:
     if value is None or len(value) != 5 or value[2] != ":":
@@ -16,11 +20,18 @@ def _minutes(value: str | None) -> int | None:
         return None
     return hours * 60 + minutes
 
-def clash_status(first: Session | dict[str, Any], second: Session | dict[str, Any]) -> bool | None:
+
+def clash_status(
+    first: Session | dict[str, Any], second: Session | dict[str, Any]
+) -> bool | None:
     """Return True for a clash, False for a known non-clash, or None if unknown."""
     first_weeks = _value(first, "teaching_weeks")
     second_weeks = _value(second, "teaching_weeks")
-    if first_weeks is not None and second_weeks is not None and not set(first_weeks).intersection(second_weeks):
+    if (
+        first_weeks is not None
+        and second_weeks is not None
+        and not set(first_weeks).intersection(second_weeks)
+    ):
         return False
 
     first_day, second_day = _value(first, "day"), _value(second, "day")
@@ -33,22 +44,30 @@ def clash_status(first: Session | dict[str, Any], second: Session | dict[str, An
     first_end = _minutes(_value(first, "end_time"))
     second_start = _minutes(_value(second, "start_time"))
     second_end = _minutes(_value(second, "end_time"))
-    if first_start is None or first_end is None or second_start is None or second_end is None:
+    if (
+        first_start is None
+        or first_end is None
+        or second_start is None
+        or second_end is None
+    ):
         return None
     if not (first_start < second_end and second_start < first_end):
         return False
     return None if first_weeks is None or second_weeks is None else True
 
+
 def compare_indexes(
     course: Course, indexes: list[str], against: list[dict[str, Any]] | None = None
 ) -> dict[str, Any]:
     if len(indexes) < 2:
-        raise ValueError("Provide at least two index numbers to compare.")
+        raise InvalidInput("Provide at least two index numbers to compare.")
     if len(set(indexes)) != len(indexes):
-        raise ValueError("Index numbers must be unique.")
+        raise InvalidInput("Index numbers must be unique.")
     missing = [index for index in indexes if index not in course.indexes]
     if missing:
-        raise ValueError(f"Index(es) not found for {course.course_code}: {', '.join(missing)}.")
+        raise InvalidInput(
+            f"Index(es) not found for {course.course_code}: {', '.join(missing)}."
+        )
 
     signatures = {
         index: {session_signature(session) for session in course.indexes[index]}
@@ -92,7 +111,10 @@ def compare_indexes(
                     status = clash_status(session, other)
                     if status is True:
                         pairs.append(
-                            {"course_session": session.to_dict(), "existing_session": other}
+                            {
+                                "course_session": session.to_dict(),
+                                "existing_session": other,
+                            }
                         )
                     elif status is None:
                         unknown += 1
@@ -106,6 +128,7 @@ def compare_indexes(
     else:
         result["clash_check"] = None
     return result
+
 
 def find_matching_indexes(
     course: Course,
@@ -155,9 +178,19 @@ def find_matching_indexes(
                     break
 
             for window in constraints.get("avoid_windows") or []:
-                if session.day is None or session.start_time is None or session.end_time is None:
-                    uncertain.add("one or more sessions cannot be checked against time windows")
-                elif session.day == window["day"] and session.start_time < window["end_time"] and window["start_time"] < session.end_time:
+                if (
+                    session.day is None
+                    or session.start_time is None
+                    or session.end_time is None
+                ):
+                    uncertain.add(
+                        "one or more sessions cannot be checked against time windows"
+                    )
+                elif (
+                    session.day == window["day"]
+                    and session.start_time < window["end_time"]
+                    and window["start_time"] < session.end_time
+                ):
                     rejected = True
                     break
             if rejected:
@@ -171,7 +204,8 @@ def find_matching_indexes(
             for session in active:
                 if requirement.get("lesson_type") and (
                     session.lesson_type is None
-                    or session.lesson_type.casefold() != requirement["lesson_type"].casefold()
+                    or session.lesson_type.casefold()
+                    != requirement["lesson_type"].casefold()
                 ):
                     continue
                 if requirement.get("day") and session.day != requirement["day"]:
@@ -180,16 +214,22 @@ def find_matching_indexes(
                 before = requirement.get("starts_at_or_before")
                 if after and (session.start_time is None or session.start_time < after):
                     continue
-                if before and (session.start_time is None or session.start_time > before):
+                if before and (
+                    session.start_time is None or session.start_time > before
+                ):
                     continue
                 found = True
                 break
             if not found:
                 if any(
-                    session.day is None or session.start_time is None or session.lesson_type is None
+                    session.day is None
+                    or session.start_time is None
+                    or session.lesson_type is None
                     for session in active
                 ):
-                    uncertain.add("a required session could not be confirmed from incomplete timetable data")
+                    uncertain.add(
+                        "a required session could not be confirmed from incomplete timetable data"
+                    )
                 else:
                     rejected = True
                     break
@@ -200,11 +240,20 @@ def find_matching_indexes(
         clash_pairs = []
         for session in active:
             for other in against:
-                if week_scope is not None and other.get("teaching_weeks") is not None and not week_scope.intersection(other["teaching_weeks"]):
+                if (
+                    week_scope is not None
+                    and other.get("teaching_weeks") is not None
+                    and not week_scope.intersection(other["teaching_weeks"])
+                ):
                     continue
-                if (week_scope is not None and session.teaching_weeks is not None
-                        and other.get("teaching_weeks") is not None
-                        and not week_scope.intersection(session.teaching_weeks, other["teaching_weeks"])):
+                if (
+                    week_scope is not None
+                    and session.teaching_weeks is not None
+                    and other.get("teaching_weeks") is not None
+                    and not week_scope.intersection(
+                        session.teaching_weeks, other["teaching_weeks"]
+                    )
+                ):
                     continue
                 status = clash_status(session, other)
                 if status is True:
@@ -212,7 +261,9 @@ def find_matching_indexes(
                         {"course_session": session.to_dict(), "existing_session": other}
                     )
                 elif status is None:
-                    uncertain.add("one or more clash checks have incomplete schedule data")
+                    uncertain.add(
+                        "one or more clash checks have incomplete schedule data"
+                    )
         if clash_pairs:
             continue
 
@@ -223,7 +274,9 @@ def find_matching_indexes(
             or session.end_time is None
             for session in active
         ):
-            uncertain.add("one or more active sessions have an unknown lesson type, day, or time")
+            uncertain.add(
+                "one or more active sessions have an unknown lesson type, day, or time"
+            )
 
         matches.append(
             {

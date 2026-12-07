@@ -482,13 +482,7 @@ class FormService:
         limit: Limit = 20,
     ) -> ReferenceChoices:
         "Search a visible reference question using its native picker and original reference qualifier. Use returned value IDs in update_request_draft. Supports the portal's leading * wildcard. Encoded-query operators and arbitrary tables/filters are refused."
-        if (
-            not isinstance(query, str)
-            or not 1 <= len(query.strip()) <= 100
-            or any(ord(c) < 32 or ord(c) == 127 for c in query)
-            or type(limit) is not int
-            or not 1 <= limit <= 100
-        ):
+        if not query.strip() or any(ord(c) < 32 or ord(c) == 127 for c in query):
             raise OneStopError(
                 "Use a reference query of 1–100 characters and limit from 1 to 100."
             )

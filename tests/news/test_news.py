@@ -5,6 +5,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import validate_call
 from all_abt_ntu.mcp_adapters.tools import translate_errors
 
 from all_abt_ntu.services.news import parser
@@ -105,7 +106,7 @@ class NewsTests(unittest.TestCase):
             dict(category_id="33333333-3333-4333-8333-333333333333"),
         ]:
             with self.assertRaises((NewsError, ValueError)):
-                self.client.search(**args)
+                validate_call(self.client.search)(**args)
         from all_abt_ntu.application import Application
 
         application = Application()

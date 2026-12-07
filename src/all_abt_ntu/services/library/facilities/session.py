@@ -1,16 +1,14 @@
 """Optional in-memory LibFacilities login and read-only daily time grids."""
 
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
 import math
 import re
-from threading import RLock
 import time
 from urllib.parse import parse_qs, urlsplit
 
-from all_abt_ntu.shared.browser import IdleRelease
+from all_abt_ntu.shared.browser import PinnedBrowser
 from all_abt_ntu.shared.credentials import CredentialError, read_credentials
 from . import BASE, requested_time
 from ..models import Day, FacilityID, FacilitySchedule, LibraryError, SpaceSchedule
@@ -23,42 +21,34 @@ _CHALLENGE = re.compile(
 )
 
 
-class FacilitySession:
-    def __init__(self):
-        self._executor = ThreadPoolExecutor(
-            max_workers=1, thread_name_prefix="libfacilities"
-        )
-        self._lock = RLock()
-        self._closed = False
-        self._playwright = self._browser = self._context = self._page = None
-        self._revision = None
-        self._login_not_before = self._last_request = 0.0
-        self._cache = OrderedDict()
-        self._idle = IdleRelease(lambda: self._executor.submit(self._dispose_if_idle))
+class FacilitySession(PinnedBrowser):
+    _thread_name = "libfacilities"
 
-    def _dispose_if_idle(self):
-        if self._idle.expired():
-            self._dispose()
+    def __init__(self):
+        super().__init__()
+        self._revision = None
+        self._login_not_before = 0.0
+        self._cache = OrderedDict()
+
+    def _closed_error(self):
+        return LibraryError("The library session is closed; restart the MCP server.")
+
+    def _failure(self, error):
+        # Playwright errors can contain credentials, session URLs, and page content.
+        return LibraryError(
+            "LibFacilities returned an unexpected page or a connection failed; retry later."
+        )
+
+    def _launch_failure(self, error):
+        return LibraryError(
+            "LibFacilities could not start Playwright Chromium. Install the personal extra "
+            "and its matching Chromium build with `ntu cli setup` or run "
+            "`python -m playwright install chromium` in the same environment."
+        )
 
     def _dispose(self):
-        for resource, method in ((self._browser, "close"), (self._playwright, "stop")):
-            if resource:
-                try:
-                    getattr(resource, method)()
-                except Exception:
-                    pass
-        self._playwright = self._browser = self._context = self._page = None
+        super()._dispose()
         self._cache.clear()
-
-    def close(self):
-        self._idle.cancel()
-        with self._lock:
-            if not self._closed:
-                self._closed = True
-                try:
-                    self._executor.submit(self._dispose).result()
-                finally:
-                    self._executor.shutdown()
 
     def get_schedule(
         self,
@@ -71,44 +61,7 @@ class FacilitySession:
         """Read a day's LibFacilities room/seat time grid, room description and source status classes. Supply space_id, or both location_id and group_id, from facility/map results. Requires saved local NTU student credentials and Chromium. Reuses an in-memory session and caches for 60 seconds. MFA/CAPTCHA returns an error; no booking, cart, checkout, loan, or hold is submitted. Missing slots are unknown, not free."""
         requested_time(date, "00:00")
         path = schedule_path(space_id, location_id, group_id)
-        with self._lock:
-            if self._closed:
-                raise LibraryError(
-                    "The library session is closed; restart the MCP server."
-                )
-            future = self._executor.submit(self._get_schedule, path, date, refresh)
-        self._idle.touch()
-        try:
-            return future.result()
-        except LibraryError:
-            raise
-        except Exception:
-            # Playwright errors can contain credentials, session URLs, and page content.
-            raise LibraryError(
-                "LibFacilities returned an unexpected page or a connection failed; retry later."
-            ) from None
-
-    def _pace(self):
-        time.sleep(max(0, 0.5 - (time.monotonic() - self._last_request)))
-        self._last_request = time.monotonic()
-
-    def _open(self):
-        if self._browser:
-            return
-        try:
-            from playwright.sync_api import sync_playwright
-
-            self._playwright = sync_playwright().start()
-            self._browser = self._playwright.chromium.launch(headless=True)
-            self._context = self._browser.new_context()
-            self._page = self._context.new_page()
-        except Exception:
-            self._dispose()
-            raise LibraryError(
-                "LibFacilities could not start Playwright Chromium. Install the personal extra "
-                "and its matching Chromium build with `ntu cli setup` or run "
-                "`python -m playwright install chromium` in the same environment."
-            ) from None
+        return self._run(self._get_schedule, path, date, refresh)
 
     def _navigate(self, path, credentials):
         self._open()

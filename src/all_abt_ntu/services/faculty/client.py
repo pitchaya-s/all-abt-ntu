@@ -56,13 +56,6 @@ class FacultyClient:
     ) -> Interests:
         "List current faculty research-interest labels and filter IDs from NTU's directory form. Optional query matches labels by case-insensitive substring. Follow next_offset for remaining labels, then pass one interest_id to faculty_search."
         query = query_text(query).casefold()
-        if (
-            type(limit) is not int
-            or not 1 <= limit <= 100
-            or type(offset) is not int
-            or offset < 0
-        ):
-            raise FacultyError("Use limit 1–100 and a non-negative offset.")
         options, snapshot = self._interests(refresh)
         options = [item for item in options if query in item.name.casefold()]
         end = offset + limit
@@ -97,10 +90,6 @@ class FacultyClient:
     ) -> SearchResults:
         "Search NTU's public faculty directory by name, optionally filtered by one research interest. Omit query to browse. Copy interest_id from faculty_list_interests. Returns names, schools, public emails, appointments, interests, abbreviated biographies and profile links. Pages start at 1, with up to ten profiles; follow next_page."
         query = query_text(query)
-        if type(page) is not int or not 1 <= page <= 10000:
-            raise FacultyError(
-                "page must be an integer from 1 to 10000; follow next_page."
-            )
         if interest_id is not None:
             try:
                 interest_id = str(UUID(interest_id))

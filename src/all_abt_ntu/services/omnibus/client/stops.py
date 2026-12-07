@@ -68,13 +68,6 @@ class StopMethods:
     ) -> Stops:
         "Search NTU shuttle and LTA bus stops by stop name or code, optionally limited to a route/service. Follow next_offset for more results."
         self._query(query)
-        if (
-            type(limit) is not int
-            or not 1 <= limit <= 100
-            or type(offset) is not int
-            or offset < 0
-        ):
-            raise OmnibusError("Use a limit from 1 to 100 and a nonnegative offset.")
         records, urls, retrieved_at, cached, uncovered = self._stop_records(
             [route_code] if route_code else None
         )

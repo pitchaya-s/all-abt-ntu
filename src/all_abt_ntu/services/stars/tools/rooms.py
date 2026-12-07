@@ -1,6 +1,6 @@
 """Read-only MCP tools over the shared term-wide teaching snapshot."""
 
-from all_abt_ntu.shared.errors import OperationError
+from all_abt_ntu.shared.errors import InvalidInput
 
 from ..domain.rooms import build_catalogue, available_rooms, room_schedule
 from ..client.teaching import get_teaching_snapshot
@@ -42,18 +42,13 @@ def find_available_rooms(
     refresh: bool = False,
 ) -> AvailableRoomsResult:
     """Find rooms with no known published undergraduate teaching throughout a day/time interval and every requested teaching week. Covers all indexes from both full-time and part-time schedules, including all lesson types. Filters select room type inferred from venue code, venue text/prefix, excluded rooms or observed lesson types. Unknown conflicting schedules are excluded. Only teaching-observed rooms are returned; this does not establish occupancy, access, capacity or availability against graduate classes, exams or other bookings. Times are Singapore time and weeks are semester teaching weeks. Omit weeks for a conservative whole-term check. Follow has_more with offset."""
-    try:
-        snapshot = get_teaching_snapshot(academic_year, semester, refresh)
-        catalogue = build_catalogue(snapshot.courses)
-        return AvailableRoomsResult(
-            window=window,
-            **_source(snapshot, catalogue),
-            **available_rooms(
-                catalogue, window, filters or RoomFilters(), limit, offset
-            ),
-        )
-    except ValueError as error:
-        raise OperationError(str(error)) from None
+    snapshot = get_teaching_snapshot(academic_year, semester, refresh)
+    catalogue = build_catalogue(snapshot.courses)
+    return AvailableRoomsResult(
+        window=window,
+        **_source(snapshot, catalogue),
+        **available_rooms(catalogue, window, filters or RoomFilters(), limit, offset),
+    )
 
 
 def get_room_schedule(
@@ -69,31 +64,28 @@ def get_room_schedule(
     refresh: bool = False,
 ) -> RoomScheduleResult:
     """Get all published undergraduate course/index lessons using one observed room, including full-time and part-time offerings. Accepts a venue code or returned alias. Shared lessons carry all associated index numbers. Optional day, teaching weeks and overlapping time interval filter the result; uncertain lessons remain included. Missing weeks/times are unknown. Paginate with offset/limit and has_more. This is teaching data, not room bookings or actual occupancy."""
-    try:
-        if not venue.strip() or any(ord(c) < 32 for c in venue):
-            raise ValueError(
-                "venue must be a nonblank venue code without control characters."
-            )
-        if (start_time is None) != (end_time is None) or (
-            start_time and minutes(start_time) >= minutes(end_time)
-        ):
-            raise ValueError(
-                "Supply both start_time and end_time, with end_time later on the same day."
-            )
-        snapshot = get_teaching_snapshot(academic_year, semester, refresh)
-        catalogue = build_catalogue(snapshot.courses)
-        return RoomScheduleResult(
-            **_source(snapshot, catalogue),
-            **room_schedule(
-                catalogue,
-                venue,
-                day,
-                teaching_weeks,
-                start_time,
-                end_time,
-                limit,
-                offset,
-            ),
+    if not venue.strip() or any(ord(c) < 32 for c in venue):
+        raise InvalidInput(
+            "venue must be a nonblank venue code without control characters."
         )
-    except ValueError as error:
-        raise OperationError(str(error)) from None
+    if (start_time is None) != (end_time is None) or (
+        start_time and minutes(start_time) >= minutes(end_time)
+    ):
+        raise InvalidInput(
+            "Supply both start_time and end_time, with end_time later on the same day."
+        )
+    snapshot = get_teaching_snapshot(academic_year, semester, refresh)
+    catalogue = build_catalogue(snapshot.courses)
+    return RoomScheduleResult(
+        **_source(snapshot, catalogue),
+        **room_schedule(
+            catalogue,
+            venue,
+            day,
+            teaching_weeks,
+            start_time,
+            end_time,
+            limit,
+            offset,
+        ),
+    )

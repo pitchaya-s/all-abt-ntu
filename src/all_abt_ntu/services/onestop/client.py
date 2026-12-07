@@ -173,8 +173,6 @@ class OneStopClient:
     ) -> CatalogItems:
         "Search the student's One Stop service catalog with query, or browse one category_id. Supply at most one filter; no filter returns popular items. Distinguishes external links, knowledge and native forms; use form_item_id for get_catalog_item. Category results can be partial. next_offset pages retrieved records only; complete=false means the source does not establish full coverage."
         scope: Literal["popular", "category", "search"]
-        if not isinstance(query, str):
-            raise OneStopError("The catalog query must be text.")
         if query and category_id:
             raise OneStopError("Supply either a catalog query or a category_id.")
         if query:
@@ -298,15 +296,6 @@ class OneStopClient:
     ) -> KnowledgeArticle:
         "Read a knowledge article's text, text-template sections or wiki body by article_id from search_knowledge, with text pagination and source links. The portal may resolve an older ID to its current version. Does not fetch linked files or images, rate, subscribe to, or comment on articles. Unsupported templates return an explicit error."
         article_id = sys_id(article_id)
-        if (
-            type(offset) is not int
-            or offset < 0
-            or type(max_chars) is not int
-            or not 1 <= max_chars <= 50000
-        ):
-            raise OneStopError(
-                "Use a nonnegative text offset and max_chars from 1 to 50000."
-            )
         page = self.session.read(
             "kb_article_view", {"sys_kb_id": article_id}, refresh=refresh
         )

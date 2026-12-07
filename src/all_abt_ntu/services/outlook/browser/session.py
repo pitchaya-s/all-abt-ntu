@@ -77,6 +77,19 @@ class OutlookBrowser:
             self.event_draft = None
             await editor.close()
 
+    async def has_open_editor(self) -> bool:
+        """Whether closing the browser would discard unsent or unsaved work."""
+        if self.event_draft is not None:
+            return True
+        from playwright.async_api import Error as BrowserError
+
+        from .controls import named
+
+        try:
+            return await named(self.page, "Send", "button").count() > 0
+        except BrowserError:
+            return False
+
 
 class OutlookSession:
     def __init__(self) -> None:
@@ -103,13 +116,18 @@ class OutlookSession:
         async with self._lock:
             # Only a remembered sign-in resumes without the person approving again.
             if (
-                not self._closed
-                and self._idle.expired()
-                and self._status.state == "signed_in"
-                and self._profile is not None
+                self._closed
+                or not self._idle.expired()
+                or self._status.state != "signed_in"
+                or self._profile is None
             ):
-                await self._close_browser()
-                self._status = OutlookAuthStatus(state="signed_out")
+                return
+            if self._workspace is not None and await self._workspace.has_open_editor():
+                # A message or event is still being written; look again later.
+                self._idle.touch()
+                return
+            await self._close_browser()
+            self._status = OutlookAuthStatus(state="signed_out")
 
     async def _close_browser(self) -> None:
         self._workspace = None

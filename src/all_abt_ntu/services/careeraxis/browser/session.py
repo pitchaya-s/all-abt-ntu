@@ -1,15 +1,13 @@
 """In-memory CareerAxis browser session using the shared NTU keyring entry."""
 
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import datetime, timezone
 import re
-from threading import RLock
 import time
 from urllib.parse import urlsplit
 
-from all_abt_ntu.shared.browser import IdleRelease
+from all_abt_ntu.shared.browser import PinnedBrowser
 from all_abt_ntu.shared.settings import setting_value
 from all_abt_ntu.shared.credentials import (
     CredentialError,
@@ -46,7 +44,9 @@ _SEARCH_INPUTS = (
 )
 
 
-class CareerAxisSession:
+class CareerAxisSession(PinnedBrowser):
+    _thread_name = "careeraxis"
+
     def __init__(self):
         try:
             self.ttl = int(setting_value("CAREERAXIS_CACHE_TTL_SECONDS", "60"))
@@ -62,17 +62,11 @@ class CareerAxisSession:
         if headless not in {"true", "false"}:
             raise CareerAxisError("CAREERAXIS_HEADLESS must be true or false.")
         self._headless = headless == "true"
-        self._executor = ThreadPoolExecutor(
-            max_workers=1, thread_name_prefix="careeraxis"
-        )
-        self._lock = RLock()
-        self._closed = False
-        self._idle = IdleRelease(lambda: self._executor.submit(self._dispose_if_idle))
-        self._playwright = self._browser = self._context = self._page = None
+        super().__init__()
         self._credential_revision = None
         self._verified = False
         self._last_verified = None
-        self._login_not_before = self._last_request = 0.0
+        self._login_not_before = 0.0
         self._cache = OrderedDict()
 
     def status(self) -> AuthStatus:
@@ -103,19 +97,23 @@ class CareerAxisSession:
             last_verified_at=self._last_verified,
         )
 
-    def _dispose_if_idle(self):
-        if self._idle.expired():
-            self._dispose()
+    def _closed_error(self):
+        return CareerAxisError(
+            "The CareerAxis session is closed; restart the MCP server."
+        )
 
-    def close(self):
-        self._idle.cancel()
-        with self._lock:
-            if not self._closed:
-                self._closed = True
-                try:
-                    self._executor.submit(self._dispose).result()
-                finally:
-                    self._executor.shutdown()
+    def _failure(self, error):
+        # Browser errors may contain session URLs, cookies, credentials, or page text.
+        return CareerAxisError(
+            "CareerAxis returned an unexpected page or the connection failed; retry later."
+        )
+
+    def _launch_failure(self, error):
+        return CareerAxisError(
+            "CareerAxis could not start Playwright Chromium. Install the personal extra "
+            "and its matching Chromium build with `ntu cli setup` or run "
+            "`python -m playwright install chromium` in the same environment."
+        )
 
     def search(self, query, page, limit, refresh):
         return self._run(self._search, query, page, limit, refresh)
@@ -139,24 +137,6 @@ class CareerAxisSession:
     def get_portal_record(self, url, refresh):
         return self._run(self._get_portal_record, url, refresh)
 
-    def _run(self, function, *args):
-        with self._lock:
-            if self._closed:
-                raise CareerAxisError(
-                    "The CareerAxis session is closed; restart the MCP server."
-                )
-            future = self._executor.submit(function, *args)
-        self._idle.touch()
-        try:
-            return future.result()
-        except CareerAxisError:
-            raise
-        except Exception:
-            # Browser errors may contain session URLs, cookies, credentials, or page text.
-            raise CareerAxisError(
-                "CareerAxis returned an unexpected page or the connection failed; retry later."
-            ) from None
-
     def _credentials(self):
         try:
             credentials = read_credentials()
@@ -177,30 +157,8 @@ class CareerAxisSession:
         self._credential_revision = credentials.revision
         return credentials
 
-    def _open(self):
-        if self._browser is not None:
-            return
-        try:
-            from playwright.sync_api import sync_playwright
-
-            self._playwright = sync_playwright().start()
-            self._browser = self._playwright.chromium.launch(headless=self._headless)
-            self._context = self._browser.new_context(locale="en-US")
-            self._page = self._context.new_page()
-        except Exception:
-            self._dispose()
-            raise CareerAxisError(
-                "CareerAxis could not start Playwright Chromium. Install the personal extra "
-                "and its matching Chromium build with `ntu cli setup` or run "
-                "`python -m playwright install chromium` in the same environment."
-            ) from None
-
-    def _pace(self):
-        time.sleep(max(0, 0.5 - (time.monotonic() - self._last_request)))
-        self._last_request = time.monotonic()
-
     def _navigate(self, path, credentials):
-        self._open()
+        self._open(headless=self._headless, locale="en-US")
         from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
         self._pace()
@@ -703,17 +661,7 @@ class CareerAxisSession:
                 self._cache.popitem(last=False)
 
     def _dispose(self):
-        for resource, method in (
-            (self._context, "close"),
-            (self._browser, "close"),
-            (self._playwright, "stop"),
-        ):
-            if resource:
-                try:
-                    getattr(resource, method)()
-                except Exception:
-                    pass
-        self._playwright = self._browser = self._context = self._page = None
+        super()._dispose()
         self._verified = False
         self._last_verified = None
         self._cache.clear()

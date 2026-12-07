@@ -4,19 +4,46 @@ from all_abt_ntu.shared.sitefinity import link, page_data, text
 from .models import Article, NewsError, SearchResults, Story
 
 
-VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+VOID = {
+    "area",
+    "base",
+    "br",
+    "col",
+    "embed",
+    "hr",
+    "img",
+    "input",
+    "link",
+    "meta",
+    "param",
+    "source",
+    "track",
+    "wbr",
+}
 BLOCKS = {"p", "div", "li", "h1", "h2", "h3", "h4", "blockquote", "tr", "br"}
 
 
 def search_results(body, snapshot, page):
     data = page_data(body, page, 10)
-    stories = [Story(title=text(item["title"]), url=link(item["url"]),
-                     published_date=text(item.get("date")), summary=text(item.get("description")))
-               for item in data["items"]]
+    stories = [
+        Story(
+            title=text(item["title"]),
+            url=link(item["url"]),
+            published_date=text(item.get("date")),
+            summary=text(item.get("description")),
+        )
+        for item in data["items"]
+    ]
     if len({story.url for story in stories}) != len(stories):
         raise NewsError("NTU returned duplicate stories in one result page.")
-    return SearchResults(stories=stories, page=page, total_count=data["totalItems"], total_pages=data["totalPages"],
-                         next_page=page + 1 if page < data["totalPages"] else None, **snapshot)
+    return SearchResults(
+        stories=stories,
+        page=page,
+        total_count=data["totalItems"],
+        total_pages=data["totalPages"],
+        next_page=page + 1 if page < data["totalPages"] else None,
+        **snapshot,
+    )
 
 
 class ArticleParser(HTMLParser):
@@ -34,11 +61,20 @@ class ArticleParser(HTMLParser):
         depth = len(self.stack)
         if "article-detail__article" in classes:
             if self.article_depth is not None or "article" in self.closed:
-                raise NewsError("NTU returned multiple article bodies; retrieval stopped.")
+                raise NewsError(
+                    "NTU returned multiple article bodies; retrieval stopped."
+                )
             self.article_depth = depth
         if self.article_depth is not None:
-            role = ("body" if "article-detail__body" in classes else "title" if "article-detail__title" in classes
-                    else "date" if "date" in classes and "body" not in self.active else None)
+            role = (
+                "body"
+                if "article-detail__body" in classes
+                else "title"
+                if "article-detail__title" in classes
+                else "date"
+                if "date" in classes and "body" not in self.active
+                else None
+            )
             if role:
                 if role in self.active or role in self.closed:
                     raise NewsError("NTU returned conflicting article sections.")
@@ -54,7 +90,9 @@ class ArticleParser(HTMLParser):
             self.handle_endtag(tag)
 
     def handle_data(self, value):
-        if not any(tag in ("script", "style", "template", "noscript") for tag in self.stack):
+        if not any(
+            tag in ("script", "style", "template", "noscript") for tag in self.stack
+        ):
             for role in self.active:
                 self.parts[role].append(value)
 
@@ -83,10 +121,26 @@ def article(body, snapshot, offset, max_chars):
     parser = ArticleParser()
     parser.feed(html)
     title = " ".join("".join(parser.parts["title"]).split())
-    content = "\n".join(" ".join(line.split()) for line in "".join(parser.parts["body"]).splitlines() if line.strip())
-    if not {"article", "title", "body"} <= parser.closed or not title or not content or "</html>" not in html.lower():
-        raise NewsError("NTU changed its news article format; no article text was inferred.")
+    content = "\n".join(
+        " ".join(line.split())
+        for line in "".join(parser.parts["body"]).splitlines()
+        if line.strip()
+    )
+    if (
+        not {"article", "title", "body"} <= parser.closed
+        or not title
+        or not content
+        or "</html>" not in html.lower()
+    ):
+        raise NewsError(
+            "NTU changed its news article format; no article text was inferred."
+        )
     end = offset + max_chars
-    return Article(title=title, published_date=" ".join("".join(parser.parts["date"]).split()) or None,
-                   text=content[offset:end], total_characters=len(content),
-                   next_offset=end if end < len(content) else None, **snapshot)
+    return Article(
+        title=title,
+        published_date=" ".join("".join(parser.parts["date"]).split()) or None,
+        text=content[offset:end],
+        total_characters=len(content),
+        next_offset=end if end < len(content) else None,
+        **snapshot,
+    )

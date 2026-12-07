@@ -27,21 +27,11 @@ class CareerAxisClient:
         refresh: bool = False,
     ) -> SearchResults:
         "Search your authenticated NTU CareerAxis job and internship listings by keyword. Omit query to browse current postings. Returns titles, the portal's visible posting text, direct CareerAxis links, pagination status and retrieval time. Pages start at 1; follow has_next_page. Does not apply for jobs or access employer sites."
-        if (
-            not isinstance(query, str)
-            or len(query) > 200
-            or any(ord(char) < 32 or ord(char) == 127 for char in query)
-        ):
+        if any(ord(char) < 32 or ord(char) == 127 for char in query):
             raise CareerAxisError(
                 "query must be at most 200 characters without control characters; omit it to browse."
             )
         query = query.strip()
-        if type(page) is not int or not 1 <= page <= 50:
-            raise CareerAxisError(
-                "page must be an integer from 1 to 50; follow has_next_page."
-            )
-        if type(limit) is not int or not 1 <= limit <= 50:
-            raise CareerAxisError("limit must be an integer from 1 to 50.")
         result = self.session.search(query, page, limit, refresh)
         return parser.search_results(
             result["data"], result["snapshot"], query, page, limit
@@ -101,10 +91,6 @@ class CareerAxisClient:
         self, url: Annotated[str, Field(max_length=1000)], refresh: bool = False
     ) -> OpportunityDetails:
         "Read the full visible text for an opportunity URL returned by careeraxis_search_opportunities, including HTTPS application links. Does not follow external links, submit applications, or alter CareerAxis."
-        if not isinstance(url, str) or len(url) > 1000:
-            raise CareerAxisError(
-                "Use an opportunity URL returned by careeraxis_search_opportunities."
-            )
         parsed = urlsplit(url)
         if (
             parsed.scheme != "https"
@@ -125,10 +111,6 @@ class CareerAxisClient:
         self, url: Annotated[str, Field(max_length=1000)], refresh: bool = False
     ) -> PortalDetails:
         "Read the visible details for a CareerAxis event, resource document, employer, appointment topic, or internship posting URL returned by a CareerAxis search tool. Does not follow external links."
-        if not isinstance(url, str) or len(url) > 1000:
-            raise CareerAxisError(
-                "Use a record URL returned by a CareerAxis search tool."
-            )
         parsed = urlsplit(url)
         paths = (
             r"/students/events/detail/\d+/?",

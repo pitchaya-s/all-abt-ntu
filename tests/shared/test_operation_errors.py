@@ -1,4 +1,6 @@
+from functools import partial
 import unittest
+from unittest.mock import patch
 
 from mcp import Client
 from mcp.server.mcpserver.exceptions import ToolError
@@ -6,8 +8,9 @@ from pydantic import BaseModel
 
 from all_abt_ntu.cli.execution import execute
 from all_abt_ntu.services.mazemap.models import MapError
+from all_abt_ntu.services.stars.tools import academic
 from all_abt_ntu.mcp_adapters.tools import NTUMCPServer, translate_errors
-from all_abt_ntu.shared.errors import OperationError
+from all_abt_ntu.shared.errors import InvalidInput, OperationError
 
 
 class OperationErrorTests(unittest.IsolatedAsyncioTestCase):
@@ -28,6 +31,16 @@ class OperationErrorTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("limit", message)
             self.assertNotIn(arguments["limit"], message)
 
+    async def test_cli_names_the_field_for_operations_bound_to_a_client(self):
+        async def read(client, limit: int) -> int:
+            return limit
+
+        for arguments in ({"limit": "synthetic sensitive value"}, {"limit": None}):
+            with self.assertRaises(OperationError) as error:
+                await execute(partial(read, object()), arguments)
+            self.assertEqual(str(error.exception), "Invalid arguments. Check: limit.")
+        self.assertEqual(await execute(partial(read, object()), {"limit": 3}), 3)
+
     async def test_cli_and_mcp_preserve_expected_service_errors(self):
         def failure():
             raise MapError("The place was not found.")
@@ -36,6 +49,27 @@ class OperationErrorTests(unittest.IsolatedAsyncioTestCase):
             await execute(failure, {})
         with self.assertRaisesRegex(ToolError, "place was not found"):
             translate_errors(failure, "mazemap_get_place")()
+
+    async def test_rejected_input_is_shown_but_other_value_errors_are_hidden(self):
+        operation = academic.get_graduate_course_schedule
+        tool = translate_errors(operation, "stars_get_graduate_course_schedule")
+        with self.assertRaisesRegex(InvalidInput, "Course code"):
+            await execute(operation, {"course_code": "!!"})
+        with self.assertRaisesRegex(ToolError, "Course code"):
+            tool("!!")
+
+        fetch = patch.object(
+            academic,
+            "fetch_graduate_course_schedule",
+            side_effect=ValueError("private page text"),
+        )
+        with fetch, self.assertLogs("all_abt_ntu.shared.errors", level="WARNING"):
+            with self.assertRaises(OperationError) as cli_error:
+                await execute(operation, {"course_code": "EE6102"})
+            with self.assertRaises(ToolError) as mcp_error:
+                tool("EE6102")
+        for error in (cli_error.exception, mcp_error.exception):
+            self.assertNotIn("private page text", str(error))
 
     async def test_unexpected_failure_log_names_the_location_but_not_the_message(self):
         def failure():

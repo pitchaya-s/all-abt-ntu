@@ -2,7 +2,6 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from unittest.mock import patch
-from urllib.request import Request
 
 import httpx
 
@@ -20,9 +19,7 @@ class StarsHTTPTests(unittest.TestCase):
         return client
 
     def request(self, url=BASE_URL):
-        return Request(
-            url, headers={"User-Agent": http.USER_AGENT, "Accept": "text/html"}
-        )
+        return http.PageRequest(url)
 
     def test_public_client_does_not_retain_or_send_cookies(self):
         requests = []

@@ -120,10 +120,8 @@ async def search_all_courses(
 ) -> ContentSearch:
     """Recursively search content across available enrolled courses, or selected course_ids. Each result carries course_id and breadcrumb. max_nodes and max_requests apply to the whole search. Check complete/issues for coverage."""
     async with client.session.operation():
-        if not isinstance(query, str) or not 1 <= len(query.strip()) <= 200:
+        if not query.strip():
             raise LearnError("query must contain 1–200 non-whitespace characters.")
-        if type(max_results) is not int or not 1 <= max_results <= 200:
-            raise LearnError("max_results must be between 1 and 200.")
         bounds(max_depth, max_nodes)
         query = query.strip()
         scan = Scan(max_requests)

@@ -1,33 +1,31 @@
 """Bounded public HTTP transport for Omnibus."""
 
 import logging
-from urllib.parse import urljoin
 
 import httpx
 
 from all_abt_ntu.public_http_client import (
+    RejectedResponse,
     defer_host_requests,
-    host_request_slot,
     max_retry_delay,
     public_timeout,
-    schedule_host_retry,
+    read_response,
 )
 from all_abt_ntu.shared.http import (
-    REDIRECT_STATUS,
     allowed_https_url,
     failed_request_url,
-    remaining_time,
     request_budget,
-    request_timeout,
     retryable_connection_error,
 )
 from ..models import OmnibusError
-from .constants import (
-    _ALLOWED_HOSTS,
-    _MAX_ATTEMPTS,
-    _MAX_REDIRECTS,
-    _MAX_RESPONSE_BYTES,
-)
+from .constants import _ALLOWED_HOSTS, _MAX_ATTEMPTS, _MAX_RESPONSE_BYTES
+
+_REJECTIONS = {
+    "url": "NTU Omnibus returned an unexpected redirect; retrieval stopped.",
+    "redirect": "NTU Omnibus returned an incomplete redirect; retrieval stopped.",
+    "redirects": "NTU Omnibus returned too many redirects; retrieval stopped.",
+    "size": "NTU Omnibus response exceeded the 8 MB limit.",
+}
 
 
 class HTTPMethods:
@@ -36,7 +34,10 @@ class HTTPMethods:
             return self._request(url, body, headers, safe_read or body is None)
 
     def _request(self, url, body, headers, retryable):
-        self._validate_url(url, redirect=False)
+        if not allowed_https_url(url, _ALLOWED_HOSTS):
+            raise OmnibusError(
+                "NTU Omnibus returned an unexpected URL; retrieval stopped."
+            )
         if self._closed:
             raise OmnibusError(
                 "The NTU Omnibus HTTP client is closed; restart the MCP server."
@@ -79,73 +80,26 @@ class HTTPMethods:
             "Could not reach NTU Omnibus after two attempts; try again later."
         )
 
-    @staticmethod
-    def _validate_url(url, *, redirect=True):
-        if not allowed_https_url(url, _ALLOWED_HOSTS):
-            message = (
-                "NTU Omnibus returned an unexpected redirect; retrieval stopped."
-                if redirect
-                else ("NTU Omnibus returned an unexpected URL; retrieval stopped.")
-            )
-            raise OmnibusError(message)
-
     def _request_chain(self, url, method, body, headers, attempt, attempts):
-        current_url = url
-        for _ in range(_MAX_REDIRECTS + 1):
-            self._validate_url(current_url)
-            with (
-                host_request_slot(current_url),
-                self._http.stream(
-                    method,
-                    current_url,
-                    content=body,
-                    headers=headers,
-                    timeout=request_timeout(public_timeout()),
-                ) as response,
-            ):
-                response_url = str(response.url)
-                self._validate_url(response_url)
-                if response.status_code in REDIRECT_STATUS:
-                    location = response.headers.get("location")
-                    if not location:
-                        raise OmnibusError(
-                            "NTU Omnibus returned an incomplete redirect; retrieval stopped."
-                        )
-                    current_url = urljoin(current_url, location)
-                    self._validate_url(current_url)
-                    if response.status_code in {301, 302, 303} and method not in {
-                        "GET",
-                        "HEAD",
-                    }:
-                        method, body = "GET", None
-                        headers = {
-                            name: value
-                            for name, value in headers.items()
-                            if name.casefold() not in {"content-length", "content-type"}
-                        }
-                    continue
-
-                retry = schedule_host_retry(
-                    response_url,
-                    response,
-                    fallback=min(4.0, 2.0**attempt),
-                    may_retry=attempt + 1 < attempts,
-                    retry_limit=max_retry_delay(),
-                )
-                if retry:
-                    return response.status_code, b"", True
-                payload = bytearray()
-                for chunk in response.iter_bytes():
-                    remaining_time()
-                    if len(payload) + len(chunk) > _MAX_RESPONSE_BYTES:
-                        raise OmnibusError(
-                            "NTU Omnibus response exceeded the 8 MB limit."
-                        )
-                    payload.extend(chunk)
-                return response.status_code, bytes(payload), False
-        raise OmnibusError(
-            "NTU Omnibus returned too many redirects; retrieval stopped."
-        )
+        # Error bodies are kept: a 403 body says whether to refresh the session token.
+        try:
+            status, _, payload, retry = read_response(
+                self._http,
+                url,
+                hosts=_ALLOWED_HOSTS,
+                max_bytes=_MAX_RESPONSE_BYTES,
+                timeout=public_timeout(),
+                retry_fallback=min(4.0, 2.0**attempt),
+                may_retry=attempt + 1 < attempts,
+                retry_limit=max_retry_delay(),
+                error_bodies=True,
+                method=method,
+                content=body,
+                headers=headers,
+            )
+        except RejectedResponse as rejected:
+            raise OmnibusError(_REJECTIONS[rejected.reason]) from None
+        return status, payload, retry
 
     def close(self):
         with self._lock:

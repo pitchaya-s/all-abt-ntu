@@ -69,16 +69,19 @@ def application_scope():
 async def execute(function, arguments, *, side_effect=False):
     from all_abt_ntu.shared.http import request_budget
 
+    validated = validate_call(function)
     try:
         with request_budget():
-            result = validate_call(function)(**arguments)
+            result = validated(**arguments)
             if inspect.isawaitable(result):
                 result = await result
             return result
     except OperationError:
         raise
     except ValidationError as error:
-        if error.title == getattr(function, "__qualname__", None):
+        # Pydantic titles errors in this call's own arguments with the wrapper's
+        # name; any other validation error comes from inside the operation.
+        if error.title == validated.__qualname__:
             fields = inspect.signature(function).parameters
             raise OperationError(invalid_arguments(error, fields)) from None
         raise unexpected_error("CLI operation", error) from None

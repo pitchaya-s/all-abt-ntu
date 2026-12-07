@@ -119,7 +119,7 @@ class UndergraduateExamClientTests(unittest.TestCase):
         clients = [call.args[2] for call in fetch.call_args_list]
         self.assertTrue(all(isinstance(client, httpx.Client) for client in clients))
         self.assertTrue(all(client is clients[0] for client in clients))
-        self.assertEqual(requests[0].full_url, exams.UNDERGRAD_EXAM_FORM_URL)
+        self.assertEqual(requests[0].url, exams.UNDERGRAD_EXAM_FORM_URL)
         self.assertEqual(
             parse_qs(requests[1].data.decode()),
             {"p_opt": ["1"], "p_type": ["UE"], "bOption": ["Next"]},

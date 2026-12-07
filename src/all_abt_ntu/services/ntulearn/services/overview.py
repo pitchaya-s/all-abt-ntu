@@ -85,8 +85,6 @@ async def whats_new(
             raise LearnError(
                 "since must be in the past and until must be within the next 112 days."
             )
-        if type(max_items) is not int or not 1 <= max_items <= 500:
-            raise LearnError("max_items must be between 1 and 500.")
         scan = Scan(max_requests)
         announcements, grades = [], []
         try:

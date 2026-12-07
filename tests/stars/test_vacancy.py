@@ -81,8 +81,8 @@ class VacancyClientTests(unittest.TestCase):
             second = vacancy.get_course_vacancies("ZZ0001", 2026, 2)
         fetch.assert_called_once()
         request = fetch.call_args.args[0]
-        self.assertEqual(request.get_method(), "POST")
-        self.assertEqual(request.full_url, vacancy.VACANCY_URL)
+        self.assertEqual(request.method, "POST")
+        self.assertEqual(request.url, vacancy.VACANCY_URL)
         self.assertEqual(parse_qs(request.data.decode()), {"subj": ["ZZ0001"]})
         self.assertFalse(first["from_cache"])
         self.assertTrue(second["from_cache"])

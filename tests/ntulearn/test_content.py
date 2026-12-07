@@ -1,5 +1,8 @@
+from functools import partial
 import unittest
 from unittest.mock import patch
+
+from pydantic import ValidationError, validate_call
 
 from all_abt_ntu.services.ntulearn.client.client import LearnClient
 from all_abt_ntu.services.ntulearn.models import LearnError
@@ -46,8 +49,10 @@ class ContentTests(unittest.IsolatedAsyncioTestCase):
             ).complete
         )
         for query in ("", " ", "x" * 201):
-            with self.assertRaises(LearnError):
-                await content.search_all_courses(self.client, query, [COURSE])
+            with self.assertRaises((LearnError, ValidationError)):
+                await validate_call(partial(content.search_all_courses, self.client))(
+                    query, [COURSE]
+                )
 
     async def test_course_codes_share_a_lookup_and_count_toward_the_scan_budget(self):
         result = await content.search_all_courses(

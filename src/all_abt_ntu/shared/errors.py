@@ -9,6 +9,10 @@ class OperationError(RuntimeError):
     """A safe, user-facing operation failure."""
 
 
+class InvalidInput(OperationError, ValueError):
+    """Input the operation rejects, with a message that is safe to show."""
+
+
 def invalid_arguments(error, known_fields) -> str:
     """Report schema fields without exposing submitted values or user-supplied keys."""
     fields = sorted(

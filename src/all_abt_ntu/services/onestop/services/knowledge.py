@@ -178,8 +178,6 @@ class KnowledgeService:
         self, article_id: ID, comment_id: ID, liked: bool
     ) -> ActionResult:
         "Like or unlike a visible knowledge comment using a desired state. A matching current state is unchanged."
-        if type(liked) is not bool:
-            raise OneStopError("liked must be a boolean.")
         return self.session.workflow(
             self._change_comment, sys_id(article_id), sys_id(comment_id), "like", liked
         )
@@ -237,8 +235,6 @@ class KnowledgeService:
         details: Annotated[str, Field(max_length=10000)] = "",
     ) -> ActionResult:
         "Submit a 1–5 star knowledge rating when the native control is enabled. Low ratings can require reason_id from get_article_feedback and optional details; this can create a native feedback task. Does not retry rate-limited or uncertain submissions."
-        if type(rating) is not int or not 1 <= rating <= 5:
-            raise OneStopError("Article ratings must be integers from 1 to 5.")
         return self.session.workflow(
             self._rate, sys_id(article_id), rating, reason_id, details
         )
@@ -383,8 +379,6 @@ class KnowledgeService:
         details: Annotated[str, Field(max_length=10000)] = "",
     ) -> ActionResult:
         "Submit helpful/not-helpful feedback only when the article offers that native control. Negative feedback may require a published reason and create a native feedback task."
-        if type(helpful) is not bool:
-            raise OneStopError("helpful must be a boolean.")
         return self.session.workflow(
             self._set_helpful, sys_id(article_id), helpful, reason_id, details
         )
@@ -440,8 +434,6 @@ class KnowledgeService:
         self, article_id: ID, subscribed: bool, include_knowledge_base: bool = False
     ) -> ActionResult:
         "Subscribe/unsubscribe to article updates. An inherited knowledge-base subscription can only be removed with include_knowledge_base=true, which affects the whole knowledge base. Use that option only when the user explicitly requests that broader change."
-        if type(subscribed) is not bool or type(include_knowledge_base) is not bool:
-            raise OneStopError("Subscription choices must be booleans.")
         return self.session.workflow(
             self._set_subscription,
             sys_id(article_id),
@@ -508,8 +500,6 @@ class KnowledgeService:
 
     def set_favourite(self, article_id: ID, favourite: bool) -> ActionResult:
         "Set an article's native favourite state when its Favourite control is enabled. Reads current state and avoids toggling an already matching value."
-        if type(favourite) is not bool:
-            raise OneStopError("favourite must be a boolean.")
         return self.session.workflow(self._set_favourite, sys_id(article_id), favourite)
 
     def _set_favourite(self, session, revision, article_id, favourite):

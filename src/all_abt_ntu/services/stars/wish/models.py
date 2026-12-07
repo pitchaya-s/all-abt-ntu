@@ -3,11 +3,13 @@ from typing_extensions import NotRequired, TypedDict
 from ..client.http import NTURequestError
 from all_abt_ntu.shared.credentials import CredentialStatus
 
+
 class PersonalTable(TypedDict):
     section: str | None
     headers: list[str]
     rows: NotRequired[list[list[str]]]
     records: list[dict[str, str]]
+
 
 class AuthStatus(CredentialStatus):
     session_verified: bool
@@ -15,10 +17,12 @@ class AuthStatus(CredentialStatus):
     session_storage: str
     personal_cache_ttl_seconds: int
 
+
 class PlannedCourse(TypedDict):
     course_code: str
     index: str | None
     course_type: str | None
+
 
 class PlannerSession(TypedDict):
     course_code: str
@@ -33,6 +37,7 @@ class PlannerSession(TypedDict):
     remarks: str | None
     raw_time: NotRequired[str | None]
 
+
 class SavedPlan(TypedDict):
     plan_number: int
     status: str
@@ -40,6 +45,7 @@ class SavedPlan(TypedDict):
     sessions: list[PlannerSession]
     unparsed_sessions: list[dict[str, str]]
     timetable_status: str
+
 
 class StarsPlannerResult(TypedDict):
     service: str
@@ -58,6 +64,7 @@ class StarsPlannerResult(TypedDict):
     from_cache: bool
     cache_age_seconds: int
 
+
 class SavePlanResult(TypedDict):
     status: str
     academic_year: int
@@ -65,6 +72,7 @@ class SavePlanResult(TypedDict):
     saved_plan: SavedPlan
     verified_at: str
     source_url: str
+
 
 class DegreeAuditResult(TypedDict):
     service: str
@@ -80,8 +88,10 @@ class DegreeAuditResult(TypedDict):
     from_cache: bool
     cache_age_seconds: int
 
+
 class NTUAuthError(NTURequestError):
     """A WISH login, session, or verification problem."""
+
 
 class NTUPersonalDataError(NTURequestError):
     """An authenticated personal page could not be parsed safely."""

@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import datetime, timezone
 import re
-from threading import RLock
 import time
 from typing import cast
 from urllib.parse import urlencode, urljoin, urlsplit
 
-from all_abt_ntu.shared.browser import IdleRelease
+from all_abt_ntu.shared.browser import PinnedBrowser
 from all_abt_ntu.shared.credentials import (
     CredentialError,
     credential_status,
@@ -65,33 +63,39 @@ def _cache_ttl_seconds() -> int:
     return value
 
 
-class WishSessionManager:
+class WishSessionManager(PinnedBrowser):
     """One in-memory WISH cookie session shared by the personal tools."""
+
+    _thread_name = "ntu-wish"
 
     def __init__(self) -> None:
         self._cache_ttl = _cache_ttl_seconds()
+        super().__init__()
         self._credential_revision: str | None = None
-        self._lock = RLock()
         self._authenticated = False
         self._last_verified_at: str | None = None
         self._cache: dict[str, tuple[float, dict[str, object]]] = {}
-        self._playwright = None
-        self._browser = None
-        self._context = None
-        self._page = None
         self._last_browser_status: int | None = None
-        self._executor: ThreadPoolExecutor | None = None
-        self._closed = False
-        self._idle = IdleRelease(self._release_idle)
 
-    def _release_idle(self) -> None:
-        with self._lock:
-            if self._executor is not None and not self._closed:
-                self._executor.submit(self._close_browser_if_idle)
+    def _closed_error(self) -> Exception:
+        return NTUAuthError(
+            "The WISH session manager is closed; restart the MCP server."
+        )
 
-    def _close_browser_if_idle(self) -> None:
-        if self._idle.expired():
-            self._close_browser()
+    def _failure(self, error: Exception) -> Exception:
+        return NTUPersonalDataError(
+            f"Could not complete the STARS browser operation ({type(error).__name__}). Refresh the Planner before retrying."
+        )
+
+    def _launch_failure(self, error: Exception) -> Exception:
+        if isinstance(error, ImportError):
+            return NTUAuthError(
+                "Authenticated WISH tools require Playwright. Add `--with 'playwright>=1.50,<2'` to your uvx command or run `uv sync --extra personal` locally."
+            )
+        return NTUAuthError(
+            "Could not start Playwright Chromium for NTU WISH. Use `ntu cli setup` "
+            "or run `python -m playwright install chromium` in the same environment."
+        )
 
     def status(self) -> AuthStatus:
         """Report whether WISH credentials are configured and whether this process has verified a session."""
@@ -116,43 +120,18 @@ class WishSessionManager:
             credentials = read_credentials()
             credentials.require_login()
         except CredentialError as error:
-            self._close_browser()
+            self._dispose()
             raise NTUAuthError(str(error)) from None
         if (
             self._credential_revision is not None
             and self._credential_revision != credentials.revision
         ):
-            self._close_browser()
+            self._dispose()
         self._credential_revision = credentials.revision
         return credentials
 
-    def close(self) -> None:
-        self._idle.cancel()
-        with self._lock:
-            if self._closed:
-                return
-            self._closed = True
-            executor = self._executor
-        if executor is None:
-            self._close_browser()
-        else:
-            try:
-                executor.submit(self._close_browser).result()
-            finally:
-                executor.shutdown(wait=True)
-
-    def _close_browser(self) -> None:
-        for resource, method in (
-            (self._context, "close"),
-            (self._browser, "close"),
-            (self._playwright, "stop"),
-        ):
-            if resource is not None:
-                try:
-                    getattr(resource, method)()
-                except Exception:
-                    pass
-        self._page = self._context = self._browser = self._playwright = None
+    def _dispose(self) -> None:
+        super()._dispose()
         self._authenticated = False
         self._last_verified_at = None
         self._cache.clear()
@@ -166,27 +145,10 @@ class WishSessionManager:
             self._last_browser_status = cast(int, getattr(response, "status", 0))
 
     def _browser_page(self):
-        if self._page is not None:
-            return self._page
-        try:
-            from playwright.sync_api import sync_playwright
-        except ImportError as error:
-            raise NTUAuthError(
-                "Authenticated WISH tools require Playwright. Add `--with 'playwright>=1.50,<2'` to your uvx command or run `uv sync --extra personal` locally."
-            ) from error
-        try:
-            self._playwright = sync_playwright().start()
-            self._browser = self._playwright.chromium.launch(headless=True)
-            self._context = self._browser.new_context()
-            self._page = self._context.new_page()
+        if self._page is None:
+            self._open()
             self._page.on("response", self._record_browser_response)
-            return self._page
-        except Exception as error:
-            self._close_browser()
-            raise NTUAuthError(
-                "Could not start Playwright Chromium for NTU WISH. Use `ntu cli setup` "
-                "or run `python -m playwright install chromium` in the same environment."
-            ) from error
+        return self._page
 
     def _check_browser_status(self, description: str) -> None:
         status = self._last_browser_status
@@ -422,34 +384,10 @@ class WishSessionManager:
                     ]
             return result
 
-    def _run_browser_operation(self, operation, *args, **kwargs):
-        # Playwright's sync browser must stay on its owning thread across MCP calls.
-        with self._lock:
-            if self._closed:
-                raise NTUAuthError(
-                    "The WISH session manager is closed; restart the MCP server."
-                )
-            if self._executor is None:
-                self._executor = ThreadPoolExecutor(
-                    max_workers=1, thread_name_prefix="ntu-wish"
-                )
-            future = self._executor.submit(operation, *args, **kwargs)
-        self._idle.touch()
-        try:
-            return future.result()
-        except NTURequestError:
-            raise
-        except Exception as error:
-            raise NTUPersonalDataError(
-                f"Could not complete the STARS browser operation ({type(error).__name__}). Refresh the Planner before retrying."
-            ) from None
-
     def _run_personal_data(
         self, service: str, url: str, *, refresh: bool = False
     ) -> dict[str, object]:
-        return self._run_browser_operation(
-            self._get_personal_data, service, url, refresh=refresh
-        )
+        return self._run(self._get_personal_data, service, url, refresh=refresh)
 
     def get_stars_planner(self, *, refresh: bool = False) -> StarsPlannerResult:
         return cast(
@@ -552,6 +490,6 @@ class WishSessionManager:
         normalized = validate_plan_request(
             plan_number, courses, academic_year, semester
         )
-        return self._run_browser_operation(
+        return self._run(
             self._save_stars_plan, plan_number, normalized, academic_year, semester
         )

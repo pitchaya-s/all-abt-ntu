@@ -75,7 +75,7 @@ class SearchClientTests(unittest.TestCase):
         ) as fetch:
             _fetch_html("2026;1", "DATA STRUCTURES", study_mode="P")
         request = fetch.call_args.args[0]
-        self.assertEqual(request.full_url, SOURCE)
+        self.assertEqual(request.url, SOURCE)
         fields = parse_qs(request.data.decode())
         self.assertEqual(fields["r_subj_code"], ["DATA STRUCTURES"])
         self.assertEqual(fields["r_search_type"], ["P"])

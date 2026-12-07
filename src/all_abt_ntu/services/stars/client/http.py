@@ -2,28 +2,27 @@
 
 import atexit
 import logging
+from collections.abc import Mapping
 from concurrent.futures import Future, TimeoutError as FutureTimeoutError
+from dataclasses import dataclass
 from threading import Lock
-from urllib.parse import urljoin, urlsplit
-from urllib.request import Request
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 
 from all_abt_ntu.public_http_client import (
+    RejectedResponse,
     defer_host_requests,
     host_request_slot,
     max_retry_delay,
     public_timeout,
-    schedule_host_retry,
+    read_response,
 )
 from all_abt_ntu.shared.errors import OperationError
 from all_abt_ntu.shared.http import (
-    REDIRECT_STATUS,
-    allowed_https_url,
     failed_request_url,
     remaining_time,
     request_budget,
-    request_timeout,
     retryable_connection_error,
 )
 from all_abt_ntu.shared.http import NoCookies as _NoCookies
@@ -33,8 +32,14 @@ USER_AGENT = "all-abt-ntu-mcp/0.1 (NTU timetable lookup)"
 REQUEST_TIMEOUT_SECONDS = 20
 MAX_RESPONSE_BYTES = 5_000_000
 MAX_RETRIES = 2
-MAX_REDIRECTS = 5
 _ALLOWED_HOSTS = frozenset({"wis.ntu.edu.sg", "wish.wis.ntu.edu.sg"})
+_REJECTIONS = {
+    "url": "NTU returned an unexpected URL or redirect; retrieval stopped.",
+    "redirect": "NTU returned an incomplete redirect for {page}.",
+    "redirects": "NTU returned too many redirects for {page}; retrieval stopped.",
+    "content_type": "NTU returned {content_type!r}; expected HTML for {page}.",
+    "size": "NTU's {page} page exceeded the 5 MB safety limit.",
+}
 
 _READ_FORMS = frozenset(
     {
@@ -50,6 +55,32 @@ _READ_FORMS = frozenset(
 
 class NTURequestError(OperationError):
     """A safe, user-facing STARS failure."""
+
+
+@dataclass(frozen=True)
+class PageRequest:
+    """One WISH page to read: a GET, or a form POST when `data` is set."""
+
+    url: str
+    data: bytes | None = None
+    referer: str | None = None
+
+    @property
+    def method(self) -> str:
+        return "GET" if self.data is None else "POST"
+
+    @property
+    def headers(self) -> dict[str, str]:
+        headers = {"User-Agent": USER_AGENT, "Accept": "text/html"}
+        if self.data is not None:
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        if self.referer is not None:
+            headers["Referer"] = self.referer
+        return headers
+
+
+def form_request(url: str, fields: Mapping[str, object], referer: str) -> PageRequest:
+    return PageRequest(url, urlencode(fields).encode(), referer)
 
 
 def create_public_client() -> httpx.Client:
@@ -89,102 +120,34 @@ def _wait_for_request_slot() -> None:
         pass
 
 
-def _validate_url(url: str) -> None:
-    if not allowed_https_url(url, _ALLOWED_HOSTS):
-        raise NTURequestError(
-            "NTU returned an unexpected URL or redirect; retrieval stopped."
-        )
-
-
 def _request_html(
     client: httpx.Client,
-    request: Request,
+    request: PageRequest,
     page_description: str,
     attempt: int,
     attempts: int,
 ):
-    current_url = request.full_url
-    method = request.get_method()
-    content = request.data
-    if content is not None and not isinstance(content, (str, bytes)):
-        raise NTURequestError(
-            f"NTU request body for {page_description} is not a supported encoded form."
+    try:
+        return read_response(
+            client,
+            request.url,
+            hosts=_ALLOWED_HOSTS,
+            content_types=("text/html",),
+            max_bytes=MAX_RESPONSE_BYTES,
+            timeout=public_timeout(),
+            retry_fallback=min(4.0, 2.0**attempt),
+            may_retry=attempt + 1 < attempts,
+            retry_limit=max_retry_delay(),
+            method=request.method,
+            content=request.data,
+            headers=request.headers,
         )
-    headers = dict(request.header_items())
-
-    for _ in range(MAX_REDIRECTS + 1):
-        _validate_url(current_url)
-        with (
-            host_request_slot(current_url),
-            client.stream(
-                method,
-                current_url,
-                content=content,
-                headers=headers,
-                timeout=request_timeout(public_timeout()),
-            ) as response,
-        ):
-            if response.status_code in REDIRECT_STATUS:
-                location = response.headers.get("location")
-                if not location:
-                    raise NTURequestError(
-                        f"NTU returned an incomplete redirect for {page_description}."
-                    )
-                next_url = urljoin(current_url, location)
-                _validate_url(next_url)
-                if response.status_code in {301, 302, 303} and method not in {
-                    "GET",
-                    "HEAD",
-                }:
-                    method, content = "GET", None
-                    headers = {
-                        name: value
-                        for name, value in headers.items()
-                        if name.casefold() not in {"content-length", "content-type"}
-                    }
-                current_url = next_url
-                continue
-
-            status = response.status_code
-            response_headers = response.headers
-            if status >= 400:
-                retry = schedule_host_retry(
-                    current_url,
-                    response,
-                    fallback=min(4.0, 2.0**attempt),
-                    may_retry=attempt + 1 < attempts,
-                    retry_limit=max_retry_delay(),
-                )
-                return status, response_headers, b"", retry
-
-            content_type = (
-                response_headers.get("content-type", "")
-                .split(";", 1)[0]
-                .strip()
-                .lower()
+    except RejectedResponse as rejected:
+        raise NTURequestError(
+            _REJECTIONS[rejected.reason].format(
+                page=page_description, content_type=rejected.content_type
             )
-            if content_type != "text/html":
-                raise NTURequestError(
-                    f"NTU returned {content_type!r}; expected HTML for {page_description}."
-                )
-            length = response_headers.get("content-length")
-            if length and length.isdigit() and int(length) > MAX_RESPONSE_BYTES:
-                raise NTURequestError(
-                    f"NTU's {page_description} page exceeded the 5 MB safety limit."
-                )
-            body = bytearray()
-            for chunk in response.iter_bytes():
-                remaining_time()
-                if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
-                    raise NTURequestError(
-                        f"NTU's {page_description} page exceeded the 5 MB safety limit."
-                    )
-                body.extend(chunk)
-            return status, response_headers, bytes(body), False
-
-    raise NTURequestError(
-        f"NTU returned too many redirects for {page_description}; retrieval stopped."
-    )
+        ) from None
 
 
 def _decode_html(body: bytes, headers: httpx.Headers) -> str:
@@ -208,7 +171,7 @@ def _await_inflight(flight: Future[str]) -> str:
 
 
 def _fetch_html_request(
-    request: Request, page_description: str, client: httpx.Client | None = None
+    request: PageRequest, page_description: str, client: httpx.Client | None = None
 ) -> str:
     with request_budget():
         return _fetch_shared(request, page_description, client)
@@ -217,16 +180,7 @@ def _fetch_html_request(
 def _fetch_shared(request, page_description, client):
     request_client = client or _request_client()
     lock, flights = scoped_cache("http.inflight", _inflight_lock, _inflight)
-    key = (
-        id(request_client),
-        request.get_method(),
-        request.full_url,
-        request.data,
-        page_description,
-        tuple(
-            sorted((name.casefold(), value) for name, value in request.header_items())
-        ),
-    )
+    key = (id(request_client), request, page_description)
     with lock:
         flight = flights.get(key)
         owner = flight is None
@@ -255,11 +209,11 @@ def _fetch_shared(request, page_description, client):
 
 
 def _fetch_html_request_once(
-    request: Request, page_description: str, request_client: httpx.Client
+    request: PageRequest, page_description: str, request_client: httpx.Client
 ) -> str:
     last_error = "network error"
-    path = urlsplit(request.full_url).path.lower().rsplit("/", 1)[-1]
-    safe_read = request.get_method() in {"GET", "HEAD"} or path in _READ_FORMS
+    path = urlsplit(request.url).path.lower().rsplit("/", 1)[-1]
+    safe_read = request.method == "GET" or path in _READ_FORMS
     attempts = MAX_RETRIES + 1 if safe_read else 1
 
     for attempt in range(attempts):
@@ -270,7 +224,7 @@ def _fetch_html_request_once(
         except httpx.RequestError as error:
             if not retryable_connection_error(error) or attempt + 1 == attempts:
                 break
-            failure_url = failed_request_url(error, request.full_url)
+            failure_url = failed_request_url(error, request.url)
             defer_host_requests(failure_url, min(4.0, 2.0**attempt))
             continue
         if status < 400:

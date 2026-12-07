@@ -221,16 +221,9 @@ class CartService:
         item_ids: list[ID] | None = None,
     ) -> ActionResult:
         "Save the current cart, or selected own cart item IDs, as a new named cart using native name/selection validation. Existing saved names are not overwritten. Does not submit an order."
-        if (
-            not isinstance(name, str)
-            or not name.strip()
-            or len(name) > 100
-            or "\0" in name
-        ):
+        if not name.strip() or "\0" in name:
             raise OneStopError("Provide a saved-cart name of 1–100 characters.")
-        if item_ids is not None and (
-            not isinstance(item_ids, list) or not item_ids or len(item_ids) > 100
-        ):
+        if item_ids is not None and (not item_ids or len(item_ids) > 100):
             raise OneStopError(
                 "Choose up to 100 own cart item IDs, or omit item_ids to save the whole cart."
             )
@@ -585,8 +578,6 @@ class FavouriteService:
         self, category_id: ID, item_id: ID, favourite: bool
     ) -> ActionResult:
         "Set a catalog item's favourite state through its category's native control. Both IDs must match a visible category item. Uses the desired state and verifies it against your favourites list."
-        if type(favourite) is not bool:
-            raise OneStopError("favourite must be a boolean.")
         return self.session.workflow(
             self._set_catalog_favourite, sys_id(category_id), sys_id(item_id), favourite
         )
