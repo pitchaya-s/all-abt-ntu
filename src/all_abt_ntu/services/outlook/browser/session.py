@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import logging
 import re
 import time
@@ -33,7 +33,7 @@ from all_abt_ntu.shared.microsoft.login import (
 )
 from all_abt_ntu.shared.microsoft.profile import MicrosoftProfile, MicrosoftProfileError
 
-from ..models import OutlookArea, OutlookEventPreview
+from ..models import InboxSnapshot, OutlookArea, OutlookEventPreview
 
 if TYPE_CHECKING:
     from playwright.async_api import Page
@@ -80,6 +80,20 @@ class OutlookBrowser:
     page: Page
     active_area: OutlookArea | None = None
     event_draft: tuple[Page, OutlookEventPreview] | None = None
+    # The folder or search each listed message came from, newest last.
+    listed: dict[str, tuple[str, str]] = field(default_factory=dict)
+
+    def remember(
+        self, snapshot: InboxSnapshot, origin: tuple[str, str]
+    ) -> InboxSnapshot:
+        """Record which list returned each message, so its row can be found again."""
+        for message in snapshot.messages:
+            if message.message_id:
+                self.listed.pop(message.message_id, None)
+                self.listed[message.message_id] = origin
+        while len(self.listed) > 2000:
+            del self.listed[next(iter(self.listed))]
+        return snapshot
 
     async def discard_event(self) -> None:
         if self.event_draft is not None:
@@ -106,6 +120,7 @@ class OutlookSession:
         self._lock = asyncio.Lock()
         self._browser = AsyncExitStack()
         self._workspace: OutlookBrowser | None = None
+        self._listed: dict[str, tuple[str, str]] = {}
         self._login: asyncio.Task[None] | None = None
         self._ready = asyncio.Event()
         self._revision: str | None = None
@@ -152,6 +167,7 @@ class OutlookSession:
             await asyncio.gather(self._login, return_exceptions=True)
             self._login = None
         await self._close_browser()
+        self._listed.clear()
         self._revision = None
         self._status = MicrosoftAuthStatus(state="signed_out")
 
@@ -224,7 +240,8 @@ class OutlookSession:
             )
             if self._profile is not None:
                 self._profile.mark_remembered()
-            self._workspace = OutlookBrowser(page)
+            # Message origins outlive a browser that was closed while idle.
+            self._workspace = OutlookBrowser(page, listed=self._listed)
             self._status = MicrosoftAuthStatus(
                 state="signed_in", remembered=self._profile is not None
             )

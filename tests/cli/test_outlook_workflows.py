@@ -32,6 +32,8 @@ class OutlookWorkflowTests(unittest.TestCase):
             cases = (
                 (["mark-read", message["message_id"]], "mark_as_read", message),
                 (["mark-unread", message["message_id"]], "mark_as_unread", message),
+                (["pin", message["message_id"]], "pin_message", message),
+                (["unpin", message["message_id"]], "unpin_message", message),
                 (
                     ["move", message["message_id"], "Projects"],
                     "move_message",

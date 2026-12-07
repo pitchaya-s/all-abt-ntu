@@ -4,13 +4,15 @@
 
 | Tool | Inputs | Result |
 | --- | --- | --- |
-| [`outlook_list_inbox`](#outlook_list_inbox) | Optional `limit` | Distinct rows and coverage for the selected inbox view |
-| [`outlook_list_folders`](#outlook_list_folders) | None | Folder names and selection state |
-| [`outlook_list_messages`](#outlook_list_messages) | `folder` from `outlook_list_folders`, optional `limit` | Distinct rows and coverage for the named folder |
+| [`outlook_list_inbox`](#outlook_list_inbox) | Optional `limit`, `pinned` | Distinct rows and coverage for the selected inbox view |
+| [`outlook_list_folders`](#outlook_list_folders) | None | Folder names, paths, item and unread counts, and selection state |
+| [`outlook_list_messages`](#outlook_list_messages) | `folder` from `outlook_list_folders`, optional `limit`, `pinned` | Distinct rows and coverage for the named folder |
 | [`outlook_search_messages`](#outlook_search_messages) | `query`, optional `limit` | Distinct search result rows and coverage |
-| [`outlook_read_message`](#outlook_read_message) | `message_id`, optional `message_offset`, `message_limit`, `body_offset`, `body_limit` | Rendered email bodies and attachment names, with continuation offsets. Opening a message can mark it as read |
+| [`outlook_read_message`](#outlook_read_message) | `message_id`, optional `message_offset`, `message_limit`, `body_offset`, `body_limit` | Every message of the conversation with its rendered body, the message count, and attachment names, with continuation offsets. Opening a message marks it as read |
 | [`outlook_mark_as_read`](#outlook_mark_as_read) | `message_id` | Read status of the selected message or conversation |
 | [`outlook_mark_as_unread`](#outlook_mark_as_unread) | `message_id` | Unread status of the selected message or conversation |
+| [`outlook_pin_message`](#outlook_pin_message) | `message_id` | Pinned status of the selected message or conversation |
+| [`outlook_unpin_message`](#outlook_unpin_message) | `message_id` | Unpinned status of the selected message or conversation |
 | [`outlook_move_message`](#outlook_move_message) | `message_id`, exact `folder` name from Outlook's Move to menu | Move outcome and destination folder |
 | [`outlook_archive_message`](#outlook_archive_message) | `message_id` | Move outcome and the Archive destination |
 | [`outlook_delete_message`](#outlook_delete_message) | `message_id` | Move outcome and the Deleted Items destination |
@@ -20,13 +22,17 @@
 | [`outlook_download_attachment`](#outlook_download_attachment) | `message_id`, `attachment_name`, `destination` | Saved path for the named Outlook attachment |
 | [`outlook_send_message`](#outlook_send_message) | `to` as a list of email addresses, `subject`, `body` | Recipient list, subject, and outcome of `sent` or `unconfirmed` |
 
-Message lists scroll the current view to collect distinct rows up to `limit`. The range is 1 through 25 and the default is 10. `complete` is true when the reader reaches the end of the view within that limit and false when it returns partial results. A row can represent a conversation and can include its collapsed state. `inbox_unread_count` is the separate Inbox badge count when Outlook displays it. Send, forward, and draft creation accept 1 through 50 recipients.
+Message lists scroll the current view to collect distinct rows up to `limit`. The range is 1 through 25 and the default is 10. `complete` is true when the reader reaches the end of the view within that limit and false when it returns partial results. A row can represent a conversation of several messages, so a folder's `item_count` can be larger than its number of rows. `inbox_unread_count` is the separate Inbox badge count when Outlook displays it. Send, forward, and draft creation accept 1 through 50 recipients.
 
-Use an Outlook listing's `message_id` to target mail actions. Outlook applies the action to the selected message or conversation in its current view. Give the exact filename Outlook displays for an attachment and a new explicit local path. If an action returns `unconfirmed`, check the corresponding folder or view before retrying.
+Each row carries who it is from or to, its subject, when it arrived, a preview, and whether it is unread, pinned, flagged, or has attachments. Outlook shows a full date and time for most rows and a short date for a pinned row.
+
+Outlook keeps pinned rows at the top of a folder, above newer mail. Pass `pinned` as `exclude` to list the most recent mail without them, or as `only` to list the pinned rows. Rows left out do not count towards `limit`.
+
+Use an Outlook listing's `message_id` to read a message or target a mail action. The ID works whichever folder or search Outlook is showing: the server remembers which listing returned it and goes back to that list. An ID from before the server restarted is looked up in the Inbox. If Outlook cannot find the message, the tool says to list its folder or repeat its search. Give the exact filename Outlook displays for an attachment and a new explicit local path. If an action returns `unconfirmed`, check the corresponding folder or view before retrying.
 
 ## Read a full email
 
-Call `outlook_read_message` with the ID from an inbox, folder, or search result. Each entry in `messages` has a rendered plain-text `body` and `body_length` when Outlook displays it. A `null` body means Outlook did not expose it in the reading pane.
+Call `outlook_read_message` with the ID from an inbox, folder, or search result. Each entry in `messages` has a rendered plain-text `body` and `body_length` when Outlook displays it. A `null` body means Outlook did not expose it in the reading pane. `message_count` is the number of messages Outlook counts in the conversation, automatic replies included. If it is larger than the messages you receive across all pages, Outlook did not display them all.
 
 ```json
 {"message_id": "MESSAGE_ID", "message_limit": 1}
@@ -44,12 +50,12 @@ Use the Outlook workspace for folder management, categories, flags, rules, draft
 
 ### `outlook_list_inbox`
 
-Collect distinct rows in the selected Outlook inbox view. Use a row's `message_id` to open it or apply a mail action. Sender, subject, preview, unread state, and the total count depend on the fields Outlook exposes.
+Collect distinct rows in the selected Outlook inbox view. Use a row's `message_id` to open it or apply a mail action. Pinned rows come first unless `pinned` leaves them out.
 
 **Example arguments**
 
 ```json
-{"limit": 5}
+{"limit": 5, "pinned": "exclude"}
 ```
 
 **Inputs**
@@ -57,22 +63,24 @@ Collect distinct rows in the selected Outlook inbox view. Use a row's `message_i
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
 | `limit` | `integer` | No | Maximum distinct result rows. Default `10`. 1 through 25. |
+| `pinned` | `"include"`, `"exclude"`, `"only"` | No | Keep pinned rows, leave them out, or list only them. Default `"include"`. |
 
 **Output**
 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
-| `view` | `"focused"`, `"other"`, `"inbox"`, `"search"` | Yes | Outlook view for this result. |
+| `view` | `"focused"`, `"other"`, `"inbox"`, `"folder"`, `"search"` | Yes | Outlook view for this result. |
+| `folder` | `string` or `null` | No | Path of the folder the rows were read from. Null for a search. Default `null`. |
 | `messages` | Array of [`InboxMessage`](types.md#mcp-type-inboxmessage) | Yes | Distinct message or conversation rows. |
-| `total_in_view` | `integer` or `null` | No | Reliable result-row total from Outlook. Zero for a verified empty view. Default `null`. |
-| `complete` | `boolean` | No | Whether the reader reached the end of the view within the requested limit. Default `false`. |
+| `total_in_view` | `integer` or `null` | No | Reliable result-row total from Outlook, before any `pinned` filter. Zero for a verified empty view. Default `null`. |
+| `complete` | `boolean` | No | Whether `messages` holds every matching row. False means the list continues past the limit. With `pinned` set to `only`, true once the pinned rows at the top were all read. Default `false`. |
 | `inbox_unread_count` | `integer` or `null` | No | Unread badge count for the Inbox folder. Default `null`. |
 
 [`ntu outlook inbox`](../cli/mail.md#cmd-outlook-inbox)
 
 ### `outlook_list_folders`
 
-Read the names and selection state of folders in the visible Outlook tree. The result includes up to 200 visible entries. Expand the relevant branch through the workspace to reveal nested folders.
+Read the folders in the visible Outlook tree with their item and unread counts. The result includes up to 200 visible entries. A folder inside another has a `path` such as `Deleted Items/Projects`. Expand the relevant branch through the workspace to reveal nested folders.
 
 **Example arguments**
 
@@ -88,13 +96,13 @@ Pass an empty argument object.
 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
-| `folders` | Array of [`OutlookFolder`](types.md#mcp-type-outlookfolder) | Yes | Visible folder names and selection states. |
+| `folders` | Array of [`OutlookFolder`](types.md#mcp-type-outlookfolder) | Yes | Visible folders with their counts and selection states. |
 
 [`ntu outlook folders`](../cli/mail.md#cmd-outlook-folders)
 
 ### `outlook_list_messages`
 
-Select a folder by its name from `outlook_list_folders` and collect its rows. The name must identify one visible folder. Folder matching ignores case.
+Select a folder by its `name` or `path` from `outlook_list_folders` and collect its rows. Folder matching ignores case. A name that is also a path, such as `Projects`, opens that folder. Use the path for a folder inside another, such as `Deleted Items/Projects`. If the name matches no folder, or more than one, the error lists the paths to choose from.
 
 **Example arguments**
 
@@ -106,17 +114,19 @@ Select a folder by its name from `outlook_list_folders` and collect its rows. Th
 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
-| `folder` | `string` | Yes | Outlook folder name. |
+| `folder` | `string` | Yes | Outlook folder name or path. |
 | `limit` | `integer` | No | Maximum distinct result rows. Default `10`. 1 through 25. |
+| `pinned` | `"include"`, `"exclude"`, `"only"` | No | Keep pinned rows, leave them out, or list only them. Default `"include"`. |
 
 **Output**
 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
-| `view` | `"focused"`, `"other"`, `"inbox"`, `"search"` | Yes | Outlook view for this result. |
+| `view` | `"focused"`, `"other"`, `"inbox"`, `"folder"`, `"search"` | Yes | Outlook view for this result. |
+| `folder` | `string` or `null` | No | Path of the folder the rows were read from. Null for a search. Default `null`. |
 | `messages` | Array of [`InboxMessage`](types.md#mcp-type-inboxmessage) | Yes | Distinct message or conversation rows. |
-| `total_in_view` | `integer` or `null` | No | Reliable result-row total from Outlook. Zero for a verified empty view. Default `null`. |
-| `complete` | `boolean` | No | Whether the reader reached the end of the view within the requested limit. Default `false`. |
+| `total_in_view` | `integer` or `null` | No | Reliable result-row total from Outlook, before any `pinned` filter. Zero for a verified empty view. Default `null`. |
+| `complete` | `boolean` | No | Whether `messages` holds every matching row. False means the list continues past the limit. With `pinned` set to `only`, true once the pinned rows at the top were all read. Default `false`. |
 | `inbox_unread_count` | `integer` or `null` | No | Unread badge count for the Inbox folder. Default `null`. |
 
 [`ntu outlook messages`](../cli/mail.md#cmd-outlook-messages)
@@ -142,17 +152,18 @@ Run a native Outlook query and wait for its result list or a no-match state. An 
 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
-| `view` | `"focused"`, `"other"`, `"inbox"`, `"search"` | Yes | Outlook view for this result. |
+| `view` | `"focused"`, `"other"`, `"inbox"`, `"folder"`, `"search"` | Yes | Outlook view for this result. |
+| `folder` | `string` or `null` | No | Path of the folder the rows were read from. Null for a search. Default `null`. |
 | `messages` | Array of [`InboxMessage`](types.md#mcp-type-inboxmessage) | Yes | Distinct message or conversation rows. |
-| `total_in_view` | `integer` or `null` | No | Reliable result-row total from Outlook. Zero for a verified empty view. Default `null`. |
-| `complete` | `boolean` | No | Whether the reader reached the end of the view within the requested limit. Default `false`. |
+| `total_in_view` | `integer` or `null` | No | Reliable result-row total from Outlook, before any `pinned` filter. Zero for a verified empty view. Default `null`. |
+| `complete` | `boolean` | No | Whether `messages` holds every matching row. False means the list continues past the limit. With `pinned` set to `only`, true once the pinned rows at the top were all read. Default `false`. |
 | `inbox_unread_count` | `integer` or `null` | No | Unread badge count for the Inbox folder. Default `null`. |
 
 [`ntu outlook search`](../cli/mail.md#cmd-outlook-search)
 
 ### `outlook_read_message`
 
-Read the conversation's rendered message bodies and attachment names. The tool can open a matching row in the current search or folder and reuse the reading pane for subsequent pages. Opening a conversation can mark it as read. Use `next_message_offset` for the next page of messages and each message's `next_body_offset` for the rest of that body. A `null` body means Outlook could not expose the body through the reading pane.
+Read every message of the conversation with its rendered body, and the attachment names. The tool opens the message from its row in the folder or search that listed it, whichever view Outlook is showing, and waits for Outlook to display the messages it counts. An automatic reply is returned as a message of its own, marked `automatic_reply`. Opening a conversation marks it as read. Use `next_message_offset` for the next page of messages and each message's `next_body_offset` for the rest of that body. A `null` body means Outlook could not expose the body through the reading pane.
 
 **Example arguments**
 
@@ -176,6 +187,7 @@ Read the conversation's rendered message bodies and attachment names. The tool c
 | --- | --- | --- | --- |
 | `message_id` | `string` | Yes | ID used to open the conversation. |
 | `subject` | `string` or `null` | No | Conversation subject, when exposed. Default `null`. |
+| `message_count` | `integer` or `null` | No | Messages Outlook counts in the conversation, automatic replies included. Default `null`. |
 | `messages` | Array of [`OutlookMessageBody`](types.md#mcp-type-outlookmessagebody) | Yes | Page of rendered message bodies. |
 | `attachments` | Array of `string` | No | Unique attachment names exposed for the returned messages. |
 | `message_offset` | `integer` | No | Zero-based position requested for this page. Default `0`. |
@@ -185,7 +197,7 @@ Read the conversation's rendered message bodies and attachment names. The tool c
 
 ### `outlook_mark_as_read`
 
-Set the selected message or conversation to read. The tool uses the matching row in the current folder or search when available, including rows that require scrolling. It returns `read` when Outlook shows the requested state, including when the message was already read. An `unconfirmed` result means Outlook did not show enough information to verify the state.
+Set the selected message or conversation to read. The tool uses the message's row in the folder or search that listed it, including rows that require scrolling, and does not open the message. It returns `read` when Outlook shows the requested state, including when the message was already read. An `unconfirmed` result means Outlook did not show enough information to verify the state.
 
 **Example arguments**
 
@@ -204,14 +216,14 @@ Set the selected message or conversation to read. The tool uses the matching row
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
 | `message_id` | `string` | Yes | ID supplied for the selected message or conversation. |
-| `outcome` | `"read"`, `"unread"`, `"moved"`, `"unconfirmed"` | Yes | Observed read state or move outcome. |
-| `folder` | `string` or `null` | No | Destination for a move or null for a read-state action. Default `null`. |
+| `outcome` | `"read"`, `"unread"`, `"pinned"`, `"unpinned"`, `"moved"`, `"unconfirmed"` | Yes | Observed read state, pin state, or move outcome. |
+| `folder` | `string` or `null` | No | Destination for a move or null for a read-state or pin action. Default `null`. |
 
 [`ntu outlook mark-read`](../cli/mail.md#cmd-outlook-mark-read)
 
 ### `outlook_mark_as_unread`
 
-Set the selected message or conversation to unread. The tool uses the matching row in the current folder or search when available, including rows that require scrolling. It returns `unread` when Outlook shows the requested state, including when the message was already unread. An `unconfirmed` result means Outlook did not show enough information to verify the state.
+Set the selected message or conversation to unread. The tool uses the message's row in the folder or search that listed it, including rows that require scrolling, and does not open the message. It returns `unread` when Outlook shows the requested state, including when the message was already unread. An `unconfirmed` result means Outlook did not show enough information to verify the state.
 
 **Example arguments**
 
@@ -230,10 +242,62 @@ Set the selected message or conversation to unread. The tool uses the matching r
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
 | `message_id` | `string` | Yes | ID supplied for the selected message or conversation. |
-| `outcome` | `"read"`, `"unread"`, `"moved"`, `"unconfirmed"` | Yes | Observed read state or move outcome. |
-| `folder` | `string` or `null` | No | Destination for a move or null for a read-state action. Default `null`. |
+| `outcome` | `"read"`, `"unread"`, `"pinned"`, `"unpinned"`, `"moved"`, `"unconfirmed"` | Yes | Observed read state, pin state, or move outcome. |
+| `folder` | `string` or `null` | No | Destination for a move or null for a read-state or pin action. Default `null`. |
 
 [`ntu outlook mark-unread`](../cli/mail.md#cmd-outlook-mark-unread)
+
+### `outlook_pin_message`
+
+Pin the selected message or conversation, which keeps it at the top of its folder. The tool uses the message's row and does not open the message, so an unread message stays unread. It returns `pinned` when Outlook shows the message as pinned, including when it already was. An `unconfirmed` result means Outlook did not show enough information to verify the state.
+
+**Example arguments**
+
+```json
+{"message_id": "MESSAGE_ID"}
+```
+
+**Inputs**
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `message_id` | `string` | Yes | Message or conversation ID from a loaded Outlook listing. 8 through 512 characters. Pattern `^[A-Za-z0-9_+=/-]+$`. |
+
+**Output**
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `message_id` | `string` | Yes | ID supplied for the selected message or conversation. |
+| `outcome` | `"read"`, `"unread"`, `"pinned"`, `"unpinned"`, `"moved"`, `"unconfirmed"` | Yes | Observed read state, pin state, or move outcome. |
+| `folder` | `string` or `null` | No | Destination for a move or null for a read-state or pin action. Default `null`. |
+
+[`ntu outlook pin`](../cli/mail.md#cmd-outlook-pin)
+
+### `outlook_unpin_message`
+
+Unpin the selected message or conversation, which returns it to its place by date. The tool uses the message's row and does not open the message. It returns `unpinned` when Outlook no longer shows the message as pinned, including when it was not pinned. An `unconfirmed` result means Outlook did not show enough information to verify the state.
+
+**Example arguments**
+
+```json
+{"message_id": "MESSAGE_ID"}
+```
+
+**Inputs**
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `message_id` | `string` | Yes | Message or conversation ID from a loaded Outlook listing. 8 through 512 characters. Pattern `^[A-Za-z0-9_+=/-]+$`. |
+
+**Output**
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `message_id` | `string` | Yes | ID supplied for the selected message or conversation. |
+| `outcome` | `"read"`, `"unread"`, `"pinned"`, `"unpinned"`, `"moved"`, `"unconfirmed"` | Yes | Observed read state, pin state, or move outcome. |
+| `folder` | `string` or `null` | No | Destination for a move or null for a read-state or pin action. Default `null`. |
+
+[`ntu outlook unpin`](../cli/mail.md#cmd-outlook-unpin)
 
 ### `outlook_move_message`
 
@@ -257,8 +321,8 @@ Move the selected message or conversation to one unique folder offered by Outloo
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
 | `message_id` | `string` | Yes | ID supplied for the selected message or conversation. |
-| `outcome` | `"read"`, `"unread"`, `"moved"`, `"unconfirmed"` | Yes | Observed read state or move outcome. |
-| `folder` | `string` or `null` | No | Destination for a move or null for a read-state action. Default `null`. |
+| `outcome` | `"read"`, `"unread"`, `"pinned"`, `"unpinned"`, `"moved"`, `"unconfirmed"` | Yes | Observed read state, pin state, or move outcome. |
+| `folder` | `string` or `null` | No | Destination for a move or null for a read-state or pin action. Default `null`. |
 
 [`ntu outlook move`](../cli/mail.md#cmd-outlook-move)
 
@@ -283,8 +347,8 @@ Move the selected message or conversation to Archive. A verified move returns `m
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
 | `message_id` | `string` | Yes | ID supplied for the selected message or conversation. |
-| `outcome` | `"read"`, `"unread"`, `"moved"`, `"unconfirmed"` | Yes | Observed read state or move outcome. |
-| `folder` | `string` or `null` | No | Destination for a move or null for a read-state action. Default `null`. |
+| `outcome` | `"read"`, `"unread"`, `"pinned"`, `"unpinned"`, `"moved"`, `"unconfirmed"` | Yes | Observed read state, pin state, or move outcome. |
+| `folder` | `string` or `null` | No | Destination for a move or null for a read-state or pin action. Default `null`. |
 
 [`ntu outlook archive`](../cli/mail.md#cmd-outlook-archive)
 
@@ -309,8 +373,8 @@ Move the selected message or conversation to Deleted Items. A verified move retu
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
 | `message_id` | `string` | Yes | ID supplied for the selected message or conversation. |
-| `outcome` | `"read"`, `"unread"`, `"moved"`, `"unconfirmed"` | Yes | Observed read state or move outcome. |
-| `folder` | `string` or `null` | No | Destination for a move or null for a read-state action. Default `null`. |
+| `outcome` | `"read"`, `"unread"`, `"pinned"`, `"unpinned"`, `"moved"`, `"unconfirmed"` | Yes | Observed read state, pin state, or move outcome. |
+| `folder` | `string` or `null` | No | Destination for a move or null for a read-state or pin action. Default `null`. |
 
 [`ntu outlook delete`](../cli/mail.md#cmd-outlook-delete)
 

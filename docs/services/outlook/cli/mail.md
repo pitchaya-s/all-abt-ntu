@@ -11,6 +11,8 @@
 | [`ntu outlook read`](#cmd-outlook-read) | Read rendered email bodies and attachment names in a conversation |
 | [`ntu outlook mark-read`](#cmd-outlook-mark-read) | Mark a selected message or conversation as read |
 | [`ntu outlook mark-unread`](#cmd-outlook-mark-unread) | Mark a selected message or conversation as unread |
+| [`ntu outlook pin`](#cmd-outlook-pin) | Pin a selected message or conversation to the top of its folder |
+| [`ntu outlook unpin`](#cmd-outlook-unpin) | Unpin a selected message or conversation |
 | [`ntu outlook move`](#cmd-outlook-move) | Move a selected message or conversation to a named folder in Outlook's Move to menu |
 | [`ntu outlook archive`](#cmd-outlook-archive) | Move a selected message or conversation to Archive |
 | [`ntu outlook delete`](#cmd-outlook-delete) | Move a selected message or conversation to Deleted Items |
@@ -21,17 +23,21 @@
 | [`ntu outlook send`](#cmd-outlook-send) | Review and send a plain-text message |
 | [`ntu outlook compose`](#cmd-outlook-compose) | Enter, review, and send a message in one guided command |
 
-Use `--json` (`-j`) for structured output. The `inbox`, `messages`, and `search` commands scroll the current view to collect distinct rows up to `--limit` (`-l`). The range is 1 through 25 and the default is 10. `complete` indicates whether the reader reached the end of the view within that limit. A row can represent a conversation. `inbox_unread_count` reports the Inbox badge separately when Outlook displays it. Quote folder names and search queries with spaces. Opening a conversation can mark it as read.
+Use `--json` (`-j`) for structured output. The `inbox`, `messages`, and `search` commands scroll the current view to collect distinct rows up to `--limit` (`-l`). The range is 1 through 25 and the default is 10. `complete` indicates whether the reader reached the end of the view within that limit. A row can represent a conversation of several messages. `inbox_unread_count` reports the Inbox badge separately when Outlook displays it. Quote folder names and search queries with spaces. Opening a conversation marks it as read.
+
+Outlook keeps pinned rows at the top of a folder, above newer mail. Use `--pinned exclude` with `inbox` or `messages` to list the most recent mail without them, or `--pinned only` to list the pinned rows.
 
 ```sh
-ntu outlook inbox --limit 5
+ntu outlook inbox --limit 5 --pinned exclude
 ntu outlook messages "Sent Items" --json
 ntu outlook search "meeting notes"
 ```
 
+A separate command finds a message by its ID when the message is in the Inbox. To read or act on a message from another folder or from a search, list it and use it in one [`ntu outlook shell`](workspace.md#cmd-outlook-shell) session, which remembers where each listed message came from.
+
 ## Read a full email
 
-`read` displays up to 10 messages per call with up to 30,000 characters per body by default. Use `--message-offset` with `next_message_offset` to continue a thread. To continue one message's body, use `--message-limit 1`, select that message with `--message-offset`, and pass its `next_body_offset` as `--body-offset`. You can also use `--body-limit` to request a smaller portion. The result includes each rendered `body`, its `body_length`, and attachment names exposed by the reading pane.
+`read` displays up to 10 messages per call with up to 30,000 characters per body by default. Use `--message-offset` with `next_message_offset` to continue a thread. To continue one message's body, use `--message-limit 1`, select that message with `--message-offset`, and pass its `next_body_offset` as `--body-offset`. You can also use `--body-limit` to request a smaller portion. The result includes each rendered `body`, its `body_length`, and attachment names exposed by the reading pane. `message_count` is the number of messages Outlook counts in the conversation, automatic replies included.
 
 ```sh
 ntu outlook read MESSAGE_ID --message-limit 1 --json
@@ -55,23 +61,25 @@ Collect rows from the selected inbox view. Copy a row's `message_id` to read the
 
 ```sh
 ntu outlook inbox --limit 5
+ntu outlook inbox --pinned only --json
 ```
 
 #### Arguments and options
 
 - `--limit`, `-l` — Maximum distinct rows to return. Range 1 through 25. Default `10`.
+- `--pinned` — `include` keeps pinned rows, `exclude` leaves them out, and `only` lists just them. Default `include`.
 - `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
 
 #### Result
 
-The result includes `view`, `messages`, `complete`, `total_in_view`, and `inbox_unread_count`. The total counts result rows when Outlook exposes a reliable count.
+The result includes `view`, `folder`, `messages`, `complete`, `total_in_view`, and `inbox_unread_count`. The total counts result rows when Outlook exposes a reliable count. Each row has its sender or recipients, subject, time, preview, and its unread, pinned, flagged, and attachment states.
 
 [Related MCP fields](../mcp/mail.md#outlook_list_inbox)
 
 <a id="cmd-outlook-folders"></a>
 ### `ntu outlook folders`
 
-Read the names and selection state of the visible Outlook folders. Expand a collapsed folder group in the workspace when you need its children.
+Read the visible Outlook folders with their item and unread counts. Expand a collapsed folder group in the workspace when you need its children.
 
 #### Usage
 
@@ -85,30 +93,32 @@ ntu outlook folders --json
 
 #### Result
 
-The `folders` array contains each folder's `name` and `selected` state.
+The `folders` array contains each folder's `name`, `path`, `item_count`, `unread_count`, and `selected` state. The path includes the parent folders, such as `Deleted Items/Projects`.
 
 [Related MCP fields](../mcp/mail.md#outlook_list_folders)
 
 <a id="cmd-outlook-messages"></a>
 ### `ntu outlook messages`
 
-Select a unique folder from `ntu outlook folders` and collect its rows. Folder name matching ignores case.
+Select a folder from `ntu outlook folders` by its name or path and collect its rows. Folder matching ignores case. If the name matches no folder, or more than one, the error lists the paths to choose from.
 
 #### Usage
 
 ```sh
 ntu outlook messages "Sent Items" --limit 5 --json
+ntu outlook messages "Deleted Items/Projects"
 ```
 
 #### Arguments and options
 
-- `FOLDER` — **Required.** Name of one Outlook folder. Quote values containing spaces.
+- `FOLDER` — **Required.** Name or path of one Outlook folder. Quote values containing spaces.
 - `--limit`, `-l` — Maximum distinct rows to return. Range 1 through 25. Default `10`.
+- `--pinned` — `include` keeps pinned rows, `exclude` leaves them out, and `only` lists just them. Default `include`.
 - `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
 
 #### Result
 
-The `messages` array contains the reported sender, subject, preview, read state, and `message_id` when available.
+The result names the `folder` it read. The `messages` array contains the sender or recipients, subject, time, preview, read state, and `message_id` when available.
 
 [Related MCP fields](../mcp/mail.md#outlook_list_messages)
 
@@ -159,7 +169,7 @@ ntu outlook read MESSAGE_ID --message-limit 1 --json
 
 #### Result
 
-The result includes `message_id`, `subject`, `messages`, and `attachments`. Each message can include `body`, `body_length`, and `next_body_offset`. The conversation includes `message_offset` and `next_message_offset`.
+The result includes `message_id`, `subject`, `message_count`, `messages`, and `attachments`. Each message can include `body`, `body_length`, and `next_body_offset`. The conversation includes `message_offset` and `next_message_offset`.
 
 [Related MCP fields](../mcp/mail.md#outlook_read_message)
 
@@ -183,7 +193,7 @@ ntu outlook mark-read MESSAGE_ID
 
 #### Result
 
-The command uses the matching row in the current folder or search when available. It returns `message_id` with an `outcome` of `read` when Outlook shows the requested state, or `unconfirmed` when the state could not be verified.
+The command uses the message's row and does not open the message. It returns `message_id` with an `outcome` of `read` when Outlook shows the requested state, or `unconfirmed` when the state could not be verified.
 
 [Related MCP fields](../mcp/mail.md#outlook_mark_as_read)
 
@@ -207,9 +217,57 @@ ntu outlook mark-unread MESSAGE_ID
 
 #### Result
 
-The command uses the matching row in the current folder or search when available. It returns `message_id` with an `outcome` of `unread` when Outlook shows the requested state, or `unconfirmed` when the state could not be verified.
+The command uses the message's row and does not open the message. It returns `message_id` with an `outcome` of `unread` when Outlook shows the requested state, or `unconfirmed` when the state could not be verified.
 
 [Related MCP fields](../mcp/mail.md#outlook_mark_as_unread)
+
+<a id="cmd-outlook-pin"></a>
+### `ntu outlook pin`
+
+Pin the selected message or conversation, which keeps it at the top of its folder. The command returns `pinned` if Outlook already shows that state.
+
+Confirm the action in an interactive terminal.
+
+#### Usage
+
+```sh
+ntu outlook pin MESSAGE_ID
+```
+
+#### Arguments and options
+
+- `MESSAGE_ID` — **Required.** ID from an Outlook inbox, folder, or search result.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The command uses the message's row and does not open the message, so an unread message stays unread. It returns `message_id` with an `outcome` of `pinned` when Outlook shows the requested state, or `unconfirmed` when the state could not be verified.
+
+[Related MCP fields](../mcp/mail.md#outlook_pin_message)
+
+<a id="cmd-outlook-unpin"></a>
+### `ntu outlook unpin`
+
+Unpin the selected message or conversation, which returns it to its place by date. The command returns `unpinned` if the message was not pinned.
+
+Confirm the action in an interactive terminal.
+
+#### Usage
+
+```sh
+ntu outlook unpin MESSAGE_ID
+```
+
+#### Arguments and options
+
+- `MESSAGE_ID` — **Required.** ID from an Outlook inbox, folder, or search result.
+- `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
+
+#### Result
+
+The command uses the message's row and does not open the message. It returns `message_id` with an `outcome` of `unpinned` when Outlook no longer shows the message as pinned, or `unconfirmed` when the state could not be verified.
+
+[Related MCP fields](../mcp/mail.md#outlook_unpin_message)
 
 <a id="cmd-outlook-move"></a>
 ### `ntu outlook move`

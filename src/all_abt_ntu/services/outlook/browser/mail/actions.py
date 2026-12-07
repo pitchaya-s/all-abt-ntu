@@ -14,6 +14,7 @@ from .inbox import _LIST, _require_mail, message_row, seek_message_row
 from .messages import (
     ATTACHMENT_OPTIONS,
     ATTACHMENT_SIZE,
+    NOT_LISTED,
     _MESSAGE,
     compose_mail,
     fill_recipients,
@@ -44,40 +45,52 @@ def _menu_item(page: Page, name: str) -> Locator:
     return named(page, name, "menuitem", "option")
 
 
-def _read_toggle(name: str) -> str:
+# The control a row offers to pin it. A pinned row offers "Unpin" in its place.
+_PIN = "Keep this message at the top of your folder"
+
+
+def _row_control(name: str) -> str:
     return (
         f':is(button, [role="button"]):is([title="{name}" i], [aria-label="{name}" i])'
         ':not([role="option"] [role="option"] *)'
     )
 
 
-async def _verify_read_change(control: Locator, proof: Locator) -> bool:
+async def _verify_change(
+    control: Locator, proof: Locator, *, timeout: int = 3000
+) -> bool:
     from playwright.async_api import Error as BrowserError
 
     # A timeout during the click can occur after Outlook receives it.
     with suppress(BrowserError):
         await control.click(timeout=3500)
     try:
-        return await wait_visible(proof, timeout=3000)
+        return await wait_visible(proof, timeout=timeout)
     except BrowserError:
         return False
 
 
-async def _mark_list_row(row: Locator, state: str, action: str, inverse: str) -> bool:
+async def _use_row_control(
+    row: Locator,
+    action: str,
+    proof: Locator,
+    *,
+    menu: str | None = None,
+    timeout: int = 3000,
+) -> bool:
+    """Use a row's own control, or its menu item, unless the row already shows proof."""
     if await row.count() != 1:
         raise OutlookError("Outlook could not identify a single message row.")
     page = row.page
-    label = row.and_(page.locator(f'[aria-label^="{state} " i]'))
-    toggle = page.locator(_read_toggle(action))
-    proof = row.filter(has=page.locator(_read_toggle(inverse))).or_(
-        label.filter(has_not=toggle)
-    )
     if await proof.count():
         return True
 
-    control = row.locator(_read_toggle(action))
+    control = row.locator(_row_control(action))
     if await control.count():
+        await row.scroll_into_view_if_needed(timeout=3500)
         await row.hover(timeout=3500)
+        # Outlook shows a row's controls a moment after the pointer reaches it.
+        await wait_visible(control, timeout=1500)
     control = visible(control)
     # Outlook can expose two inline buttons for the same action on hover.
     if await control.count() != 1:
@@ -90,13 +103,60 @@ async def _mark_list_row(row: Locator, state: str, action: str, inverse: str) ->
             raise OutlookError(
                 "Outlook selected additional messages. Select one message first."
             )
-        control = await unique_control(
-            named(page.get_by_role("menu"), action, "menuitem"),
-            f"the {action} menu item",
-            timeout=3000,
-        )
+        try:
+            control = await unique_control(
+                named(page.get_by_role("menu"), menu or action, "menuitem"),
+                f"the {menu or action} menu item",
+                timeout=3000,
+            )
+        except OutlookError:
+            await page.keyboard.press("Escape")
+            raise
     _require_mail(page)
-    return await _verify_read_change(control, proof)
+    return await _verify_change(control, proof, timeout=timeout)
+
+
+async def _mark_list_row(row: Locator, state: str, action: str, inverse: str) -> bool:
+    page = row.page
+    label = row.and_(page.locator(f'[aria-label^="{state} " i]'))
+    proof = row.filter(has=page.locator(_row_control(inverse))).or_(
+        label.filter(has_not=page.locator(_row_control(action)))
+    )
+    return await _use_row_control(row, action, proof)
+
+
+async def set_pinned(page: Page, message_id: str, pinned: bool) -> OutlookMessageUpdate:
+    """Pin or unpin a message from its row, which does not open or mark it."""
+    from playwright.async_api import Error as BrowserError
+
+    await open_mail(page)
+    _require_mail(page)
+    row = message_row(page, message_id)
+    if not await seek_message_row(page, row):
+        raise OutlookError(NOT_LISTED)
+    is_pinned = row.filter(has=page.locator(_row_control("Unpin")))
+    try:
+        # The row moves when its pin changes, often out of the rows on screen.
+        if pinned:
+            observed = await _use_row_control(
+                row, _PIN, is_pinned, menu="Pin", timeout=1500
+            )
+            if not observed and await seek_message_row(page, row):
+                observed = await wait_visible(is_pinned, timeout=2500)
+        else:
+            unpinned = row.filter(has=page.locator(_row_control(_PIN)))
+            observed = await _use_row_control(row, "Unpin", unpinned, timeout=1500)
+            if not observed:
+                # It returns to its place by date, which can be far down the list.
+                await is_pinned.wait_for(state="detached", timeout=3000)
+                observed = True
+    except BrowserError:
+        observed = False
+    _require_mail(page)
+    state: Literal["pinned", "unpinned"] = "pinned" if pinned else "unpinned"
+    return OutlookMessageUpdate(
+        message_id=message_id, outcome=state if observed else "unconfirmed"
+    )
 
 
 async def mark_read_state(
@@ -114,9 +174,9 @@ async def mark_read_state(
     else:
         # Opening a conversation can itself mark it as read. If Outlook loses
         # the target or its controls after navigation, the state is uncertain.
+        await open_conversation(page, message_id)
         observed = False
         try:
-            await open_conversation(page, message_id)
             if await row.count():
                 observed = await _mark_list_row(row, state, action, inverse)
             else:
@@ -132,7 +192,7 @@ async def mark_read_state(
                         timeout=3000,
                     )
                     require_conversation(page, message_id)
-                    observed = await _verify_read_change(control, proof)
+                    observed = await _verify_change(control, proof)
         except (BrowserError, OutlookError):
             _require_mail(page)
     return OutlookMessageUpdate(

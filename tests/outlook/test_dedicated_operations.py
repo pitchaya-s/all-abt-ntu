@@ -106,6 +106,143 @@ showInbox();
 """
 
 
+# The mail view as Outlook builds it: rows with no test hooks whose label repeats the
+# displayed lines, a virtualised list loaded a page at a time, and a reading pane that
+# states how many messages it holds before it has rendered them.
+MAILBOX = r"""
+<button>New mail</button>
+<div id="tree"></div>
+<div id="view"></div>
+<div id="reader"></div>
+<script>
+const pad = ' \u034f \u200c \u034f \u200c';
+const mail = (id, extra) => Object.assign({id, who: 'Sender ' + id.slice(-2),
+  email: 's' + id.slice(-2) + '@example.invalid', subject: 'Subject ' + id, shown: '9:42 PM',
+  stamp: 'Mon 12/7/2026 9:42 PM', preview: 'Preview of ' + id, messages: 1}, extra);
+const boxes = {
+  inbox: {title: 'Inbox - 45 items (1 unread)', rows: [
+    mail('inbox-0000', {pinned: true, shown: 'Fri 12/04', flagged: true}),
+    mail('inbox-0001', {pinned: true, shown: '9/22/2026', messages: 3}),
+    ...Array.from({length: 30}, (_, n) => mail('inbox-' + String(n + 2).padStart(4, '0'),
+      n === 0 ? {unread: true, attachments: true} : n === 1 ? {messages: 3, reply: 2} :
+      n === 2 ? {messages: 2, stated: 3} : {}))]},
+  sentitems: {title: 'Sent Items - 2 items (0 unread)', rows: [
+    mail('sent-0001', {email: null, who: 'Dr Recipient; Ms Other', messages: 2})]},
+  projects: {title: 'Projects - 0 items', rows: []},
+  deleteditems: {title: 'Deleted Items - 3 items (1 unread)', rows: [mail('deleted-0001')]},
+  oldprojects: {title: 'Projects', level: 3, rows: [mail('removed-0001')]},
+  archive: {title: 'Archive - 5 items (0 unread)', rows: [
+    mail('archive-0001', {messages: 6}), mail('archive-0002')]},
+};
+const tree = document.querySelector('#tree');
+const view = document.querySelector('#view');
+const reader = document.querySelector('#reader');
+let current = 'inbox';
+let loaded = 0;
+let loading = false;
+const ordered = () => [...boxes[current].rows.filter(row => row.pinned),
+  ...boxes[current].rows.filter(row => !row.pinned)];
+
+function showTree() {
+  tree.innerHTML = '<div role="treeitem" aria-level="1">Favorites</div>' +
+    '<div role="treeitem" aria-level="1">student@example.invalid</div>' +
+    Object.entries(boxes).map(([key, box]) => '<div role="treeitem" aria-level="' + (box.level || 2) +
+      '" aria-selected="' + (key === current) + '" title="' + box.title + '" onclick="openFolder(\'' + key +
+      '\')">' + box.title.split(' - ')[0] + (key === 'inbox' ? ' <span>1</span>' : '') + '</div>').join('');
+}
+function openFolder(key) {
+  current = key;
+  showTree();
+  history.replaceState(null, '', '/mail/0/' + key + '/');
+  reader.innerHTML = '';
+  setTimeout(showList, 80);
+}
+function showList() {
+  loaded = Math.min(ordered().length, 10);
+  if (!loaded) { view.innerHTML = '<span>Nothing in folder</span>'; return; }
+  view.innerHTML = '<div role="listbox" aria-label="Message list">' +
+    '<div data-testid="virtuoso-scroller" style="height:400px;overflow-y:auto">' +
+    '<div style="position:relative"></div></div></div>';
+  view.querySelector('[data-testid="virtuoso-scroller"]').addEventListener('scroll', () => setTimeout(mount, 30));
+  mount();
+}
+function mount() {
+  const scroller = view.querySelector('[data-testid="virtuoso-scroller"]');
+  if (!scroller) return;
+  const rows = ordered().slice(0, loaded);
+  scroller.firstElementChild.style.height = rows.length * 100 + 'px';
+  const first = Math.floor(scroller.scrollTop / 100);
+  scroller.firstElementChild.innerHTML = rows.slice(first, first + 6)
+    .map((item, index) => rowHtml(item, first + index)).join('');
+  if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2 &&
+      loaded < ordered().length && !loading) {
+    loading = true;
+    setTimeout(() => { loaded = Math.min(ordered().length, loaded + 15); loading = false; mount(); }, 500);
+  }
+}
+function rowHtml(item, position) {
+  const status = [item.unread && 'Unread', item.messages > 1 && 'Collapsed',
+    item.attachments && 'Has attachments', item.flagged && 'Flagged', item.pinned && 'Pinned'].filter(Boolean);
+  const label = [...status, item.who, item.subject, item.shown, item.preview + pad].join(' ');
+  const control = (name, at, action) => '<button title="' + name + '" aria-label="' + name +
+    '" style="visibility:hidden;position:absolute;top:2px;width:20px;height:20px;right:' + at +
+    'px" onclick="event.stopPropagation();' + (action || '') + '"></button>';
+  return '<div role="option" data-convid="' + item.id + '" aria-setsize="' + (position ? 0 : ordered().length) +
+    '" aria-label="' + label + '" style="position:absolute;width:100%;height:100px;overflow:hidden;top:' +
+    position * 100 + 'px" onclick="openMessage(\'' + item.id + '\')" onmouseenter="reveal(this)">' +
+    (item.pinned ? '' : '<div>' + item.who.split(' ').map(word => word[0]).join('').slice(0, 2) + '</div>') +
+    '<div><span' + (item.email ? ' title="' + item.email + '"' : '') + '>' + item.who + '</span></div>' +
+    '<div>' + item.subject + '</div>' +
+    (item.pinned ? '' : '<div><span title="' + item.stamp + '">' + item.shown + '</span></div><div>' +
+      item.preview + pad + '</div>') +
+    control(item.unread ? 'Mark as read' : 'Mark as unread', 2, "toggle('" + item.id + "', 'unread')") +
+    control(item.pinned ? 'Unpin' : 'Keep this message at the top of your folder', 26, "toggle('" + item.id + "', 'pinned')") +
+    (item.messages > 1 ? '<button style="visibility:hidden" aria-label="Expand conversation" aria-expanded="false"></button>' : '') +
+    '</div>';
+}
+// Outlook shows a row's controls a moment after the pointer reaches it.
+function reveal(row) {
+  setTimeout(() => row.querySelectorAll('button').forEach(button => { button.style.visibility = 'visible'; }), 200);
+}
+function toggle(id, state) {
+  const item = boxes[current].rows.find(row => row.id === id);
+  item[state] = !item[state];
+  mount();
+}
+function openMessage(id) {
+  const item = boxes[current].rows.find(row => row.id === id);
+  history.replaceState(null, '', '/mail/0/' + current + '/id/' + id);
+  item.unread = false;
+  reader.innerHTML = '<div id="CONV_' + id + '_SUBJECT">' + item.subject + '</div>' +
+    '<div data-app-section="ConversationContainer" aria-label="' +
+    (item.stated || item.messages + (item.reply ? 1 : 0)) + ' messages"><div></div></div>';
+  const items = reader.querySelector('[data-app-section] > div');
+  for (let number = 1; number <= item.messages; number++) setTimeout(() => {
+    if (!items.isConnected) return;
+    items.insertAdjacentHTML('beforeend', '<div aria-expanded="true"><div><div aria-label="Email message">' +
+      '<span id="MSG_' + number + '_FROM">' + (number === item.messages ? item.who : 'Earlier sender ' + number) +
+      '</span> <span id="MSG_' + number + '_DATETIME">Mon 12/7/2026 9:0' + number + ' AM</span>' +
+      '<div aria-label="Message body">Body ' + number + ' of ' + id + '</div></div></div>' +
+      (item.reply === number ? '<div><div><span>Away Person</span>' +
+        '<button aria-label="Delete automatic replies"></button></div>' +
+        '<div><span role="button" aria-label="From: Away Person" hidden></span>' +
+        '<div aria-label="Message body">I am away until Monday.</div></div></div>' : '') + '</div>');
+  }, 120 * number);
+}
+// Outlook opens a link to a message only when the message is near the top of its folder.
+const link = location.pathname.match(/^\/mail\/0\/([a-z]+)\/id\/(.+)$/);
+if (link && boxes[link[1]]) current = link[1];
+showTree();
+showList();
+if (link) {
+  const id = decodeURIComponent(link[2]);
+  if (boxes[link[1]] && ordered().slice(0, 5).some(row => row.id === id)) openMessage(id);
+  else history.replaceState(null, '', '/mail/0/');
+}
+</script>
+"""
+
+
 CALENDAR = """
 <button onclick="openEvent(true)">New event</button>
 <div role="grid"><button id="event" aria-label="Workshop, Monday at 9 AM"
@@ -268,6 +405,8 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
         async def respond(route):
             url = urlsplit(route.request.url)
             body = pages.get((url.hostname, url.path))
+            if body is None and url.path.startswith("/mail/0/"):
+                body = pages.get((url.hostname, "/mail/0/*"))
             if body is not None:
                 await route.fulfill(content_type="text/html", body=body)
             else:
@@ -300,6 +439,257 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
         result = await client.call_tool("outlook_" + name, args)
         self.assertFalse(result.is_error, result.content)
         return result.structured_content
+
+    async def refused(self, client, name, **args):
+        result = await client.call_tool("outlook_" + name, args)
+        self.assertTrue(result.is_error, result.structured_content)
+        return result.content[0].text
+
+    async def test_rows_report_who_subject_time_and_preview(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+            inbox = await self.invoke(client, "list_inbox", limit=5)
+            self.assertEqual((inbox["view"], inbox["folder"]), ("inbox", "Inbox"))
+            self.assertEqual(inbox["total_in_view"], 32)
+            self.assertEqual(inbox["inbox_unread_count"], 1)
+            pinned, thread, unread = (inbox["messages"][index] for index in (0, 1, 2))
+            # A pinned row displays two lines. Its date and preview are in its label.
+            self.assertEqual(
+                pinned["display_lines"], ["Sender 00", "Subject inbox-0000"]
+            )
+            self.assertEqual(
+                {
+                    key: pinned[key]
+                    for key in ("sender", "subject", "received", "preview")
+                },
+                {
+                    "sender": "Sender 00",
+                    "subject": "Subject inbox-0000",
+                    "received": "Fri 12/04",
+                    "preview": "Preview of inbox-0000",
+                },
+            )
+            self.assertEqual((pinned["pinned"], pinned["flagged"]), (True, True))
+            self.assertEqual(thread["received"], "9/22/2026")
+            self.assertTrue(thread["conversation_collapsed"])
+            self.assertEqual(
+                {
+                    key: value
+                    for key, value in unread.items()
+                    if key != "accessible_label"
+                },
+                {
+                    "message_id": "inbox-0002",
+                    "sender": "Sender 02",
+                    "sender_email": "s02@example.invalid",
+                    "recipients": None,
+                    "subject": "Subject inbox-0002",
+                    "received": "Mon 12/7/2026 9:42 PM",
+                    "preview": "Preview of inbox-0002",
+                    "unread": True,
+                    "pinned": False,
+                    "flagged": False,
+                    "has_attachments": True,
+                    "conversation_collapsed": None,
+                    "display_lines": [
+                        "S0",
+                        "Sender 02",
+                        "Subject inbox-0002",
+                        "9:42 PM",
+                        "Preview of inbox-0002",
+                    ],
+                },
+            )
+
+            sent = await self.invoke(client, "list_messages", folder="sent items")
+            self.assertEqual((sent["view"], sent["folder"]), ("folder", "Sent Items"))
+            row = sent["messages"][0]
+            self.assertEqual(row["recipients"], "Dr Recipient; Ms Other")
+            self.assertIsNone(row["sender"])
+            self.assertEqual(row["subject"], "Subject sent-0001")
+
+    async def test_pinned_rows_can_be_left_out_or_listed_alone(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+            ids = lambda listing: [row["message_id"] for row in listing["messages"]]
+            self.assertEqual(
+                ids(await self.invoke(client, "list_inbox", limit=3)),
+                ["inbox-0000", "inbox-0001", "inbox-0002"],
+            )
+            # The rows left out do not count towards the limit, which here reaches
+            # past the ten rows Outlook loads first.
+            recent = await self.invoke(client, "list_inbox", limit=12, pinned="exclude")
+            self.assertEqual(ids(recent), [f"inbox-{n:04}" for n in range(2, 14)])
+            self.assertFalse(recent["complete"])
+            only = await self.invoke(client, "list_inbox", limit=25, pinned="only")
+            self.assertEqual(ids(only), ["inbox-0000", "inbox-0001"])
+            self.assertTrue(only["complete"])
+            everything = await self.invoke(client, "list_inbox", limit=25)
+            self.assertEqual(len(everything["messages"]), 25)
+
+    async def test_folders_open_by_name_path_or_counted_label(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+            folders = (await self.invoke(client, "list_folders"))["folders"]
+            self.assertEqual(
+                [
+                    (
+                        f["path"],
+                        f["name"],
+                        f["item_count"],
+                        f["unread_count"],
+                        f["selected"],
+                    )
+                    for f in folders
+                ],
+                [
+                    ("Inbox", "Inbox", 45, 1, True),
+                    ("Sent Items", "Sent Items", 2, 0, False),
+                    ("Projects", "Projects", 0, 0, False),
+                    ("Deleted Items", "Deleted Items", 3, 1, False),
+                    ("Deleted Items/Projects", "Projects", None, None, False),
+                    ("Archive", "Archive", 5, 0, False),
+                ],
+            )
+            for name in ("Archive", "archive", "Archive - 5 items (0 unread)"):
+                archive = await self.invoke(client, "list_messages", folder=name)
+                self.assertEqual(archive["folder"], "Archive")
+                self.assertEqual(
+                    [row["message_id"] for row in archive["messages"]],
+                    ["archive-0001", "archive-0002"],
+                )
+                self.assertTrue(archive["complete"])
+                await self.invoke(client, "list_inbox", limit=1)
+
+            empty = await self.invoke(client, "list_messages", folder="Projects")
+            self.assertEqual((empty["folder"], empty["messages"]), ("Projects", []))
+            self.assertTrue(empty["complete"])
+            nested = await self.invoke(
+                client, "list_messages", folder="Deleted Items/Projects"
+            )
+            self.assertEqual(nested["messages"][0]["message_id"], "removed-0001")
+
+            message = await self.refused(client, "list_messages", folder="Reports")
+            self.assertIn("no folder named Reports", message)
+            self.assertIn("Deleted Items/Projects", message)
+
+    async def test_a_folder_shown_in_two_sections_needs_its_path(self):
+        pages = {
+            ("outlook.cloud.microsoft", "/mail/0/"): """
+                <button>New mail</button>
+                <div role="treeitem" aria-level="1">Favorites</div>
+                <div role="treeitem" aria-level="2" aria-selected="false" title="Reports - 2 items (0 unread)">Reports</div>
+                <div role="treeitem" aria-level="1">Shared mailbox</div>
+                <div role="treeitem" aria-level="2" aria-selected="false" title="Reports - 9 items (1 unread)">Reports</div>
+            """
+        }
+        async with self.connect(pages) as client:
+            message = await self.refused(client, "list_messages", folder="Reports")
+            self.assertIn("Favorites/Reports, Shared mailbox/Reports", message)
+
+    async def test_a_message_is_read_from_whichever_view_is_open(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+            await self.invoke(client, "list_messages", folder="Archive")
+            listing = await self.invoke(client, "list_inbox", limit=25)
+            deep = listing["messages"][20]["message_id"]
+
+            # The inbox is on screen, and a link to an archived message is refused.
+            archived = await self.invoke(
+                client, "read_message", message_id="archive-0001", message_limit=30
+            )
+            self.assertEqual(archived["message_count"], 6)
+            self.assertEqual(
+                [message["body"] for message in archived["messages"]],
+                [f"Body {number} of archive-0001" for number in range(1, 7)],
+            )
+
+            # Outlook has not loaded this far down the inbox when it reopens it.
+            await self.invoke(client, "list_messages", folder="Sent Items")
+            found = await self.invoke(client, "read_message", message_id=deep)
+            self.assertEqual(found["subject"], "Subject " + deep)
+
+            again = await self.invoke(
+                client, "read_message", message_id="archive-0001", message_limit=30
+            )
+            self.assertEqual(len(again["messages"]), 6)
+            update = await self.invoke(client, "mark_as_unread", message_id=deep)
+            self.assertEqual(update["outcome"], "unread")
+
+            message = await self.refused(
+                client, "read_message", message_id="nowhere-0001"
+            )
+            self.assertIn("List the folder or repeat the search", message)
+
+    async def test_a_search_result_is_read_after_leaving_the_search(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/"): SEARCH}
+        async with self.connect(pages) as client:
+            results = await self.invoke(
+                client, "search_messages", query="isread:yes", limit=25
+            )
+            target = results["messages"][-1]["message_id"]
+            listing = await self.invoke(client, "list_inbox")
+            self.assertEqual(listing["messages"][0]["message_id"], "old-inbox-row")
+            result = await self.invoke(client, "read_message", message_id=target)
+            self.assertEqual(result["messages"][0]["body"], "Body 11")
+
+    async def test_a_conversation_is_read_whole_with_its_automatic_reply(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+            await self.invoke(client, "list_inbox", limit=10)
+            thread = await self.invoke(client, "read_message", message_id="inbox-0003")
+            self.assertEqual(thread["message_count"], 4)
+            self.assertEqual(
+                [
+                    (message["sender"], message["body"], message["automatic_reply"])
+                    for message in thread["messages"]
+                ],
+                [
+                    ("Earlier sender 1", "Body 1 of inbox-0003", False),
+                    ("Earlier sender 2", "Body 2 of inbox-0003", False),
+                    ("Away Person", "I am away until Monday.", True),
+                    ("Sender 03", "Body 3 of inbox-0003", False),
+                ],
+            )
+            self.assertEqual(thread["messages"][0]["received"], "Mon 12/7/2026 9:01 AM")
+            self.assertIsNone(thread["next_message_offset"])
+
+            # Outlook counts a message that it never displays.
+            short = await self.invoke(client, "read_message", message_id="inbox-0004")
+            self.assertEqual(short["message_count"], 3)
+            self.assertEqual(len(short["messages"]), 2)
+
+    async def test_pin_and_unpin_use_the_row_without_opening_it(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+            pinned = lambda: self.invoke(client, "list_inbox", limit=25, pinned="only")
+            listing = await self.invoke(client, "list_inbox", limit=25)
+            unread, deep = "inbox-0002", listing["messages"][18]["message_id"]
+            await self.invoke(client, "list_messages", folder="Archive")
+            for target in (unread, deep, deep):
+                update = await self.invoke(client, "pin_message", message_id=target)
+                self.assertEqual(
+                    update, {"message_id": target, "outcome": "pinned", "folder": None}
+                )
+            rows = (await pinned())["messages"]
+            self.assertEqual(
+                [row["message_id"] for row in rows],
+                ["inbox-0000", "inbox-0001", unread, deep],
+            )
+            # Pinning used the row's own control, so the message was not opened.
+            self.assertTrue(rows[2]["unread"])
+
+            for target in (deep, unread, unread):
+                update = await self.invoke(client, "unpin_message", message_id=target)
+                self.assertEqual(update["outcome"], "unpinned")
+            self.assertEqual(
+                [row["message_id"] for row in (await pinned())["messages"]],
+                ["inbox-0000", "inbox-0001"],
+            )
+            message = await self.refused(
+                client, "pin_message", message_id="nowhere-0001"
+            )
+            self.assertIn("List the folder or repeat the search", message)
 
     async def test_search_reads_fresh_virtualized_rows_and_handles_no_matches(self):
         pages = {("outlook.cloud.microsoft", "/mail/0/"): SEARCH}

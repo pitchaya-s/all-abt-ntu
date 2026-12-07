@@ -10,12 +10,17 @@ These types define nested tool inputs and results. The Required column reflects 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
 | `message_id` | `string` or `null` | No | Identifier for reading or acting on this message. Default `null`. |
-| `sender` | `string` or `null` | No | Sender name from the row. Default `null`. |
+| `sender` | `string` or `null` | No | Sender name from the row. Null for sent mail and drafts. Default `null`. |
+| `sender_email` | `string` or `null` | No | Sender address from the row. Default `null`. |
+| `recipients` | `string` or `null` | No | Who the message is addressed to, for sent mail and drafts. Default `null`. |
 | `subject` | `string` or `null` | No | Subject shown on the row. Default `null`. |
-| `received` | `string` or `null` | No | Visible received date or time label. Default `null`. |
+| `received` | `string` or `null` | No | When the message was received or sent, as Outlook states it. A full date and time for most rows, such as `Mon 12/7/2026 9:42 PM`, and the short date Outlook shows for a pinned row. Default `null`. |
 | `preview` | `string` or `null` | No | Preview snippet from the message list. Default `null`. |
 | `unread` | `boolean` or `null` | No | Read state if Outlook exposes it. Default `null`. |
-| `conversation_collapsed` | `boolean` or `null` | No | `true` for a collapsed conversation and `false` for an expanded one when Outlook exposes the state. Default `null`. |
+| `pinned` | `boolean` or `null` | No | Whether the row is pinned to the top of its folder. Default `null`. |
+| `flagged` | `boolean` or `null` | No | Whether the row is flagged. Default `null`. |
+| `has_attachments` | `boolean` or `null` | No | Whether Outlook marks the row as having attachments. Default `null`. |
+| `conversation_collapsed` | `boolean` or `null` | No | `true` for a collapsed conversation, which can hold several messages, and `false` for an expanded one when Outlook exposes the state. Default `null`. |
 | `display_lines` | Array of `string` | No | Visible text lines from the row. |
 | `accessible_label` | `string` or `null` | No | Accessible name of the row. Default `null`. |
 
@@ -84,7 +89,10 @@ For appointment writes, use the start and end time zones shown by Outlook. [Cale
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
 | `name` | `string` | Yes | Folder name shown in Outlook. |
+| `path` | `string` | Yes | The name with its parent folders, such as `Deleted Items/Projects`. It tells apart folders that share a name. |
 | `selected` | `boolean` | Yes | Whether this folder is currently selected. |
+| `item_count` | `integer` or `null` | No | Messages in the folder. A listing row can be a conversation of several. Default `null`. |
+| `unread_count` | `integer` or `null` | No | Unread messages in the folder. Default `null`. |
 
 <a id="mcp-type-outlookmessagebody"></a>
 ## `OutlookMessageBody`
@@ -97,3 +105,4 @@ For appointment writes, use the start and end time zones shown by Outlook. [Cale
 | `body` | `string` or `null` | No | Requested portion of the rendered plain-text body. Null means unavailable. Default `null`. |
 | `body_length` | `integer` or `null` | No | Total rendered character count before slicing. Default `null`. |
 | `next_body_offset` | `integer` or `null` | No | Character offset for the next portion. Null ends this body. Default `null`. |
+| `automatic_reply` | `boolean` | No | Whether this entry is an automatic reply, such as an out-of-office notice. Default `false`. |

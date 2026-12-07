@@ -1,5 +1,9 @@
 """Outlook operations backed by the application's authenticated browser session."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING
+
 from .browser import calendar, people, tasks
 from .browser.calendar import prepare_event, save_prepared_event
 from .browser.mail import actions as mail_actions
@@ -12,6 +16,7 @@ from .browser.mail.messages import (
     open_mail,
     search,
     send_mail,
+    show_message,
 )
 from .models import (
     BodyLimit,
@@ -41,34 +46,55 @@ from .models import (
     OutlookReplyResult,
     OutlookSendResult,
     OutlookWorkspace,
+    PinnedFilter,
 )
 from .browser.session import OutlookError, OutlookSession
 from .browser.workspace import interact, open_area, snapshot
+
+if TYPE_CHECKING:
+    from playwright.async_api import Page
 
 
 class OutlookClient:
     def __init__(self, session: OutlookSession) -> None:
         self.session = session
 
-    async def list_inbox(self, limit: InboxLimit = 10) -> InboxSnapshot:
-        """List distinct Outlook inbox rows up to the limit and report list coverage."""
+    @asynccontextmanager
+    async def _message(self, message_id: str) -> "AsyncIterator[Page]":
+        """Open the mailbox on the list that holds a message from an earlier listing."""
+        async with self.session.operation() as browser:
+            browser.active_area = "mail"
+            await show_message(browser.page, message_id, browser.listed.get(message_id))
+            yield browser.page
+
+    async def list_inbox(
+        self, limit: InboxLimit = 10, pinned: PinnedFilter = "include"
+    ) -> InboxSnapshot:
+        """List Outlook inbox rows up to the limit. Outlook puts pinned rows first: set pinned to exclude for the newest mail, or only for the pinned rows."""
         async with self.session.operation() as browser:
             await open_mail(browser.page)
             await exit_search(browser.page)
             browser.active_area = "mail"
-            return await read_inbox(browser.page, limit)
+            return browser.remember(
+                await read_inbox(browser.page, limit, pinned=pinned), ("inbox", "")
+            )
 
     async def list_folders(self) -> OutlookFolders:
-        """List Outlook folders from the visible folder tree."""
+        """List Outlook folders with their item and unread counts."""
         async with self.session.operation() as browser:
             browser.active_area = "mail"
             return await folders(browser.page)
 
-    async def list_messages(self, folder: str, limit: InboxLimit = 10) -> InboxSnapshot:
-        """List distinct message rows in a named Outlook folder up to the limit."""
+    async def list_messages(
+        self, folder: str, limit: InboxLimit = 10, pinned: PinnedFilter = "include"
+    ) -> InboxSnapshot:
+        """List message rows in an Outlook folder up to the limit. Give the folder's name, or its path when two folders share a name."""
         async with self.session.operation() as browser:
             browser.active_area = "mail"
-            return await messages_in_folder(browser.page, folder, limit)
+            listing = await messages_in_folder(
+                browser.page, folder, limit, pinned=pinned
+            )
+            return browser.remember(listing, ("folder", listing.folder or folder))
 
     async def search_messages(
         self, query: str, limit: InboxLimit = 10
@@ -76,7 +102,9 @@ class OutlookClient:
         """Search Outlook and collect distinct result rows up to the limit. Check complete for coverage."""
         async with self.session.operation() as browser:
             browser.active_area = "mail"
-            return await search(browser.page, query, limit)
+            return browser.remember(
+                await search(browser.page, query, limit), ("search", query)
+            )
 
     async def read_message(
         self,
@@ -86,11 +114,10 @@ class OutlookClient:
         body_offset: MessageOffset = 0,
         body_limit: BodyLimit = 30_000,
     ) -> OutlookConversation:
-        """Read rendered email bodies. Follow next_message_offset or next_body_offset for continuations. Opening Outlook may mark the message as read."""
-        async with self.session.operation() as browser:
-            browser.active_area = "mail"
+        """Read every message of a conversation with its rendered body. Follow next_message_offset or next_body_offset for continuations. Opening a message marks it as read."""
+        async with self._message(message_id) as page:
             return await conversation(
-                browser.page,
+                page,
                 message_id,
                 message_offset=message_offset,
                 message_limit=message_limit,
@@ -107,58 +134,55 @@ class OutlookClient:
             return await send_mail(browser.page, to, subject, body)
 
     async def mark_as_read(self, message_id: MessageID) -> OutlookMessageUpdate:
-        """Mark an Outlook message or conversation as read, using its current list or search row when available."""
-        async with self.session.operation() as browser:
-            browser.active_area = "mail"
-            return await mail_actions.mark_read_state(browser.page, message_id, "read")
+        """Mark an Outlook message or conversation as read from its list row."""
+        async with self._message(message_id) as page:
+            return await mail_actions.mark_read_state(page, message_id, "read")
 
     async def mark_as_unread(self, message_id: MessageID) -> OutlookMessageUpdate:
-        """Mark an Outlook message or conversation as unread, using its current list or search row when available."""
-        async with self.session.operation() as browser:
-            browser.active_area = "mail"
-            return await mail_actions.mark_read_state(
-                browser.page, message_id, "unread"
-            )
+        """Mark an Outlook message or conversation as unread from its list row."""
+        async with self._message(message_id) as page:
+            return await mail_actions.mark_read_state(page, message_id, "unread")
+
+    async def pin_message(self, message_id: MessageID) -> OutlookMessageUpdate:
+        """Pin an Outlook message or conversation to the top of its folder."""
+        async with self._message(message_id) as page:
+            return await mail_actions.set_pinned(page, message_id, True)
+
+    async def unpin_message(self, message_id: MessageID) -> OutlookMessageUpdate:
+        """Unpin an Outlook message or conversation, returning it to its place by date."""
+        async with self._message(message_id) as page:
+            return await mail_actions.set_pinned(page, message_id, False)
 
     async def move_message(
         self, message_id: MessageID, folder: OutlookName
     ) -> OutlookMessageUpdate:
         """Move the selected Outlook message to a named folder from Outlook's Move to menu."""
-        async with self.session.operation() as browser:
-            browser.active_area = "mail"
-            return await mail_actions.move_message(browser.page, message_id, folder)
+        async with self._message(message_id) as page:
+            return await mail_actions.move_message(page, message_id, folder)
 
     async def archive_message(self, message_id: MessageID) -> OutlookMessageUpdate:
         """Move the selected Outlook message or conversation to Archive."""
-        async with self.session.operation() as browser:
-            browser.active_area = "mail"
-            return await mail_actions.move_message(browser.page, message_id, "Archive")
+        async with self._message(message_id) as page:
+            return await mail_actions.move_message(page, message_id, "Archive")
 
     async def delete_message(self, message_id: MessageID) -> OutlookMessageUpdate:
         """Move the selected Outlook message or conversation to Deleted Items."""
-        async with self.session.operation() as browser:
-            browser.active_area = "mail"
-            return await mail_actions.move_message(
-                browser.page, message_id, "Deleted Items"
-            )
+        async with self._message(message_id) as page:
+            return await mail_actions.move_message(page, message_id, "Deleted Items")
 
     async def reply_message(
         self, message_id: MessageID, body: str, reply_all: bool = False
     ) -> OutlookReplyResult:
         """Send a plain-text reply. Set reply_all to use Outlook's Reply all action."""
-        async with self.session.operation() as browser:
-            browser.active_area = "mail"
-            return await mail_actions.reply(
-                browser.page, message_id, body, reply_all=reply_all
-            )
+        async with self._message(message_id) as page:
+            return await mail_actions.reply(page, message_id, body, reply_all=reply_all)
 
     async def forward_message(
         self, message_id: MessageID, to: MailRecipients, body: str = ""
     ) -> OutlookForwardResult:
         """Forward the selected Outlook message to the reviewed recipients."""
-        async with self.session.operation() as browser:
-            browser.active_area = "mail"
-            return await mail_actions.forward(browser.page, message_id, to, body)
+        async with self._message(message_id) as page:
+            return await mail_actions.forward(page, message_id, to, body)
 
     async def create_draft(
         self, to: MailRecipients, subject: str, body: str
@@ -172,10 +196,9 @@ class OutlookClient:
         self, message_id: MessageID, attachment_name: str, destination: str
     ) -> OutlookAttachmentDownload:
         """Download the named attachment from the selected message to a new local file."""
-        async with self.session.operation() as browser:
-            browser.active_area = "mail"
+        async with self._message(message_id) as page:
             return await mail_actions.download_attachment(
-                browser.page, message_id, attachment_name, destination
+                page, message_id, attachment_name, destination
             )
 
     async def prepare_event(self, event: OutlookEvent) -> OutlookEventPreview:

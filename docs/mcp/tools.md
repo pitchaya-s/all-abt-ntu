@@ -79,6 +79,8 @@ The local server reads the OS keyring while signing in. Passwords, verification 
 | [`outlook_read_message`](../services/outlook/mcp/mail.md#outlook_read_message) | Read rendered email bodies | Yes |
 | [`outlook_mark_as_read`](../services/outlook/mcp/mail.md#outlook_mark_as_read) | Mark the selected Outlook message or conversation as read | Yes |
 | [`outlook_mark_as_unread`](../services/outlook/mcp/mail.md#outlook_mark_as_unread) | Mark the selected Outlook message or conversation as unread | Yes |
+| [`outlook_pin_message`](../services/outlook/mcp/mail.md#outlook_pin_message) | Pin the selected Outlook message or conversation to the top of its folder | Yes |
+| [`outlook_unpin_message`](../services/outlook/mcp/mail.md#outlook_unpin_message) | Unpin the selected Outlook message or conversation | Yes |
 | [`outlook_move_message`](../services/outlook/mcp/mail.md#outlook_move_message) | Move the selected Outlook message to a named folder from Outlook's Move to menu | Yes |
 | [`outlook_archive_message`](../services/outlook/mcp/mail.md#outlook_archive_message) | Move the selected Outlook message or conversation to Archive | Yes |
 | [`outlook_delete_message`](../services/outlook/mcp/mail.md#outlook_delete_message) | Move the selected Outlook message or conversation to Deleted Items | Yes |

@@ -43,6 +43,20 @@ app.add_typer(tasks_app, name="tasks")
 JsonOutput = Annotated[bool, typer.Option("--json", "-j")]
 
 
+class Pinned(str, Enum):
+    INCLUDE = "include"
+    EXCLUDE = "exclude"
+    ONLY = "only"
+
+
+PinnedOption = Annotated[
+    Pinned,
+    typer.Option(
+        "--pinned", help="Include pinned rows, exclude them, or list only them."
+    ),
+]
+
+
 class Area(str, Enum):
     MAIL = "mail"
     CALENDAR = "calendar"
@@ -89,9 +103,11 @@ def _inbox_table(console, data):
         (
             "message_id",
             "sender",
+            "recipients",
             "subject",
             "received",
             "unread",
+            "pinned",
             "preview",
             "visible_summary",
         ),
@@ -101,10 +117,16 @@ def _inbox_table(console, data):
 @app.command("inbox")
 def inbox(
     limit: Annotated[int, typer.Option("--limit", "-l", min=1, max=25)] = 10,
+    pinned: PinnedOption = Pinned.INCLUDE,
     json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
 ):
     """Sign in and list the messages loaded in your Outlook inbox."""
-    return _call("list_inbox", {"limit": limit}, json_output, presenter=_inbox_table)
+    return _call(
+        "list_inbox",
+        {"limit": limit, "pinned": pinned.value},
+        json_output,
+        presenter=_inbox_table,
+    )
 
 
 def _call(
@@ -180,14 +202,17 @@ def folders(json_output: Annotated[bool, typer.Option("--json", "-j")] = False):
 
 @app.command("messages")
 def messages(
-    folder: Annotated[str, typer.Argument(help="Folder name from outlook folders.")],
+    folder: Annotated[
+        str, typer.Argument(help="Folder name or path from outlook folders.")
+    ],
     limit: Annotated[int, typer.Option("--limit", "-l", min=1, max=25)] = 10,
+    pinned: PinnedOption = Pinned.INCLUDE,
     json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
 ):
     """List the loaded messages in an Outlook folder."""
     _call(
         "list_messages",
-        {"folder": folder, "limit": limit},
+        {"folder": folder, "limit": limit, "pinned": pinned.value},
         json_output,
         presenter=_inbox_table,
     )
@@ -323,6 +348,10 @@ _register_message_action(
 _register_message_action(
     "mark-unread", "mark_as_unread", "Mark a selected message as unread."
 )
+_register_message_action(
+    "pin", "pin_message", "Pin a selected message to the top of its folder."
+)
+_register_message_action("unpin", "unpin_message", "Unpin a selected message.")
 _register_message_action(
     "archive", "archive_message", "Move a selected message to Archive."
 )

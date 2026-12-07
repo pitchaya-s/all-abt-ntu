@@ -10,6 +10,7 @@ MessageOffset = Annotated[int, Field(ge=0)]
 ThreadLimit = Annotated[int, Field(ge=1, le=30)]
 BodyLimit = Annotated[int, Field(ge=1, le=30_000)]
 WorkspaceLimit = Annotated[int, Field(ge=1, le=300)]
+PinnedFilter = Literal["include", "exclude", "only"]
 MessageID = Annotated[
     str, Field(min_length=8, max_length=512, pattern=r"^[A-Za-z0-9_+=/-]+$")
 ]
@@ -29,26 +30,57 @@ OutlookName = Annotated[
 class InboxMessage(BaseModel):
     message_id: str | None = None
     sender: str | None = None
+    sender_email: str | None = None
+    recipients: str | None = Field(
+        default=None,
+        description="Who the message is addressed to, for sent mail and drafts.",
+    )
     subject: str | None = None
-    received: str | None = None
+    received: str | None = Field(
+        default=None,
+        description="When the message was received or sent, as Outlook states it.",
+    )
     preview: str | None = None
     unread: bool | None = None
-    conversation_collapsed: bool | None = None
+    pinned: bool | None = None
+    flagged: bool | None = None
+    has_attachments: bool | None = None
+    conversation_collapsed: bool | None = Field(
+        default=None,
+        description="Set when the row is a conversation, which can hold several messages.",
+    )
     display_lines: list[str] = Field(default_factory=list)
     accessible_label: str | None = None
 
 
 class InboxSnapshot(BaseModel):
-    view: Literal["focused", "other", "inbox", "search"]
+    view: Literal["focused", "other", "inbox", "folder", "search"]
+    folder: str | None = Field(
+        default=None, description="The folder the rows were read from."
+    )
     messages: list[InboxMessage]
-    total_in_view: int | None = None
-    complete: bool = False
+    total_in_view: int | None = Field(
+        default=None,
+        description="Rows Outlook counts in the whole list, before any pinned filter.",
+    )
+    complete: bool = Field(
+        default=False,
+        description="Whether messages holds every row that matches. False means the list continues past the limit.",
+    )
     inbox_unread_count: int | None = None
 
 
 class OutlookFolder(BaseModel):
     name: str
+    path: str = Field(
+        description="The name with its parent folders, which tells apart folders that share a name."
+    )
     selected: bool
+    item_count: int | None = Field(
+        default=None,
+        description="Messages in the folder. A listing row can be a conversation of several.",
+    )
+    unread_count: int | None = None
 
 
 class OutlookFolders(BaseModel):
@@ -62,11 +94,16 @@ class OutlookMessageBody(BaseModel):
     body: str | None = None
     body_length: int | None = None
     next_body_offset: int | None = None
+    automatic_reply: bool = False
 
 
 class OutlookConversation(BaseModel):
     message_id: str
     subject: str | None = None
+    message_count: int | None = Field(
+        default=None,
+        description="Messages Outlook counts in the conversation, automatic replies included.",
+    )
     messages: list[OutlookMessageBody]
     attachments: list[str] = Field(default_factory=list)
     message_offset: int = 0
@@ -81,7 +118,7 @@ class OutlookSendResult(BaseModel):
 
 class OutlookMessageUpdate(BaseModel):
     message_id: str
-    outcome: Literal["read", "unread", "moved", "unconfirmed"]
+    outcome: Literal["read", "unread", "pinned", "unpinned", "moved", "unconfirmed"]
     folder: str | None = None
 
 

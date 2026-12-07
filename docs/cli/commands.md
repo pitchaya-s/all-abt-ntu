@@ -115,6 +115,8 @@ One Stop request applications, appointment bookings and cart checkout run as sta
 | [`ntu outlook read`](../services/outlook/cli/mail.md#cmd-outlook-read) | Read rendered email bodies and attachment names in a conversation. |
 | [`ntu outlook mark-read`](../services/outlook/cli/mail.md#cmd-outlook-mark-read) | Mark a selected message or conversation as read. |
 | [`ntu outlook mark-unread`](../services/outlook/cli/mail.md#cmd-outlook-mark-unread) | Mark a selected message or conversation as unread. |
+| [`ntu outlook pin`](../services/outlook/cli/mail.md#cmd-outlook-pin) | Pin a selected message or conversation to the top of its folder. |
+| [`ntu outlook unpin`](../services/outlook/cli/mail.md#cmd-outlook-unpin) | Unpin a selected message or conversation. |
 | [`ntu outlook move`](../services/outlook/cli/mail.md#cmd-outlook-move) | Move a selected message or conversation to a named folder in Outlook's Move to menu. |
 | [`ntu outlook archive`](../services/outlook/cli/mail.md#cmd-outlook-archive) | Move a selected message or conversation to Archive. |
 | [`ntu outlook delete`](../services/outlook/cli/mail.md#cmd-outlook-delete) | Move a selected message or conversation to Deleted Items. |

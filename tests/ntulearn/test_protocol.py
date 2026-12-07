@@ -53,6 +53,8 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
                     "outlook_send_message",
                     "outlook_mark_as_read",
                     "outlook_mark_as_unread",
+                    "outlook_pin_message",
+                    "outlook_unpin_message",
                     "outlook_move_message",
                     "outlook_archive_message",
                     "outlook_delete_message",

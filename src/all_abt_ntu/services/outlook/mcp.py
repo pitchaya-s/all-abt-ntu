@@ -5,9 +5,14 @@ from all_abt_ntu.mcp_adapters.tools import ToolPolicy, ToolRegistrar
 
 INSTRUCTIONS = (
     "outlook_ tools use the shared Microsoft sign-in in the local personal profile. "
-    "Mail listings return message or conversation rows. Check complete for list coverage and inbox_unread_count for the separate Inbox badge. "
-    "Use outlook_read_message with a message_id from a mail listing to get the rendered body. "
+    "Mail listings return one row per message or conversation, so a folder's item_count can exceed its rows. "
+    "Check complete for list coverage and inbox_unread_count for the separate Inbox badge. "
+    "Outlook lists pinned rows above newer mail: pass pinned=exclude for the most recent mail. "
+    "Name a folder by its name from outlook_list_folders, or by its path when two folders share a name. "
+    "Use outlook_read_message with a message_id from a mail listing to get the rendered bodies. "
+    "A message_id from a listing can be used whichever folder or search Outlook shows next. "
     "Follow next_message_offset and next_body_offset for continuations. "
+    "A message_count above the messages returned means Outlook did not display them all. "
     "Use the exact visible label from the calendar view, contacts list, or To Do list to target items. "
     "Check the affected Outlook folder, calendar, or list before retrying an unconfirmed action. "
     "Use outlook_workspace to inspect Outlook controls in mail, calendar, people, tasks, or settings. "
@@ -36,6 +41,8 @@ def register_tools(registrar: ToolRegistrar) -> None:
         ("outlook_send_message", client.send_message),
         ("outlook_mark_as_read", client.mark_as_read),
         ("outlook_mark_as_unread", client.mark_as_unread),
+        ("outlook_pin_message", client.pin_message),
+        ("outlook_unpin_message", client.unpin_message),
         ("outlook_move_message", client.move_message),
         ("outlook_archive_message", client.archive_message),
         ("outlook_delete_message", client.delete_message),
@@ -79,6 +86,8 @@ def register_tools(registrar: ToolRegistrar) -> None:
                 in (
                     "outlook_mark_as_read",
                     "outlook_mark_as_unread",
+                    "outlook_pin_message",
+                    "outlook_unpin_message",
                     "outlook_set_task_completion",
                 ),
                 open_world_hint=True,

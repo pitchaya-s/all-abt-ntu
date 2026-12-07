@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from all_abt_ntu.shared.microsoft.login import _https_host
 
-from ...models import InboxSnapshot
+from ...models import InboxSnapshot, PinnedFilter
 from ..controls import visible
 from ..session import OutlookError, _OUTLOOK_HOSTS, _mailbox_open
 
@@ -23,7 +23,8 @@ _INBOX_FOLDER = re.compile(r"^Inbox\b", re.I)
 _LIST = '[role="listbox"][aria-label^="message list" i], [role="listbox"][aria-label^="search results" i]'
 _ROW = '[role="option"]'
 _EMPTY = re.compile(
-    r"^(?:Your inbox is empty|Nothing in this folder|Empty folder|You['’]re all caught up)[.!]?$",
+    r"^(?:Your inbox is empty|Nothing in (?:this )?folder|Looks empty over here|Empty folder|"
+    r"You['’]re all caught up)[.!]?$",
     re.I,
 )
 _NO_SEARCH_RESULTS = re.compile(
@@ -32,11 +33,58 @@ _NO_SEARCH_RESULTS = re.compile(
     re.I,
 )
 
-_VIEW = r"""() => {
+# Outlook titles a folder "Name - 5 items (2 unread)". Level 1 holds sections, which
+# cannot be opened. A path names the parent folders, and the section as well when
+# two sections hold a folder of the same name.
+FOLDER_TREE = r"""() => {
+    const text = value => (value || '').replace(/\s+/g, ' ').trim();
+    const number = value => Number(value.replace(/,/g, ''));
+    const stack = [];
+    const folders = [];
+    [...document.querySelectorAll('[role=treeitem]')].forEach((node, index) => {
+        if (!node.getClientRects().length) return;
+        const title = text(node.title);
+        const counted = title.match(/^(.+?) - ([\d,]+) items?(?: \(([\d,]+) unread\))?$/i);
+        const name = counted ? counted[1] : title ||
+            text((node.innerText || '').split('\n').find(line => line.trim())) ||
+            text(node.getAttribute('aria-label'));
+        if (!name) return;
+        const level = Number(node.getAttribute('aria-level')) || 2;
+        while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
+        const parents = stack.filter(parent => parent.level > 1).map(parent => parent.name);
+        const section = stack.length && stack[0].level === 1 ? stack[0].name : null;
+        stack.push({level, name});
+        if (!node.hasAttribute('aria-selected')) return;
+        const items = counted ? number(counted[2]) : null;
+        folders.push({
+            index, name, section, path: [...parents, name].join('/'),
+            selected: node.getAttribute('aria-selected') === 'true',
+            item_count: items,
+            unread_count: counted && counted[3] ? number(counted[3]) : items === 0 ? 0 : null,
+        });
+    });
+    const paths = folders.map(folder => folder.path.toLowerCase());
+    for (const folder of folders) {
+        const key = folder.path.toLowerCase();
+        if (folder.section && paths.indexOf(key) !== paths.lastIndexOf(key)) {
+            folder.path = folder.section + '/' + folder.path;
+        }
+    }
+    return folders;
+}"""
+
+_VIEW = (
+    "() => {\n    const folders = ("
+    + FOLDER_TREE
+    + r""")();
     const tabs = [...document.querySelectorAll('[role=tab][aria-selected=true]')]
         .map(node => (node.getAttribute('aria-label') || node.innerText || '').trim());
-    const view = tabs.some(label => /^other\b/i.test(label)) ? 'other' :
+    const tab = tabs.some(label => /^other\b/i.test(label)) ? 'other' :
         tabs.some(label => /^focused\b/i.test(label)) ? 'focused' : 'inbox';
+    // A folder that is also a favourite is selected in both places.
+    const selected = folders.filter(folder => folder.selected);
+    const folder = selected.length && selected.every(item => item.name === selected[0].name) ?
+        selected[selected.length - 1] : null;
     const counts = new Set();
     for (const row of document.querySelectorAll('[role=treeitem]')) {
         if (!row.getClientRects().length) continue;
@@ -47,8 +95,13 @@ _VIEW = r"""() => {
             if (count) counts.add(Number(count[1].replace(/,/g, '')));
         }
     }
-    return {view, inbox_unread_count: counts.size === 1 ? [...counts][0] : null};
+    return {
+        view: folder && !/^inbox$/i.test(folder.name) ? 'folder' : tab,
+        folder: folder ? folder.path : null,
+        inbox_unread_count: counts.size === 1 ? [...counts][0] : null,
+    };
 }"""
+)
 
 _SCROLL_CONTAINER = """list => {
     const virtuoso = list.querySelector('[data-testid="virtuoso-scroller"]');
@@ -93,64 +146,124 @@ _SCROLL = """(node, target) => {
     });
 }"""
 
+# Outlook loads a long list a page at a time when its end is reached.
+_MORE_ROWS = """(node, wait) => new Promise(resolve => {
+    const height = node.scrollHeight;
+    const started = Date.now();
+    const check = () => node.scrollHeight > height + 2 ? resolve(true) :
+        Date.now() - started >= wait ? resolve(false) : setTimeout(check, 100);
+    check();
+})"""
+
+# Outlook has no stable hooks inside a row. Its accessible label is the status words,
+# then who, subject, date and preview exactly as displayed, so the displayed lines are
+# matched against it. An avatar's initials and a search result's folder are displayed
+# without being in the label. A pinned row displays only who and subject. A sender
+# carries an address tooltip; without one the row names the recipients instead.
 _READ_ROWS = r"""(list, scroller) => {
     const visible = node => node && node.getClientRects().length > 0 &&
         getComputedStyle(node).visibility === 'visible';
-    const clean = value => value?.replace(/[\x00-\x08\x0b-\x1f\x7f\ue000-\uf8ff]/g, ' ')
-        .replace(/\s+/g, ' ').trim().slice(0, 600) || null;
+    // Previews are padded with zero-width characters and icons come from a private font.
+    const tidy = value => (value || '')
+        .replace(/[\x00-\x08\x0b-\x1f\x7f\u00ad\u034f\u200b-\u200f\u2060\ufeff\ue000-\uf8ff]/g, ' ')
+        .replace(/\s+/g, ' ').trim();
+    const clean = value => tidy(value).slice(0, 600) || null;
     const rows = [...list.querySelectorAll('[role=option]')].filter(row => {
         const parent = row.parentElement?.closest('[role=option]');
         return visible(row) && (!parent || !list.contains(parent));
     });
-    const text = (row, field) => {
-        const element = row.querySelector(
-            '[data-testid="' + field + '"], [data-testid="message-' + field + '"], ' +
-            '[data-automationid="' + field + '"]'
-        );
-        return visible(element) ? clean(element.innerText) : null;
-    };
-    const senderName = row => {
-        const tooltip = [...row.querySelectorAll('[title]')].find(element =>
-            visible(element) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(element.title) &&
-            !element.closest('button,[role=button],[role=img],[role=checkbox]') &&
-            clean(element.innerText)
-        );
-        return text(row, 'sender') || clean(tooltip?.innerText);
-    };
+    const control = (row, name) => [...row.querySelectorAll('button, [role=button]')]
+        .some(node => name.test(node.title || node.getAttribute('aria-label') || ''));
+    const titled = (row, title) => [...row.querySelectorAll('[title]')].find(node =>
+        visible(node) && title.test(node.title.trim()) && tidy(node.innerText) &&
+        !node.closest('button,[role=button],[role=img],[role=checkbox]'));
+    const date = new RegExp('^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? )?' +
+        '(?:\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?(?: \\d{1,2}:\\d{2}(?: ?[AP]M)?)?|\\d{1,2}:\\d{2}(?: ?[AP]M)?)(?= |$)', 'i');
     const positive = value => /^[1-9]\d*$/.test(value || '') && Number.isSafeInteger(Number(value));
     const viewportTop = scroller ? scroller.getBoundingClientRect().top - scroller.scrollTop : 0;
+    const read = row => {
+        const label = tidy(row.getAttribute('aria-label'));
+        const lines = row.innerText.split('\n').map(tidy).filter(Boolean);
+        let best = null;
+        for (let start = 0; start < Math.min(lines.length, 3); start++) {
+            const first = lines[start];
+            let at = -1;
+            do {
+                at = label.indexOf(first, at + 1);
+            } while (at >= 0 && ((at > 0 && label[at - 1] !== ' ') ||
+                (at + first.length < label.length && label[at + first.length] !== ' ')));
+            if (at < 0) continue;
+            const found = [{line: start, end: at + first.length}];
+            for (let line = start + 1; line < lines.length; line++) {
+                const end = found[found.length - 1].end;
+                if (label[end] === ' ' && label.startsWith(lines[line], end + 1)) {
+                    found.push({line, end: end + 1 + lines[line].length});
+                }
+            }
+            if (!best || found.length > best.found.length) best = {at, found};
+        }
+        const found = best ? best.found : [];
+        const text = entry => entry ? lines[entry.line] : null;
+        const status = word => best ?
+            new RegExp('\\b' + word + '\\b', 'i').test(label.slice(0, best.at)) :
+            new RegExp('^(?:(?:read|unread)[\\s,:]+)?' + word + '\\b', 'i').test(label);
+
+        const time = titled(row, /\d{1,2}:\d{2}/);
+        const timeLine = time ? lines.indexOf(tidy(time.innerText)) : -1;
+        let who = null, subject = null, received = null, preview = null;
+        if (timeLine >= 0) {
+            const before = found.filter(entry => entry.line < timeLine);
+            who = text(before[0]);
+            subject = text(before[1]);
+            received = tidy(time.title);
+            preview = found.filter(entry => entry.line > timeLine).map(text).join(' ');
+        } else if (found.length) {
+            who = text(found[0]);
+            subject = text(found[1]);
+            const rest = found[1] ? label.slice(found[1].end).trim() : '';
+            const stamp = rest.match(date);
+            if (stamp) {
+                received = stamp[0];
+                preview = rest.slice(stamp[0].length);
+            }
+        }
+        const address = titled(row, /^[^\s@]+@[^\s@]+\.[^\s@]+$/);
+
+        const unread = control(row, /^mark as read$/i) || status('unread') ? true :
+            control(row, /^mark as unread$/i) || (!best && /^read\b/i.test(label)) ? false : null;
+        const expansion = row.getAttribute('aria-expanded') ||
+            row.querySelector('[aria-expanded][aria-label*="conversation" i]')?.getAttribute('aria-expanded');
+        const messageId = row.getAttribute('data-convid');
+        const position = row.getAttribute('aria-posinset');
+        return {
+            key: messageId ? 'conversation:' + messageId :
+                row.id ? 'element:' + row.id : positive(position) ? 'position:' + position :
+                'offset:' + Math.round(row.getBoundingClientRect().top - viewportTop),
+            message_id: messageId,
+            sender: address ? clean(address.innerText) : null,
+            sender_email: address ? address.title.trim() : null,
+            recipients: address ? null : clean(who),
+            subject: clean(subject),
+            received: clean(received),
+            preview: clean(preview),
+            unread,
+            pinned: control(row, /^unpin$/i) || (best && status('pinned')) ? true :
+                best || control(row, /^(?:pin$|keep this message at the top)/i) ? false : null,
+            flagged: control(row, /^mark message as complete$/i) || (best && status('flagged')) ? true :
+                best || control(row, /^flag this message$/i) ? false : null,
+            has_attachments: best ? status('has attachments') : null,
+            conversation_collapsed: status('collapsed') || expansion === 'false' ? true :
+                status('expanded') || expansion === 'true' ? false : null,
+            display_lines: lines.slice(0, 8).map(line => line.slice(0, 600)),
+            accessible_label: clean(label),
+        };
+    };
     return {
         at_end: !scroller || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2,
         busy: !!list.closest('[aria-busy=true]') ||
             [...list.querySelectorAll('[aria-busy=true], [role=progressbar]')].some(visible),
         totals: rows.map(row => row.getAttribute('aria-setsize')).filter(positive).map(Number),
-        rows: rows.map(row => {
-            const label = clean(row.getAttribute('aria-label'));
-            const markRead = row.querySelector('button[title="Mark as read" i], [role=button][aria-label="Mark as read" i]');
-            const markUnread = row.querySelector('button[title="Mark as unread" i], [role=button][aria-label="Mark as unread" i]');
-            const unread = markRead || /^unread\b/i.test(label || '') ? true :
-                markUnread || /^read\b/i.test(label || '') ? false : null;
-            const messageId = row.getAttribute('data-convid');
-            const position = row.getAttribute('aria-posinset');
-            const expansion = row.getAttribute('aria-expanded') ||
-                row.querySelector('[aria-expanded][aria-label*="conversation" i]')?.getAttribute('aria-expanded');
-            const collapsed = /^(?:(?:read|unread)[\s,:]+)?collapsed\b/i.test(label || '') || expansion === 'false' ? true :
-                /^(?:(?:read|unread)[\s,:]+)?expanded\b/i.test(label || '') || expansion === 'true' ? false : null;
-            return {
-                key: messageId ? 'conversation:' + messageId :
-                    row.id ? 'element:' + row.id : positive(position) ? 'position:' + position :
-                    'offset:' + Math.round(row.getBoundingClientRect().top - viewportTop),
-                message_id: messageId,
-                sender: senderName(row),
-                subject: text(row, 'subject'),
-                received: clean(row.querySelector('time')?.innerText) || text(row, 'received'),
-                preview: text(row, 'preview'),
-                unread,
-                conversation_collapsed: collapsed,
-                display_lines: row.innerText.split('\n').map(clean).filter(Boolean).slice(0, 8),
-                accessible_label: label,
-            };
-        }),
+        rows: rows.map(read),
     };
 }"""
 
@@ -196,19 +309,28 @@ async def _inbox_selected(page: Page) -> bool:
     )
 
 
+def _wanted(row: dict, pinned: PinnedFilter) -> bool:
+    return (
+        pinned == "include"
+        or (pinned == "only" and row["pinned"] is True)
+        or (pinned == "exclude" and row["pinned"] is not True)
+    )
+
+
 async def _collect(
     page: Page,
     listing: ElementHandle | None,
     limit: int,
     *,
     searching: bool = False,
+    pinned: PinnedFilter = "include",
 ) -> InboxSnapshot:
     from playwright.async_api import Error as BrowserError
 
     _require_mail(page)
     view = await page.evaluate(_VIEW)
     if searching:
-        view["view"] = "search"
+        view.update(view="search", folder=None)
     if listing is None:
         return InboxSnapshot(**view, messages=[], total_in_view=0, complete=True)
 
@@ -217,26 +339,40 @@ async def _collect(
     scroller = scroll_handle.as_element()
     original_top = await scroller.evaluate("node => node.scrollTop") if scroller else 0
     records: dict[str, dict] = {}
+    kept: list[dict] = []
     totals: set[int] = set()
     complete = False
     end_observed = False
+    scrolls = 0
     try:
         if scroller and original_top:
             await scroller.evaluate(_SCROLL, 0)
-        for _ in range(limit + 3):
+        # Rows the filter drops must not use up the scrolling allowed for the limit.
+        while scrolls < limit + 3 + (len(records) - len(kept)) // 4:
+            scrolls += 1
             batch = await listing.evaluate(_READ_ROWS, scroller)
             totals.update(batch["totals"])
             previous_count = len(records)
             for row in batch["rows"]:
                 records.setdefault(row.pop("key"), row)
+            kept = [row for row in records.values() if _wanted(row, pinned)]
 
             at_end = batch["at_end"]
-            if len(records) > limit or (len(records) == limit and not at_end):
+            if len(kept) > limit or (len(kept) == limit and not at_end):
                 break
+            if pinned == "only":
+                # Outlook keeps pinned rows together above the rest of the list.
+                ordered = list(records.values())
+                if len(ordered) >= 8 and not any(
+                    _wanted(r, pinned) for r in ordered[-8:]
+                ):
+                    complete = True
+                    break
             if at_end:
                 if scroller and (not end_observed or len(records) != previous_count):
                     end_observed = True
-                    await page.wait_for_timeout(400)
+                    more = not totals or max(totals) > len(records)
+                    await scroller.evaluate(_MORE_ROWS, 1500 if more else 400)
                     continue
                 complete = (
                     bool(records)
@@ -263,7 +399,7 @@ async def _collect(
     return InboxSnapshot.model_validate(
         {
             **view,
-            "messages": list(records.values())[:limit],
+            "messages": kept[:limit],
             "total_in_view": total,
             "complete": complete,
         }
@@ -296,10 +432,13 @@ async def seek_message_row(page: Page, row: Locator) -> bool:
         try:
             if original_top:
                 await scroller.evaluate(_SCROLL, 0)
-            # Listings expose up to 25 rows. Allow a viewport overlap as in _collect.
+            # Enough viewports to reach well past the rows a listing returns.
             for _ in range(28):
                 found = bool(await row.count())
-                if found or not await scroller.evaluate(_SCROLL):
+                if found or not (
+                    await scroller.evaluate(_SCROLL)
+                    or await scroller.evaluate(_MORE_ROWS, 1500)
+                ):
                     break
         finally:
             if not found:
@@ -311,7 +450,11 @@ async def seek_message_row(page: Page, row: Locator) -> bool:
 
 
 async def read_inbox(
-    page: Page, limit: int, *, current_list: bool = False
+    page: Page,
+    limit: int,
+    *,
+    current_list: bool = False,
+    pinned: PinnedFilter = "include",
 ) -> InboxSnapshot:
     """Read up to limit rows in the inbox or currently selected folder."""
     from playwright.async_api import Error as BrowserError
@@ -332,7 +475,7 @@ async def read_inbox(
             raise OutlookError("Outlook did not open the authenticated inbox.")
         opened = await listing.element_handle() if await rows.count() else None
         try:
-            return await _collect(page, opened, limit)
+            return await _collect(page, opened, limit, pinned=pinned)
         finally:
             if opened:
                 await opened.dispose()
@@ -366,6 +509,18 @@ async def _fresh_list(
     )
 
 
+async def new_list(
+    page: Page, previous: JSHandle, *, timeout: int, known_empty: bool = False
+) -> None:
+    """Wait for the list of a folder that was just opened."""
+    # An empty notice left by the previous folder says nothing about the new one.
+    had_rows = await previous.evaluate(
+        "lists => [...lists.values()].some(rows => rows.length > 0)"
+    )
+    notice = _EMPTY if had_rows or known_empty else re.compile(r"(?!)")
+    await (await _fresh_list(page, previous, notice, timeout=timeout)).dispose()
+
+
 async def _open_inbox(page: Page, host: str) -> None:
     from playwright.async_api import TimeoutError as BrowserTimeout
 
@@ -374,11 +529,10 @@ async def _open_inbox(page: Page, host: str) -> None:
         previous = await list_baseline(page)
         try:
             await folder.click(timeout=3500)
-            loaded = await _fresh_list(page, previous, _EMPTY, timeout=3500)
+            await new_list(page, previous, timeout=3500)
         except BrowserTimeout:
             pass
         else:
-            await loaded.dispose()
             path = urlsplit(page.url).path
             if _INBOX.match(path) or (
                 re.fullmatch(r"/mail/(?:\d+/)?", path)

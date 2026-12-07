@@ -76,10 +76,12 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
                     <button>New mail</button><button role="tab" aria-selected="true">Focused</button>
                     <div role="treeitem" aria-label="Inbox 2" aria-selected="true">Inbox</div>
                     <div role="listbox" aria-label="Message list">
-                      <div role="option" aria-setsize="2" aria-label="Collapsed Sample sender Sample subject">
-                        <span title="sender@example.invalid">Sample sender</span>
-                        <span data-testid="message-subject">Sample subject</span>
-                        <time>10:00</time><span data-testid="message-preview">Example preview</span>
+                      <div role="option" aria-setsize="2"
+                        aria-label="Unread Collapsed Sample sender Sample subject 10:00 AM Example preview">
+                        <div><span title="sender@example.invalid">Sample sender</span></div>
+                        <div>Sample subject</div>
+                        <div><span title="Mon 12/7/2026 10:00 AM">10:00 AM</span></div>
+                        <div>Example preview</div>
                         <button title="Mark as read">Read</button>
                         <a href="https://unexpected.invalid/message">Untrusted mail link</a>
                       </div>
