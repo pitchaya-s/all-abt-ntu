@@ -58,10 +58,8 @@ async def sign_in_terminal(session, *, remember=False):
     while status.state == "signing_in":
         await asyncio.sleep(0.5)
         status = await session.auth_status()
-    if status.approval_number is not None:
-        typer.echo(
-            f"Enter {status.approval_number} in Microsoft Authenticator.", err=True
-        )
+    if status.prompt is not None:
+        typer.echo(status.prompt, err=True)
     await session.wait_for_login()
     status = await session.auth_status()
     if status.state != "signed_in":

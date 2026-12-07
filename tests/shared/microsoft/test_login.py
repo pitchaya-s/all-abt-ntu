@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 import os
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
 
 from mcp import Client
@@ -14,10 +14,15 @@ from typer.testing import CliRunner
 
 from all_abt_ntu.cli.cli import create_app
 from all_abt_ntu.server import create_server
-from all_abt_ntu.services.outlook.browser.session import OutlookError, verify_login
+from all_abt_ntu.services.outlook.browser.session import (
+    OutlookError,
+    OutlookSession,
+    verify_login,
+)
 from all_abt_ntu.shared.browser import chromium_installed
 from all_abt_ntu.shared.credentials import Credentials
 from all_abt_ntu.shared.microsoft.login import (
+    AUTHENTICATOR_APPROVAL,
     MicrosoftInteractionRequired,
     microsoft_browser,
 )
@@ -164,16 +169,9 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
             ],
         )
 
-    async def test_mcp_reports_method_and_cli_renews_the_shared_profile(self):
-        with self.profile.own():
-            self.profile.prepare()
-            self.profile.mark_remembered()
-
+    async def test_mcp_returns_the_approval_prompt_and_signs_in_after_approval(self):
         server = create_server("personal")
         self.addAsyncCleanup(server.ntu_application.close)
-        outlook = server.ntu_application.outlook
-        session = server.ntu_application.outlook_session
-        self.assertIs(outlook.session, session)
         async with Client(server) as client:
             tools = (await client.list_tools()).tools
             auth_tools = {
@@ -193,30 +191,72 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
             for tool in auth_tools.values():
                 self.assertEqual(
                     set(tool.output_schema["properties"]),
-                    {"state", "method", "error", "remembered"},
+                    {
+                        "state",
+                        "method",
+                        "approval_number",
+                        "prompt",
+                        "error",
+                        "remembered",
+                    },
                 )
 
-            result = await client.call_tool("microsoft_auth_start", {})
-            self.assertFalse(result.is_error)
-            self.assertEqual(result.structured_content["state"], "signed_out")
+            started = await client.call_tool("microsoft_auth_start", {})
+            self.assertFalse(started.is_error)
+            pending = started.structured_content
+            self.assertEqual(pending["state"], "approval_required")
+            self.assertEqual(pending["method"], "Microsoft Authenticator approval")
+            self.assertEqual(pending["approval_number"], "42")
             self.assertEqual(
-                result.structured_content["method"], "Microsoft Authenticator approval"
+                pending["prompt"],
+                "Enter 42 in Microsoft Authenticator to approve this sign-in.",
             )
-            self.assertIn(
-                "ntu auth microsoft login", result.structured_content["error"]
-            )
-            self.assertNotIn("42", str(result.content))
-            self.assertNotIn("test-password", str(result.content))
-            status = await client.call_tool("microsoft_auth_status", {})
-            self.assertEqual(status.structured_content, result.structured_content)
+            self.assertIsNone(pending["error"])
+            self.assertNotIn("test-password", str(started.content))
 
+            # Until the person approves, a status call waits and reports the same prompt.
+            with patch("all_abt_ntu.shared.microsoft.mcp._STATUS_WAIT", 0.2):
+                waiting = await client.call_tool("microsoft_auth_status", {})
+            self.assertEqual(waiting.structured_content, pending)
+            blocked = await client.call_tool("outlook_list_inbox", {"limit": 1})
+            self.assertTrue(blocked.is_error)
+            self.assertIn("Enter 42 in Microsoft Authenticator", str(blocked.content))
+
+            self.approved = True
+            finished = await client.call_tool("microsoft_auth_status", {})
+            self.assertEqual(finished.structured_content["state"], "signed_in")
+            self.assertIsNone(finished.structured_content["approval_number"])
+            self.assertIsNone(finished.structured_content["prompt"])
+            inbox = await client.call_tool("outlook_list_inbox", {"limit": 1})
+            self.assertFalse(inbox.is_error)
+            self.assertEqual(
+                inbox.structured_content["messages"][0]["subject"], "Sample subject"
+            )
+        self.assertEqual(
+            self.posts,
+            [
+                ("login.microsoftonline.com", "/identifier"),
+                ("login.microsoftonline.com", "/password"),
+            ],
+        )
+
+    async def test_cli_prompts_in_the_terminal_and_mcp_reuses_the_renewed_profile(self):
+        with self.profile.own():
+            self.profile.prepare()
+            self.profile.mark_remembered()
+
+        server = create_server("personal")
+        self.addAsyncCleanup(server.ntu_application.close)
+        outlook = server.ntu_application.outlook
+        session = server.ntu_application.outlook_session
+        self.assertIs(outlook.session, session)
+        async with Client(server) as client:
+            prompt = "Enter 42 in Microsoft Authenticator to approve this sign-in."
             echo = typer.echo
 
             def approve_after_prompt(message, **kwargs):
                 echo(message, **kwargs)
-                if message == "Enter 42 in Microsoft Authenticator." and kwargs.get(
-                    "err"
-                ):
+                if message == prompt and kwargs.get("err"):
                     self.approved = True
 
             with patch(
@@ -229,7 +269,7 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
                     ["outlook", "inbox", "--limit", "1", "--json"],
                 )
             self.assertEqual(terminal.exit_code, 0, terminal.output)
-            self.assertIn("Enter 42 in Microsoft Authenticator.", terminal.stderr)
+            self.assertIn(prompt, terminal.stderr)
             self.assertNotIn("Enter 42", terminal.stdout)
             self.assertIn("Sample subject", terminal.stdout)
 
@@ -266,6 +306,36 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
             [
                 ("login.microsoftonline.com", "/identifier"),
                 ("login.microsoftonline.com", "/password"),
-            ]
-            * 2,
+            ],
         )
+
+
+class ApprovalPromptTests(unittest.TestCase):
+    def test_a_number_is_reported_at_once_and_its_absence_after_a_grace_period(self):
+        session = OutlookSession()
+        clock = [100.0]
+        with patch(
+            "all_abt_ntu.services.outlook.browser.session.time",
+            Mock(monotonic=lambda: clock[0]),
+        ):
+            session._challenge(AUTHENTICATOR_APPROVAL, None)
+            self.assertEqual(session._status.state, "signed_out")
+            clock[0] += 3
+            session._challenge(AUTHENTICATOR_APPROVAL, None)
+            self.assertEqual(session._status.state, "approval_required")
+            self.assertIsNone(session._status.approval_number)
+            self.assertEqual(
+                session._status.prompt,
+                "Approve this sign-in request in Microsoft Authenticator.",
+            )
+
+            session._challenge(AUTHENTICATOR_APPROVAL, "42")
+            self.assertEqual(session._status.approval_number, "42")
+            session._challenge(AUTHENTICATOR_APPROVAL, None)
+            self.assertEqual(session._status.approval_number, "42")
+            self.assertIn("Enter 42", session._status.prompt)
+
+            with self.assertRaisesRegex(
+                MicrosoftInteractionRequired, "Verification code entry requires"
+            ):
+                session._challenge("Verification code entry", None)

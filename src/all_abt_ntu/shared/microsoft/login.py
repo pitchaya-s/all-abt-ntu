@@ -10,7 +10,7 @@ import time
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..credentials import Credentials
 from ..errors import OperationError, describe_failure
@@ -25,6 +25,10 @@ _MICROSOFT = "login.microsoftonline.com"
 _FEDERATION = "loginfs.ntu.edu.sg"
 _IDENTITY_HOSTS = {_MICROSOFT, _FEDERATION}
 AUTHENTICATOR_APPROVAL = "Microsoft Authenticator approval"
+SIGN_IN_HINT = (
+    "Start sign-in with microsoft_auth_start over MCP, "
+    "or run `ntu auth microsoft login` in a terminal."
+)
 _MATCH_NUMBER = re.compile(r"[0-9]{1,2}")
 _CHALLENGES = (
     (re.compile(r"\bcaptcha\b", re.I), "CAPTCHA verification"),
@@ -75,8 +79,23 @@ class MicrosoftAuthStatus(BaseModel):
 
     state: Literal["signed_out", "signing_in", "approval_required", "signed_in"]
     method: str | None = None
+    approval_number: str | None = Field(
+        default=None,
+        description="The number Microsoft shows for the person to enter in Authenticator.",
+    )
+    prompt: str | None = Field(
+        default=None,
+        description="What to tell the person while Microsoft waits for their approval.",
+    )
     error: str | None = None
     remembered: bool = False
+
+
+def approval_prompt(number: str | None) -> str:
+    """Words for the person who has to approve the sign-in on their phone."""
+    if number is None:
+        return "Approve this sign-in request in Microsoft Authenticator."
+    return f"Enter {number} in Microsoft Authenticator to approve this sign-in."
 
 
 def _https_host(url: str) -> str | None:
@@ -214,8 +233,7 @@ async def sign_in(
         if method is not None:
             if resume_only or not allow_interaction:
                 raise MicrosoftInteractionRequired(
-                    f"{method} is required. Run `ntu auth microsoft login` in your terminal.",
-                    method=method,
+                    f"{method} is required. {SIGN_IN_HINT}", method=method
                 )
             if on_challenge is not None:
                 number = (
@@ -279,8 +297,7 @@ async def sign_in(
 
     if resume_only:
         raise MicrosoftInteractionRequired(
-            "The saved Microsoft sign-in needs to be renewed. "
-            "Run `ntu auth microsoft login` in your terminal."
+            f"The saved Microsoft sign-in needs to be renewed. {SIGN_IN_HINT}"
         )
     raise MicrosoftLoginError(
         "Microsoft sign-in did not reach the service before it timed out."

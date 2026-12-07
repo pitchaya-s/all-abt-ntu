@@ -16,7 +16,7 @@ ntu auth microsoft logout
 
 The browser profile belongs to the current saved account revision. It uses local state storage and Chromium’s browser-managed persistence. A profile has one browser owner at a time. Finish a command or close the Outlook shell or MCP server that owns it before opening it from a second process. `logout` removes this account’s saved profile from the machine.
 
-Outlook CLI commands try the saved profile first. When Microsoft asks for Authenticator number matching, the command shows the number in the terminal and continues after approval. The personal MCP server can reopen a valid profile. When verification is required, complete it locally with `ntu auth microsoft login`. [Microsoft sign-in tools](../../mcp/tools.md#microsoft-sign-in)
+Outlook CLI commands try the saved profile first. When Microsoft asks for Authenticator number matching, the command shows the number in the terminal and continues after approval. The personal MCP server can reopen a valid profile. When verification is required, `microsoft_auth_start` returns the Authenticator prompt and number for the AI client to show you, and the sign-in continues after you approve on your phone. You can also complete it in a terminal with `ntu auth microsoft login`. [Microsoft sign-in tools](../../mcp/tools.md#microsoft-sign-in)
 
 ## Code layout
 

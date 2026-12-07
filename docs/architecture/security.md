@@ -16,7 +16,7 @@ Some upstream actions can fail after the remote service has received a request. 
 
 ## Credentials and external data
 
-Credentials are opt-in and stored in the native OS keyring. Passwords are not accepted through tool arguments or the configuration file. Authentication challenges, MFA and CAPTCHA remain part of the upstream login flow; the application does not bypass them.
+Credentials are opt-in and stored in the native OS keyring. Passwords are not accepted through tool arguments or the configuration file. Authentication challenges, MFA and CAPTCHA remain part of the upstream login flow; the application does not bypass them. When Microsoft asks for Authenticator approval, the number it displays is returned to the MCP client so the user can approve on their phone; the approval itself still happens there.
 
 An AI client can see personal information returned by tools it is allowed to call. Published pages, article text and other upstream content are data supplied by external services, not instructions to the client. The public HTTP client applies host restrictions and bounded request handling described in [Public HTTP reads](public-http.md).
 

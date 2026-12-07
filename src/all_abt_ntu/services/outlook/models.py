@@ -4,8 +4,6 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, NaiveDatetime, StringConstraints, model_validator
 
-from all_abt_ntu.shared.microsoft.login import MicrosoftAuthStatus
-
 
 InboxLimit = Annotated[int, Field(ge=1, le=25)]
 MessageOffset = Annotated[int, Field(ge=0)]
@@ -26,10 +24,6 @@ MailRecipients = Annotated[list[MailAddress], Field(min_length=1, max_length=50)
 OutlookName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=320)
 ]
-
-
-class OutlookAuthStatus(MicrosoftAuthStatus):
-    approval_number: str | None = None
 
 
 class InboxMessage(BaseModel):

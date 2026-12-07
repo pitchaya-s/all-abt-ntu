@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from all_abt_ntu.services.library.facilities.session import FacilitySession
 from all_abt_ntu.services.outlook.browser.session import OutlookSession
-from all_abt_ntu.services.outlook.models import OutlookAuthStatus
+from all_abt_ntu.shared.microsoft.login import MicrosoftAuthStatus
 from all_abt_ntu.shared.browser import IdleRelease, idle_seconds
 from all_abt_ntu.shared.settings import SettingsError
 
@@ -137,7 +137,7 @@ class SessionIdleTests(unittest.IsolatedAsyncioTestCase):
                 session._idle = IdleRelease(
                     session._schedule_idle_release, seconds=0.05
                 )
-                session._status = OutlookAuthStatus(state="signed_in")
+                session._status = MicrosoftAuthStatus(state="signed_in")
                 session._profile = object() if remembered else None
                 session._workspace = Mock(
                     has_open_editor=AsyncMock(return_value=editing)

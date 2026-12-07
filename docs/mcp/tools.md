@@ -56,13 +56,15 @@ See the [NTULearn guide](../services/ntulearn/mcp/index.md) for details, paramet
 
 | Tool | Purpose | Credentials |
 | --- | --- | --- |
-| `microsoft_auth_start` | Open Microsoft sign-in through Outlook and report the verification method when prompted. Accepts optional `remember` (default `false`) | Yes |
-| `microsoft_auth_status` | Report the local sign-in state and whether an account has a saved profile | Yes |
+| `microsoft_auth_start` | Open Microsoft sign-in through Outlook. When Microsoft asks for Authenticator approval, return the prompt and number to show the user. Accepts optional `remember` (default `false`) | Yes |
+| `microsoft_auth_status` | Report the local sign-in state, any pending approval prompt, and whether an account has a saved profile | Yes |
 | `microsoft_auth_logout` | Remove the current account's saved Microsoft profile | Yes |
 
-These tools are available by default in the personal profile. A response can contain `state`, `method`, `remembered`, and an `error` message. If the state is `signing_in`, check `microsoft_auth_status` for the result. `remembered` describes the saved profile. Microsoft can require a fresh sign-in before that profile can be used again.
+These tools are available by default in the personal profile. A response can contain `state`, `method`, `approval_number`, `prompt`, `remembered`, and an `error` message. `remembered` describes the saved profile. Microsoft can require a fresh sign-in before that profile can be used again.
 
-Report the verification method when provided and have the user run `ntu auth microsoft login` in their local terminal. The local server reads the OS keyring while signing in. Keep approval numbers, passwords, verification codes, and cookies local. [Shared Microsoft sign-in](../cli/auth.md#remember-microsoft-sign-in)
+When the state is `approval_required`, the client shows the user `prompt`, which includes the number to enter in Microsoft Authenticator when Microsoft displays one. The sign-in keeps waiting for up to three minutes. `microsoft_auth_status` waits up to 20 seconds while a sign-in is in progress, then reports the prompt or the result, so the client calls it again after the user approves. The number is useful only together with the user's phone. Other verification methods, such as a code or CAPTCHA, cannot be completed through MCP and are reported with their `method` and an `error`.
+
+The local server reads the OS keyring while signing in. Passwords, verification codes, and cookies stay local and are never accepted as tool arguments. [Shared Microsoft sign-in](../cli/auth.md#remember-microsoft-sign-in)
 
 ## Outlook
 
