@@ -4,6 +4,8 @@ import asyncio
 from contextlib import asynccontextmanager
 from html import escape
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -19,7 +21,7 @@ SEARCH = """
 <button>New mail</button>
 <div role="treeitem" aria-label="Inbox folder, 17 unread messages" aria-selected="true">Inbox</div>
 <div role="search">
-  <button id="searchScopeButtonId" onclick="scopeMenu.hidden = false">Archive</button>
+  <button id="searchScopeButtonId" hidden onclick="scopeMenu.hidden = false">Archive</button>
   <input role="combobox" aria-label="Search for email" aria-expanded="false">
   <button id="submit-search" hidden onclick="submitQuery()">Search</button>
 </div>
@@ -50,6 +52,16 @@ const read = new Set();
 let target;
 let mount;
 let firstSubmit = true;
+let pending;
+// Clicks on the box that Outlook answers by giving the focus back to the list.
+let shy = 0;
+// Searches that Outlook runs in the folder that was open, whatever was chosen.
+let stubborn = 0;
+// Outlook shows where it searches while the box is in use and beside the results.
+searchBox.addEventListener('click', () => {
+  if (shy-- > 0) return searchBox.blur();
+  scopeButton.hidden = false;
+});
 function markLabel(id) {
   return read.has(id) ? 'Mark as unread' : 'Mark as read';
 }
@@ -74,7 +86,10 @@ function openResult(id) {
   }, 60);
 }
 function showInbox() {
+  // Leaving a search drops the results it was still waiting for.
+  clearTimeout(pending);
   exit.hidden = true;
+  scopeButton.hidden = true;
   view.innerHTML = '<div role="listbox" aria-label="Message list">' +
     '<div role="option" data-convid="old-inbox-row">Old inbox row</div></div>';
 }
@@ -84,8 +99,12 @@ function showResults() {
     '<div style="position:relative;height:650px"></div></div></div>';
   const scroller = view.querySelector('[data-testid="virtuoso-scroller"]');
   const content = scroller.firstElementChild;
-  const ids = scopeButton.innerText === 'All folders' ? [0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] :
+  // A folder without a match gets the matches of every folder, under a notice.
+  const elsewhere = scopeButton.innerText !== 'All folders' && searchBox.value.includes('elsewhere');
+  const ids = scopeButton.innerText === 'All folders' || elsewhere ? [0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] :
     scopeButton.innerText === 'Inbox' ? [0, 1, 2] : [];
+  if (elsewhere) view.insertAdjacentHTML('afterbegin', '<div><span>Showing results from all folders. ' +
+    'Nothing found in </span><b>' + scopeButton.innerText + '</b><span>.</span></div>');
   mount = () => {
     const offset = Math.floor(scroller.scrollTop / 50);
     content.innerHTML = ids.slice(offset, offset + 4).map((id, index) =>
@@ -104,7 +123,9 @@ function showResults() {
 function submitQuery() {
   const query = searchBox.value;
   exit.hidden = false;
-  setTimeout(() => {
+  scopeButton.hidden = false;
+  if (stubborn-- > 0) scopeButton.innerText = 'Archive';
+  pending = setTimeout(() => {
     if (query.includes('folder:')) view.innerHTML = "<p>We didn't find anything</p>";
     else showResults();
   }, 250);
@@ -128,6 +149,8 @@ MAILBOX = r"""
 <div id="tree"></div>
 <div id="view" data-app-section="MessageList"></div>
 <div id="filter-menu"></div>
+<button onclick="moveMenu()">Move to</button>
+<div id="notice" role="status"></div>
 <div id="reader"></div>
 <script>
 const pad = ' \u034f \u200c \u034f \u200c';
@@ -147,10 +170,21 @@ const boxes = {
   projects: {title: 'Projects - 0 items', rows: []},
   deleteditems: {title: 'Deleted Items - 3 items (1 unread)', rows: [
     mail('deleted-0001'), mail('deleted-0002', {messages: 3, stuck: true}),
-    mail('deleted-0003', {messages: 3, folded: [1, 2], jammed: true})]},
+    mail('deleted-0003', {messages: 3, folded: [1, 2], jammed: true}),
+    mail('deleted-0004', {messages: 2, empty: [2], when: 'Thu 3/12/2026 5:30 PM'}),
+    mail('deleted-0005', {messages: 3, files: [1, 3], folded: [1]})]},
   oldprojects: {title: 'Projects', level: 3, rows: [mail('removed-0001')]},
   archive: {title: 'Archive - 5 items (0 unread)', rows: [
     mail('archive-0001', {messages: 6}), mail('archive-0002', {rich: true})]},
+  // Outlook opens a draft for editing, and keeps the row of one it has open chosen.
+  drafts: {title: 'Drafts - 3 items', rows: [
+    mail('draft-0001', {draft: true, email: null, who: 'Dr Recipient'}),
+    mail('draft-0002', {draft: true, email: null, who: '', subject: '(No subject)'}),
+    mail('draft-0003', {draft: true, email: null, who: 'Ms Other', inert: true})]},
+  // Junk Email is not grouped into conversations: a row opens one message, under that message's id.
+  junkemail: {title: 'Junk Email - 3 items (1 unread)', rows: [
+    mail('junk-0001', {single: true, rich: true}), mail('junk-0002', {single: true}),
+    mail('junk-0003', {single: true, files: [1], unread: true, atOnce: true})]},
 };
 // The Inbox is split in two tabs. A filter applies to the tab on screen.
 boxes.inbox.other = [mail('other-0001', {unread: true, atOnce: true}), mail('other-0002'),
@@ -233,6 +267,8 @@ function mount() {
   const first = Math.floor(scroller.scrollTop / 100);
   scroller.firstElementChild.innerHTML = rows.slice(first, first + 6)
     .map((item, index) => rowHtml(item, first + index)).join('');
+  // The mark of a draft is drawn a moment after its row.
+  setTimeout(() => view.querySelectorAll('[data-mark]').forEach(mark => { mark.hidden = false; }), 300);
   if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2 &&
       loaded < ordered().length && !loading) {
     loading = true;
@@ -242,7 +278,8 @@ function mount() {
 function rowHtml(item, position) {
   const status = [item.unread && 'Unread', item.messages > 1 && 'Collapsed',
     item.attachments && 'Has attachments', item.flagged && 'Flagged', item.pinned && 'Pinned'].filter(Boolean);
-  const label = [...status, item.who, item.subject, item.shown, item.preview + pad].join(' ');
+  const label = [...status, ...(item.draft ? ['[Draft]'] : []), item.who, item.subject, item.shown,
+    item.preview + pad].join(' ');
   const control = (name, at, action) => '<button title="' + name + '" aria-label="' + name +
     '" style="visibility:hidden;position:absolute;top:2px;width:20px;height:20px;right:' + at +
     'px" onclick="event.stopPropagation();' + (action || '') + '"></button>';
@@ -250,7 +287,8 @@ function rowHtml(item, position) {
     '" aria-selected="' + (item.id === selected) + '" aria-label="' + label + '" style="position:absolute;width:100%;height:100px;overflow:hidden;top:' +
     position * 100 + 'px" onclick="openMessage(\'' + item.id + '\')" onmouseenter="reveal(this)">' +
     (item.pinned ? '' : '<div>' + item.who.split(' ').map(word => word[0]).join('').slice(0, 2) + '</div>') +
-    '<div><span' + (item.email ? ' title="' + item.email + '"' : '') + '>' + item.who + '</span></div>' +
+    '<div>' + (item.draft ? '<span data-mark hidden>[Draft]</span> ' : '') +
+    (item.who ? '<span' + (item.email ? ' title="' + item.email + '"' : '') + '>' + item.who + '</span>' : '') + '</div>' +
     '<div>' + item.subject + '</div>' +
     (item.pinned ? '' : '<div><span title="' + item.stamp + '">' + item.shown + '</span></div><div>' +
       item.preview + pad + '</div>') +
@@ -278,8 +316,10 @@ function pane(item, number) {
     '<span role="button" aria-label="Dr Recipient">Dr Recipient</span>' +
     '<span role="button" aria-label="Other, Ms">Other, Ms</span></div>' +
     '<div role="presentation" aria-label="Cc: Team List"><span>Cc:</span>' +
-    '<span role="button" aria-label="Team List">Team List</span></div>' +
-    '<div role="listbox" aria-label="file attachments"><div role="option" aria-label="notes.pdf Open">' +
+    '<span role="button" aria-label="Team List">Team List</span></div>';
+  const file = !item.rich && !(item.files || []).includes(number) ? '' :
+    '<div role="listbox" aria-label="file attachments"><div role="option" aria-label="notes.pdf Open" ' +
+    'oncontextmenu="fileMenu(event, \'' + item.id + '\', ' + number + ')">' +
     '<div title="notes.pdf">notes.pdf</div><div>345 KB</div></div></div>';
   const links = !item.rich ? '' : ' <a href="https://forms.example.invalid/register">Register here</a>' +
     ' <a href="https://apc01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fwww.example.invalid%2Fa%3Fb%3D1&data=x">' +
@@ -287,8 +327,37 @@ function pane(item, number) {
     ' <a href="https://forms.example.invalid/register">Register here</a>';
   return '<div><div aria-label="Email message">' +
     '<span id="MSG_' + number + '_FROM">' + (number === item.messages ? item.who : 'Earlier sender ' + number) +
-    '</span> <span id="MSG_' + number + '_DATETIME">Mon 12/7/2026 9:0' + number + ' AM</span>' + rich +
-    '<div aria-label="Message body">Body ' + number + ' of ' + item.id + links + '</div></div></div>';
+    '</span> <span id="MSG_' + number + '_DATETIME">' + (item.when || 'Mon 12/7/2026 9:0' + number + ' AM') +
+    '</span>' + rich + file + '<div aria-label="Message body">' +
+    ((item.empty || []).includes(number) ? '' : 'Body ' + number + ' of ' + item.id + links) + '</div></div></div>';
+}
+// Move to offers the other folders. Outlook names two of them in its own words
+// afterwards, and opens the message that follows the one that left.
+function moveMenu() {
+  if (!selected) return;
+  const here = boxes[current].title.split(' - ')[0];
+  filterMenu.innerHTML = '<div role="menu">' + ['Inbox', 'Archive', 'Deleted Items']
+    .filter(name => name !== here).map(name => '<div role="menuitem" onclick="moveTo(\'' + name +
+      '\')">' + name + '</div>').join('') + '</div>';
+}
+function moveTo(name) {
+  filterMenu.innerHTML = '';
+  const at = ordered().findIndex(row => row.id === selected);
+  const [item] = source().splice(source().findIndex(row => row.id === selected), 1);
+  boxes[name.toLowerCase().replace(' ', '')].rows.push(item);
+  const notice = document.querySelector('#notice');
+  notice.innerText = {Archive: 'Archived', 'Deleted Items': 'Deleted'}[name] || 'Moved to ' + name;
+  setTimeout(() => { notice.innerText = ''; }, 1500);
+  closeReader();
+  const next = ordered()[Math.min(at, ordered().length - 1)];
+  setTimeout(() => next ? openMessage(next.id) : showList(), 200);
+}
+// The menu of a file offers to download it.
+function fileMenu(event, id, number) {
+  event.preventDefault();
+  filterMenu.innerHTML = '<div role="menu"><a role="menuitem" download="notes.pdf" href="' +
+    URL.createObjectURL(new Blob(['notes.pdf of message ' + number + ' of ' + id])) +
+    '" onclick="setTimeout(() => { filterMenu.innerHTML = \'\'; }, 0)">Download</a></div>';
 }
 // A folded message shows a summary line until it is clicked.
 function unfold(node, id, number) {
@@ -300,6 +369,26 @@ function unfold(node, id, number) {
 }
 function openMessage(id) {
   const item = find(id);
+  if (item.inert) return;
+  if (item.draft) {
+    history.replaceState(null, '', '/mail/compose/EDIT-' + id);
+    selected = id;
+    mount();
+    reader.innerHTML = '<div><button>Send</button><div role="textbox" contenteditable="true" ' +
+      'aria-label="Message body">Text of ' + id + '</div></div>';
+    return;
+  }
+  if (item.single) {
+    history.replaceState(null, '', '/mail/0/' + current + '/id/ITEM-' + id);
+    selected = id;
+    mount();
+    setTimeout(() => {
+      reader.innerHTML = '<div id="CONV_' + id + '_SUBJECT">' + item.subject + '</div>' +
+        '<div data-app-section="ItemContainer">' +
+        pane(item, 1).replace(' aria-label="Email message"', '') + '</div>';
+    }, 120);
+    return;
+  }
   history.replaceState(null, '', '/mail/0/' + current + '/id/' + id);
   // This mailbox marks a message as read when another one is selected.
   if (selected && selected !== id) find(selected).unread = false;
@@ -328,6 +417,8 @@ function openMessage(id) {
 }
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
+  // An open menu takes the key for itself.
+  if (filterMenu.innerHTML) return void (filterMenu.innerHTML = '');
   closeReader();
   mount();
 });
@@ -516,6 +607,7 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
 
         application = create_server("personal")
         self.addAsyncCleanup(application.ntu_application.close)
+        self.application = application.ntu_application
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch()
             try:
@@ -591,6 +683,7 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
                     "received_at": "2026-12-07T21:42",
                     "preview": "Preview of inbox-0002",
                     "unread": True,
+                    "draft": False,
                     "pinned": False,
                     "flagged": False,
                     "has_attachments": True,
@@ -653,6 +746,8 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
                     ("Deleted Items", "Deleted Items", 3, 1, False),
                     ("Deleted Items/Projects", "Projects", None, None, False),
                     ("Archive", "Archive", 5, 0, False),
+                    ("Drafts", "Drafts", 3, None, False),
+                    ("Junk Email", "Junk Email", 3, 1, False),
                 ],
             )
             for name in ("Archive", "archive", "Archive - 5 items (0 unread)"):
@@ -838,6 +933,228 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 [(m["to"], m["cc"], m["links"]) for m in plain["messages"]],
                 [([], [], [])] * 6,
+            )
+
+    async def test_a_folder_without_conversations_shows_single_messages(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+            junk = await self.invoke(client, "list_messages", folder="Junk Email")
+            self.assertEqual(
+                [row["message_id"] for row in junk["messages"]],
+                ["junk-0001", "junk-0002", "junk-0003"],
+            )
+            # Outlook puts the message's own id in the address, not the row's.
+            first = await self.invoke(client, "read_message", message_id="junk-0001")
+            self.assertEqual(
+                (first["message_id"], first["message_count"], first["subject"]),
+                ("junk-0001", 1, "Subject junk-0001"),
+            )
+            self.assertEqual(first["undisplayed_messages"], 0)
+            (message,) = first["messages"]
+            self.assertTrue(message["body"].startswith("Body 1 of junk-0001"))
+            self.assertEqual(message["sender"], "Sender 01")
+            self.assertEqual(message["to"], ["Dr Recipient", "Other, Ms"])
+            self.assertEqual(message["received_at"], "2026-12-07T09:01")
+            self.assertEqual(
+                [file["name"] for file in message["attachments"]], ["notes.pdf"]
+            )
+            second = await self.invoke(client, "read_message", message_id="junk-0002")
+            self.assertEqual(
+                [m["body"] for m in second["messages"]], ["Body 1 of junk-0002"]
+            )
+            again = await self.invoke(client, "read_message", message_id="junk-0001")
+            self.assertEqual(again["messages"], first["messages"])
+            # The same row is found from another view, and acted on.
+            await self.invoke(client, "list_inbox", limit=1)
+            after = await self.invoke(client, "read_message", message_id="junk-0002")
+            self.assertEqual(after["messages"], second["messages"])
+            marked = await self.invoke(client, "mark_as_unread", message_id="junk-0002")
+            self.assertEqual(marked["outcome"], "unread")
+
+    async def test_a_draft_is_named_as_one_and_left_as_it_was(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+            for _ in range(2):
+                # The mark is drawn after the row. The rows read the same either way.
+                drafts = await self.invoke(client, "list_messages", folder="Drafts")
+                self.assertEqual(
+                    [
+                        (
+                            row["message_id"],
+                            row["draft"],
+                            row["recipients"],
+                            row["subject"],
+                        )
+                        for row in drafts["messages"]
+                    ],
+                    [
+                        ("draft-0001", True, "Dr Recipient", "Subject draft-0001"),
+                        ("draft-0002", True, None, "(No subject)"),
+                        ("draft-0003", True, "Ms Other", "Subject draft-0003"),
+                    ],
+                )
+                self.assertEqual(
+                    {row["received_at"] for row in drafts["messages"]},
+                    {"2026-12-07T21:42"},
+                )
+                await asyncio.sleep(0.5)
+            inbox = await self.invoke(client, "list_inbox", limit=3)
+            self.assertEqual({row["draft"] for row in inbox["messages"]}, {False})
+
+            for message_id in ("draft-0001", "draft-0002"):
+                message = await self.refused(
+                    client, "read_message", message_id=message_id
+                )
+                self.assertIn("is a draft", message)
+                # The editor Outlook opened is closed again, with nothing typed or sent.
+                workspace = await self.invoke(client, "workspace")
+                self.assertNotIn(
+                    "Send", [control["name"] for control in workspace["controls"]]
+                )
+            # Outlook does not open again a draft whose row it already has chosen.
+            await self.invoke(client, "list_messages", folder="Drafts")
+            self.assertIn(
+                "is a draft",
+                await self.refused(client, "read_message", message_id="draft-0003"),
+            )
+
+    async def test_a_message_without_text_has_an_empty_body_and_a_settled_date(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+            await self.invoke(client, "list_messages", folder="Deleted Items")
+            read = await self.invoke(client, "read_message", message_id="deleted-0004")
+            self.assertEqual(
+                [(m["body"], m["body_length"]) for m in read["messages"]],
+                [("Body 1 of deleted-0004", 22), ("", 0)],
+            )
+            self.assertEqual(read["undisplayed_messages"], 0)
+            # 12 March and 3 December 2026 are both Thursdays. The list's own dates
+            # show that this mailbox writes the month first.
+            self.assertEqual(
+                [(m["received"], m["received_at"]) for m in read["messages"]],
+                [("Thu 3/12/2026 5:30 PM", "2026-03-12T17:30")] * 2,
+            )
+
+    async def test_a_file_is_downloaded_from_the_message_that_carries_it(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+            with (
+                TemporaryDirectory() as local,
+                patch.dict(self.application._settings, {"NTU_DOWNLOAD_DIR": local}),
+            ):
+
+                def file(message_id, name, **chosen):
+                    return {
+                        "message_id": message_id,
+                        "attachment_name": "notes.pdf",
+                        "destination": str(Path(local) / name),
+                        **chosen,
+                    }
+
+                await self.invoke(client, "list_messages", folder="Deleted Items")
+                # The first and third messages carry a file of the same name, and
+                # Outlook shows the first one folded.
+                message = await self.refused(
+                    client, "download_attachment", **file("deleted-0005", "any.pdf")
+                )
+                self.assertIn("messages 0, 2", message)
+                self.assertIn("message_offset", message)
+                for offset in (2, 0):
+                    saved = await self.invoke(
+                        client,
+                        "download_attachment",
+                        **file("deleted-0005", f"{offset}.pdf", message_offset=offset),
+                    )
+                    self.assertEqual(
+                        Path(saved["file_saved"]).read_text(),
+                        f"notes.pdf of message {offset + 1} of deleted-0005",
+                    )
+                beyond = await self.refused(
+                    client,
+                    "download_attachment",
+                    **file("deleted-0005", "none.pdf", message_offset=3),
+                )
+                self.assertIn("shows 3 messages", beyond)
+
+                # A message shown on its own, which Outlook marks as read when opened.
+                await self.invoke(client, "list_messages", folder="Junk Email")
+                saved = await self.invoke(
+                    client, "download_attachment", **file("junk-0003", "junk.pdf")
+                )
+                self.assertEqual(
+                    Path(saved["file_saved"]).read_text(),
+                    "notes.pdf of message 1 of junk-0003",
+                )
+                junk = await self.invoke(client, "list_messages", folder="Junk Email")
+                self.assertEqual(
+                    [row["unread"] for row in junk["messages"]], [False, False, True]
+                )
+                self.assertEqual(
+                    sorted(os.listdir(local)), ["0.pdf", "2.pdf", "junk.pdf"]
+                )
+
+    async def test_a_move_is_confirmed_repeatable_and_leaves_the_next_message_unread(
+        self,
+    ):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+
+            async def other():
+                listing = await self.invoke(client, "list_inbox", view="other")
+                return [
+                    (row["message_id"], row["unread"]) for row in listing["messages"]
+                ]
+
+            self.assertEqual(
+                await other(),
+                [("other-0001", True), ("other-0002", False), ("other-0003", True)],
+            )
+            # Outlook says "Archived", and opens the unread message that follows.
+            moved = await self.invoke(
+                client, "archive_message", message_id="other-0002"
+            )
+            self.assertEqual((moved["outcome"], moved["folder"]), ("moved", "Archive"))
+            self.assertEqual(
+                await other(), [("other-0001", True), ("other-0003", True)]
+            )
+            # A second call finds the message where it went and has nothing to do.
+            again = await self.invoke(
+                client, "archive_message", message_id="other-0002"
+            )
+            self.assertEqual(again["outcome"], "moved")
+            read = await self.invoke(client, "read_message", message_id="other-0002")
+            self.assertEqual(read["messages"][0]["body"], "Body 1 of other-0002")
+            archive = await self.invoke(client, "list_messages", folder="Archive")
+            self.assertEqual(
+                [row["message_id"] for row in archive["messages"]],
+                ["archive-0001", "archive-0002", "other-0002"],
+            )
+
+            # The message that follows this one is marked as read as soon as it opens.
+            deleted = await self.invoke(
+                client, "delete_message", message_id="other-0003"
+            )
+            self.assertEqual(
+                (deleted["outcome"], deleted["folder"]), ("moved", "Deleted Items")
+            )
+            self.assertEqual(await other(), [("other-0001", True)])
+            back = await self.invoke(
+                client, "move_message", message_id="other-0003", folder="Inbox"
+            )
+            self.assertEqual(back["outcome"], "moved")
+            inbox = await self.invoke(client, "list_inbox", limit=25, filter="unread")
+            self.assertIn(
+                "other-0003", [row["message_id"] for row in inbox["messages"]]
+            )
+
+            message = await self.refused(
+                client, "move_message", message_id="other-0003", folder="Reports"
+            )
+            self.assertIn("Reports option in Move to", message)
+            workspace = await self.invoke(client, "workspace")
+            self.assertNotIn(
+                "Archive",
+                [c["name"] for c in workspace["controls"] if c["role"] == "menuitem"],
             )
 
     async def test_reading_leaves_an_unread_message_unread(self):
@@ -1041,6 +1358,62 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(ids(inbox), ["result-0", "result-1", "result-2"])
             self.assertEqual((inbox["folder"], inbox["complete"]), ("Inbox", True))
+
+            # When the folder holds no match, Outlook lists what the other folders
+            # hold. None of that is in the folder that was asked for.
+            none = await self.invoke(
+                client, "search_messages", query="elsewhere", folder="Inbox", limit=25
+            )
+            self.assertEqual(
+                (none["messages"], none["folder"], none["complete"]),
+                ([], "Inbox", True),
+            )
+            self.assertEqual((none["total_in_view"], none["next_cursor"]), (0, None))
+            anywhere = await self.invoke(
+                client, "search_messages", query="elsewhere", limit=25
+            )
+            self.assertEqual(len(ids(anywhere)), 12)
+
+    async def test_a_search_is_not_left_in_the_folder_that_was_open(self):
+        ids = lambda listing: [row["message_id"] for row in listing["messages"]]
+        everything = [f"result-{n}" for n in range(12)]
+        # The list takes the focus back from the first click on the search box, so
+        # Outlook does not show where it searches until the box is clicked again.
+        pages = {
+            ("outlook.cloud.microsoft", "/mail/0/"): SEARCH.replace(
+                "let shy = 0;", "let shy = 1;"
+            )
+        }
+        async with self.connect(pages) as client:
+            found = await self.invoke(
+                client, "search_messages", query="isread:yes", limit=25
+            )
+            self.assertEqual((ids(found), found["folder"]), (everything, None))
+
+        # Outlook searched the open folder all the same. The results say so, and
+        # the search is made again.
+        once = SEARCH.replace("let firstSubmit = true;", "let firstSubmit = false;")
+        pages = {
+            ("outlook.cloud.microsoft", "/mail/0/"): once.replace(
+                "let stubborn = 0;", "let stubborn = 1;"
+            )
+        }
+        async with self.connect(pages) as client:
+            found = await self.invoke(
+                client, "search_messages", query="budget", limit=25
+            )
+            self.assertEqual(ids(found), everything)
+
+        pages = {
+            ("outlook.cloud.microsoft", "/mail/0/"): once.replace(
+                "let stubborn = 0;", "let stubborn = 9;"
+            )
+        }
+        async with self.connect(pages) as client:
+            message = await self.refused(
+                client, "search_messages", query="budget", limit=25
+            )
+            self.assertIn("did not search every folder", message)
 
     async def test_calls_made_together_take_turns_and_keep_their_own_results(self):
         pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}

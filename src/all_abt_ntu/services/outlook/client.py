@@ -2,16 +2,19 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING
+from datetime import date
+from typing import TYPE_CHECKING, Any
 
 from .browser import calendar, people, tasks
 from .browser.calendar import prepare_event, save_prepared_event
 from .browser.mail import actions as mail_actions
-from .browser.mail.inbox import read_inbox, row_state
+from .browser.mail.dates import date_order
+from .browser.mail.inbox import read_inbox, row_state, rows_on_screen
 from .browser.mail.messages import (
     conversation,
     exit_search,
     folders,
+    listed_folder,
     messages_in_folder,
     open_mail,
     read_again,
@@ -125,7 +128,7 @@ class OutlookClient:
         folder: str | None = None,
         cursor: ListCursor | None = None,
     ) -> InboxSnapshot:
-        """Search Outlook mail in every folder, or in one folder when folder is given, and list result rows up to the limit. Pass next_cursor as cursor for the rows that follow."""
+        """Search Outlook mail in every folder, or in one folder when folder is given, and list result rows up to the limit. The query takes Outlook's search words, such as received:2026-12-01..2026-12-07 for a range of dates. Pass next_cursor as cursor for the rows that follow."""
         async with self.session.operation() as browser:
             browser.active_area = "mail"
             listing = await search(
@@ -149,14 +152,19 @@ class OutlookClient:
             browser.active_area = "mail"
             page = browser.page
             origin = browser.listed.get(message_id)
-            reading = {
+            await show_message(page, message_id, origin)
+            rows = await rows_on_screen(page)
+            before = next(
+                (row for row in rows if row["message_id"] == message_id), None
+            )
+            reading: dict[str, Any] = {
                 "message_offset": message_offset,
                 "message_limit": message_limit,
                 "body_offset": body_offset,
                 "body_limit": body_limit,
+                # The list's dates tell whether this mailbox writes the day or the month first.
+                "order": date_order([row["received"] for row in rows], date.today()),
             }
-            await show_message(page, message_id, origin)
-            before = await row_state(page, message_id)
             result = await conversation(page, message_id, **reading)
             if result.undisplayed_messages and not await browser.has_open_editor():
                 result = await read_again(page, message_id, origin, result, **reading)
@@ -197,18 +205,35 @@ class OutlookClient:
         self, message_id: MessageID, folder: OutlookName
     ) -> OutlookMessageUpdate:
         """Move the selected Outlook message to a named folder from Outlook's Move to menu."""
-        async with self._message(message_id) as page:
-            return await mail_actions.move_message(page, message_id, folder)
+        return await self._move(message_id, folder)
 
     async def archive_message(self, message_id: MessageID) -> OutlookMessageUpdate:
         """Move the selected Outlook message or conversation to Archive."""
-        async with self._message(message_id) as page:
-            return await mail_actions.move_message(page, message_id, "Archive")
+        return await self._move(message_id, "Archive")
 
     async def delete_message(self, message_id: MessageID) -> OutlookMessageUpdate:
         """Move the selected Outlook message or conversation to Deleted Items."""
-        async with self._message(message_id) as page:
-            return await mail_actions.move_message(page, message_id, "Deleted Items")
+        return await self._move(message_id, "Deleted Items")
+
+    async def _move(self, message_id: str, folder: str) -> OutlookMessageUpdate:
+        async with self.session.operation() as browser:
+            browser.active_area = "mail"
+            page = browser.page
+            found = await show_message(page, message_id, browser.listed.get(message_id))
+            to_inbox = folder.casefold() == "inbox"
+            if found and await listed_folder(page, folder):
+                # Its row is in that folder's list, so there is nothing to move.
+                return OutlookMessageUpdate(
+                    message_id=message_id, outcome="moved", folder=folder
+                )
+            result = await mail_actions.move_message(page, message_id, folder)
+            if result.outcome == "moved":
+                # From now on the message is found in the folder it went to.
+                browser.listed.pop(message_id, None)
+                browser.listed[message_id] = (
+                    ("inbox", "focused") if to_inbox else ("folder", folder)
+                )
+            return result
 
     async def reply_message(
         self, message_id: MessageID, body: str, reply_all: bool = False
@@ -233,13 +258,24 @@ class OutlookClient:
             return await mail_actions.create_draft(browser.page, to, subject, body)
 
     async def download_attachment(
-        self, message_id: MessageID, attachment_name: str, destination: str
+        self,
+        message_id: MessageID,
+        attachment_name: str,
+        destination: str,
+        message_offset: MessageOffset | None = None,
     ) -> OutlookAttachmentDownload:
-        """Download the named attachment from the selected message to a new local file."""
+        """Download the named attachment from the selected message to a new local file. When several messages of a conversation carry a file of that name, message_offset chooses the message by its place in read_message's messages."""
         async with self._message(message_id) as page:
-            return await mail_actions.download_attachment(
-                page, message_id, attachment_name, destination
-            )
+            before = await row_state(page, message_id)
+            try:
+                return await mail_actions.download_attachment(
+                    page, message_id, attachment_name, destination, message_offset
+                )
+            finally:
+                # Opening the message for its file leaves an unread one unread.
+                await mail_actions.settle_read_state(
+                    page, message_id, before["unread"] if before else None, False
+                )
 
     async def prepare_event(self, event: OutlookEvent) -> OutlookEventPreview:
         """Prepare an Outlook event for review in this local browser session."""

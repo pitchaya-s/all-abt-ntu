@@ -4,25 +4,34 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from contextlib import suppress
 from typing import TYPE_CHECKING, Literal
 
 from all_abt_ntu.shared.microsoft.login import _https_host
 
 from ..controls import named, notice, unique_control, visible, wait_visible
-from .inbox import _LIST, _require_mail, message_row, row_state, seek_message_row
+from .inbox import (
+    _LIST,
+    _require_mail,
+    message_row,
+    row_state,
+    rows_on_screen,
+    seek_message_row,
+)
 from .messages import (
     ATTACHMENT_OPTIONS,
     ATTACHMENT_SIZE,
     NOT_LISTED,
-    _MESSAGE,
     _READER,
     compose_mail,
     fill_recipients,
+    message_panes,
     open_conversation,
     open_mail,
     require_conversation,
     send_composed,
+    show_whole,
 )
 from ...models import (
     OutlookAttachmentDownload,
@@ -240,35 +249,74 @@ async def mark_read_state(
 async def move_message(
     page: Page, message_id: str, folder: str
 ) -> OutlookMessageUpdate:
+    from playwright.async_api import Error as BrowserError
+
     await open_conversation(page, message_id)
+    # Outlook says "Archived" and "Deleted" for those two folders.
+    said = [rf"Moved to\s*:?\s*{re.escape(folder)}"]
+    said += {"archive": ["Archived"], "deleted items": ["Deleted"]}.get(
+        folder.casefold(), []
+    )
     receipt = notice(
         page,
         re.compile(
-            rf"^(?:(?:Message|Conversation|\d+ items?) )?Moved to\s*:?\s*{re.escape(folder)}(?:\.|$|\s)",
+            rf"^(?:(?:Message|Conversation|\d+ items?) )?(?:{'|'.join(said)})(?:\.|$|\s)",
             re.I,
         ),
     )
     await receipt.first.wait_for(state="hidden", timeout=8_000)
+    unread = {row["message_id"]: row["unread"] for row in await rows_on_screen(page)}
     move = await unique_control(_button(page, "Move to"), "a Move to control")
     require_conversation(page, message_id)
     await move.click(timeout=8000)
-    destination = await unique_control(
-        _menu_item(page, folder), f"the {folder} option in Move to"
-    )
+    try:
+        destination = await unique_control(
+            _menu_item(page, folder), f"the {folder} option in Move to"
+        )
+    except OutlookError:
+        with suppress(BrowserError):
+            await page.keyboard.press("Escape")
+        raise
     require_conversation(page, message_id)
-    other_selected = page.locator(
+    chosen = page.locator(
         f':is({_LIST}) [role="option"][aria-selected="true"][data-convid]'
-        f":not([data-convid={json.dumps(message_id)}])"
+    )
+    other_selected = chosen.and_(
+        page.locator(f":not([data-convid={json.dumps(message_id)}])")
     )
     if await other_selected.count():
         raise OutlookError(
             "Outlook selected additional messages. Select one message before moving it."
         )
     await destination.click(timeout=8000)
+    # Outlook confirms with a notice, and the message leaves the list it was in.
+    # A list that is itself gone, as when the page was replaced, shows neither.
+    row = message_row(page, message_id)
+    listing = page.locator(f":is({_LIST}):visible")
+    moved = left = False
+    absent = 0
+    deadline = time.monotonic() + 10
+    while not left and time.monotonic() < deadline:
+        gone = not await row.count() and bool(await listing.count())
+        absent = absent + 1 if gone else 0
+        left = absent >= 2
+        if not moved and (left or await visible(receipt).count()):
+            moved = True
+            # The notice can come a moment before the list drops the row.
+            deadline = min(deadline, time.monotonic() + 3)
+        if not left:
+            await page.wait_for_timeout(250)
+    if left:
+        # Outlook then opens the message that follows, which would mark it as read.
+        with suppress(BrowserError):
+            await chosen.first.wait_for(state="attached", timeout=1500)
+            following = await chosen.first.get_attribute("data-convid")
+            if following and following != message_id:
+                await settle_read_state(page, following, unread.get(following), False)
     return OutlookMessageUpdate(
         message_id=message_id,
         folder=folder,
-        outcome="moved" if await wait_visible(receipt) else "unconfirmed",
+        outcome="moved" if moved else "unconfirmed",
     )
 
 
@@ -373,23 +421,61 @@ async def create_draft(
 
 
 async def download_attachment(
-    page: Page, message_id: str, attachment_name: str, destination: str
+    page: Page,
+    message_id: str,
+    attachment_name: str,
+    destination: str,
+    message_offset: int | None = None,
 ) -> OutlookAttachmentDownload:
+    from playwright.async_api import TimeoutError as BrowserTimeout
+
     path = download_destination(destination)
     await open_conversation(page, message_id)
+    # A file in a message that Outlook folded is not on screen until it is opened.
+    await show_whole(page)
+    panes, _ = await message_panes(page)
+    shown = await panes.count()
+    if message_offset is not None and message_offset >= shown:
+        raise OutlookError(
+            f"Outlook shows {shown} messages in this conversation, counted from 0."
+        )
+    where = panes if message_offset is None else panes.nth(message_offset)
     download = _button(page, f"Download {attachment_name}")
+    if message_offset is not None:
+        download = download.and_(where.locator("*"))
     if not await download.count():
         attachment_label = re.compile(
             rf"^(?:Attachment[\s,:]+)?{re.escape(attachment_name)}{ATTACHMENT_SIZE}$",
             re.I,
         )
-        native_card = page.locator(f"{_MESSAGE} {ATTACHMENT_OPTIONS}").filter(
-            has=page.get_by_title(attachment_name, exact=True)
-        )
-        attachment = await unique_control(
-            native_card.or_(page.get_by_role("button", name=attachment_label)),
-            "the named attachment",
-        )
+        named_file = page.get_by_title(attachment_name, exact=True)
+
+        def cards(scope: Locator) -> Locator:
+            return visible(scope.locator(ATTACHMENT_OPTIONS).filter(has=named_file))
+
+        labelled = page.get_by_role("button", name=attachment_label)
+        if message_offset is not None:
+            labelled = labelled.and_(where.locator("*"))
+        attachment = visible(cards(where).or_(labelled))
+        try:
+            await attachment.first.wait_for(timeout=8000)
+        except BrowserTimeout:
+            raise OutlookError("Outlook did not show the named attachment.") from None
+        if await attachment.count() != 1:
+            holders = [
+                str(index)
+                for index in range(shown)
+                if await cards(panes.nth(index)).count()
+            ]
+            if message_offset is None and len(holders) > 1:
+                raise OutlookError(
+                    "More than one message of this conversation has a file with that "
+                    f"name: messages {', '.join(holders)}, counted from 0. Pass "
+                    "message_offset to choose one."
+                )
+            raise OutlookError(
+                "Outlook showed more than one attachment with that name."
+            )
         await attachment.click(button="right", timeout=8000)
         download = _menu_item(page, "Download").or_(_button(page, "Download"))
     control = await unique_control(

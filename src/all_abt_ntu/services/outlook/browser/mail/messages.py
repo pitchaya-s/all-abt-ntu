@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import re
+import time
 from asyncio import gather
 from datetime import date
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
+from weakref import WeakKeyDictionary
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from all_abt_ntu.shared.microsoft.login import _https_host
 
 from ..controls import named, unique_control, visible, wait_visible
-from .dates import iso_time
+from .dates import DateOrder, date_order, iso_time
 from .inbox import (
+    _LIST,
     FOLDER_TREE,
     list_baseline,
     message_row,
@@ -47,6 +50,7 @@ _BODY = '[aria-label="Message body"], [data-testid="message-body"], iframe[title
 _RENDERED_BODY = f':is({_BODY}):not([role="textbox"], [contenteditable="true"])'
 _READER = f"{_MESSAGE}, {_RENDERED_BODY}"
 _THREAD = '[data-app-section="ConversationContainer"]'
+_ITEM = '[data-app-section="ItemContainer"]'
 # An automatic reply is displayed beside the message it answers, outside that message's pane.
 _REPLY_BLOCK = (
     'div:has(button[aria-label="Delete automatic replies" i])'
@@ -71,15 +75,39 @@ NOT_LISTED = (
     "Outlook could not find that message. List the folder or repeat the search "
     "that contains it, then use the message_id from that result."
 )
+DRAFT = (
+    "That message is a draft. Outlook opens a draft for editing and shows no "
+    "message to read or act on. Its row in the listing has its recipients, subject "
+    "and preview."
+)
 
-_CONVERSATION_READY = """({selector, previous, messageId}) => {
-    if (!location.pathname.startsWith('/mail/') ||
-        !decodeURIComponent(location.pathname).endsWith('/id/' + messageId)) return false;
+# Returns the id in the address once the row's message is displayed. A folder that
+# does not group messages into conversations, such as Junk Email, puts the id of
+# the message there in place of the row's own. A draft opens for editing instead.
+_CONVERSATION_READY = """({selector, previous, messageId, list, before, known}) => {
+    const path = decodeURIComponent(location.pathname);
+    if (!path.startsWith('/mail/')) return false;
+    const chosen = [...document.querySelectorAll(list)]
+        .filter(node => node.getClientRects().length)
+        .flatMap(node => [...node.querySelectorAll('[role="option"][aria-selected="true"]')]);
+    const rowChosen = chosen.length === 1 && chosen[0].getAttribute('data-convid') === messageId;
+    if (/^\\/mail\\/(?:\\d+\\/)?compose\\//.test(path)) return rowChosen && {draft: true};
+    if (!path.includes('/id/')) return false;
+    const shown = path.slice(path.lastIndexOf('/id/') + 4);
+    if (shown !== messageId) {
+        if (!rowChosen) return false;
+        // The address still names the message that was open before for a moment.
+        if (shown === before && shown !== known) return false;
+    }
     return [...document.querySelectorAll(selector)].some(node =>
         !previous.has(node) && node.getClientRects().length &&
         getComputedStyle(node).visibility === 'visible'
-    );
+    ) && {shown};
 }"""
+
+# A row states that it is a draft where other rows name the sender.
+_DRAFT_ROW = """row => /(?:^| )\\[Draft\\](?= |$)/.test(
+    (row.getAttribute('aria-label') || '').replace(/\\s+/g, ' '))"""
 
 # Outlook drops the message from the address when it cannot open a link to it.
 _LINK_SETTLED = """({selector, messageId}) => {
@@ -122,6 +150,24 @@ async def _folder_tree(page: Page) -> list[dict]:
         timeout=10_000
     )
     return await page.evaluate(FOLDER_TREE)
+
+
+async def listed_folder(page: Page, name: str) -> bool:
+    """Whether the list on screen is that folder's. Search results are no folder's."""
+    leave = page.get_by_role("button", name="Exit search", exact=True).first
+    if await leave.is_visible():
+        return False
+    wanted = " ".join(name.split()).casefold()
+    # The folder list can be hidden, and then nothing says which folder this is.
+    tree = await page.evaluate(FOLDER_TREE)
+    named_so = [
+        folder
+        for folder in tree
+        if wanted in (folder["path"].casefold(), folder["name"].casefold())
+    ]
+    # A folder that is also a favourite is selected in both places. Two folders
+    # that share the name are not both selected, and then the name settles nothing.
+    return bool(named_so) and [f for f in tree if f["selected"]] == named_so
 
 
 async def folders(page: Page) -> OutlookFolders:
@@ -192,30 +238,71 @@ async def messages_in_folder(
     return snapshot
 
 
-async def _search_scope(page: Page, folder: str | None) -> None:
-    """Search every folder, or only the open one.
+_SCOPE = "#searchScopeButtonId"
+# When a folder holds no match, Outlook lists the matches of every other folder
+# under this notice, while still naming the folder as the place it searched.
+_ELSEWHERE = re.compile(r"Showing results from all folders|Nothing found in", re.I)
+
+
+async def _nothing_in_folder(page: Page) -> bool:
+    notice = page.get_by_text(_ELSEWHERE).and_(
+        page.locator(f':not([role="option"] *, :is({_MESSAGE}) *, :is({_BODY}) *)')
+    )
+    return bool(await visible(notice).count())
+
+
+def _no_rows(folder: str | None) -> InboxSnapshot:
+    return InboxSnapshot(
+        view="search", folder=folder, messages=[], total_in_view=0, complete=True
+    )
+
+
+async def _searched(page: Page, *, timeout: int = 0) -> str | None:
+    """Where Outlook says it searches: all folders, or the name of one folder."""
+    scope = visible(page.locator(_SCOPE))
+    # A wait of no time at all would be read as a wait without end.
+    shown = (
+        await wait_visible(scope, timeout=timeout) if timeout else await scope.count()
+    )
+    if not shown:
+        return None
+    return " ".join((await scope.first.inner_text()).split("\n")[0].split()).casefold()
+
+
+def _scope_is(label: str, folder: str | None) -> bool:
+    if folder is None:
+        return label == "all folders"
+    return label in (folder.rsplit("/", 1)[-1].casefold(), "current folder")
+
+
+async def _search_scope(page: Page, box: Locator, folder: str | None) -> bool:
+    """Search every folder, or only the open one. False when Outlook did not show the choice.
 
     Outlook searches every folder from the Inbox and only the open folder from
-    any other, so the scope is set each time.
+    any other, so the scope is set each time. From an Inbox that has not been
+    searched yet it offers no choice until there are results, and the results
+    then say what was searched.
     """
-    scope = visible(page.locator("#searchScopeButtonId"))
-    if not await wait_visible(scope, timeout=2500):
-        if folder is None:
-            return
-        raise OutlookError("Outlook did not show where it searches.")
-    label = " ".join((await scope.first.inner_text()).split("\n")[0].split()).casefold()
-    if folder is None:
-        if label == "all folders":
-            return
-    elif label in (folder.rsplit("/", 1)[-1].casefold(), "current folder"):
-        return
+    label = None
+    for _ in range(2):
+        # A folder that is still loading takes the focus back to its list, which
+        # closes the search box again.
+        await box.click(timeout=8000)
+        label = await _searched(page, timeout=700)
+        if label is not None:
+            break
+    if label is None:
+        return False
+    if _scope_is(label, folder):
+        return True
     wanted = "All folders" if folder is None else "Current folder"
-    await scope.first.click(timeout=8000)
+    await page.locator(_SCOPE).first.click(timeout=8000)
     choice = visible(page.get_by_role("menuitemradio", name=wanted, exact=True))
     if not await wait_visible(choice, timeout=3000):
         await page.keyboard.press("Escape")
         raise OutlookError(f"Outlook did not offer to search {wanted.lower()}.")
     await choice.first.click(timeout=8000)
+    return True
 
 
 async def search(
@@ -247,18 +334,22 @@ async def search(
             and await exit_button.first.is_visible()
             and await box.input_value() == query
         ):
-            # The results of this search are still on screen.
-            snapshot = await read_search_results(page, limit, None, after=after)
-            snapshot.folder = folder
-            return snapshot
+            # The results of this search are still on screen, unless they are the
+            # results of the same words searched somewhere else.
+            shown = await _searched(page)
+            if _scope_is(shown, folder) if shown else folder is None:
+                if folder is not None and await _nothing_in_folder(page):
+                    return _no_rows(folder)
+                snapshot = await read_search_results(page, limit, None, after=after)
+                snapshot.folder = folder
+                return snapshot
         for attempt in range(2):
             await exit_search(page)
             if folder is not None and opened is None:
                 opened = (await messages_in_folder(page, folder, 1)).folder
             if attempt:
                 await box.blur(timeout=8000)
-            await box.click(timeout=8000)
-            await _search_scope(page, opened)
+            await _search_scope(page, box, opened)
             await box.click(timeout=8000)
             await box.fill(query, timeout=8000)
             previous = await list_baseline(page)
@@ -268,14 +359,30 @@ async def search(
                 else:
                     await box.press("Enter", timeout=8000)
                 if await wait_visible(exit_button, timeout=3000):
+                    # The results name what was searched, whatever was chosen before.
+                    shown = await _searched(page, timeout=1500)
+                    if (shown is None and opened is not None) or (
+                        shown is not None and not _scope_is(shown, opened)
+                    ):
+                        if attempt:
+                            raise OutlookError(
+                                "Outlook did not search "
+                                + (f"the {opened} folder" if opened else "every folder")
+                                + ". Search again."
+                            )
+                        continue
                     try:
                         snapshot = await read_search_results(
                             page, limit, previous, after=after
                         )
-                        snapshot.folder = opened
-                        return snapshot
                     except BrowserTimeout:
                         pass
+                    else:
+                        if opened is not None and await _nothing_in_folder(page):
+                            # The rows on screen come from the other folders.
+                            return _no_rows(opened)
+                        snapshot.folder = opened
+                        return snapshot
             finally:
                 await previous.dispose()
     except BrowserError:
@@ -283,12 +390,22 @@ async def search(
     raise OutlookError("Outlook did not display the search results.")
 
 
-def _conversation_is_selected(page: Page, message_id: str) -> bool:
+# The id Outlook put in the address when a row was opened, where it is not the row's.
+_SHOWN_AS: WeakKeyDictionary[Page, dict[str, str]] = WeakKeyDictionary()
+
+
+def _shown_id(page: Page) -> str | None:
     path = unquote(urlsplit(page.url).path)
-    return (
-        _https_host(page.url) in _OUTLOOK_HOSTS
-        and path.startswith("/mail/")
-        and path.endswith("/id/" + message_id)
+    if _https_host(page.url) not in _OUTLOOK_HOSTS or not path.startswith("/mail/"):
+        return None
+    return path.rpartition("/id/")[2] if "/id/" in path else None
+
+
+def _conversation_is_selected(page: Page, message_id: str) -> bool:
+    shown = _shown_id(page)
+    return shown is not None and shown in (
+        message_id,
+        _SHOWN_AS.get(page, {}).get(message_id),
     )
 
 
@@ -320,8 +437,10 @@ async def show_message(
         if origin[0] != "search" and shown:
             # The message may have stopped matching the filter that listed it.
             lists.append((origin[0], place))
-    if ("inbox", "focused") not in lists:
-        lists.append(("inbox", "focused"))
+    # A message whose list is not known, or that has left it, is looked for in the Inbox.
+    for name in ("focused", "other"):
+        if ("inbox", name) not in lists:
+            lists.append(("inbox", name))
     if await named(page, "Send", "button").count():
         # Changing the list would close a draft that is being written.
         return False
@@ -347,6 +466,15 @@ async def show_message(
     return False
 
 
+async def _is_draft(row: Locator) -> bool:
+    from playwright.async_api import Error as BrowserError
+
+    try:
+        return await row.count() == 1 and bool(await row.evaluate(_DRAFT_ROW))
+    except BrowserError:
+        return False
+
+
 async def open_conversation(page: Page, message_id: str) -> None:
     from playwright.async_api import Error as BrowserError
 
@@ -366,25 +494,51 @@ async def open_conversation(page: Page, message_id: str) -> None:
                     getComputedStyle(node).visibility === 'visible'))""",
             _READER,
         )
+        names = _SHOWN_AS.setdefault(page, {})
+        before = _shown_id(page)
+        opened = None
         try:
-            await row.click(timeout=3500)
-            ready = await page.wait_for_function(
-                _CONVERSATION_READY,
-                arg={
-                    "selector": _READER,
-                    "previous": previous,
-                    "messageId": message_id,
-                },
-                timeout=8000,
-            )
-        except BrowserError:
-            pass
-        else:
-            await ready.dispose()
-            require_conversation(page, message_id)
-            return
+            # A list that is still filling in can swallow a click, so a second is tried.
+            for patience in (5000, 6000):
+                try:
+                    await row.click(timeout=3500)
+                    ready = await page.wait_for_function(
+                        _CONVERSATION_READY,
+                        arg={
+                            "selector": _READER,
+                            "previous": previous,
+                            "messageId": message_id,
+                            "list": _LIST,
+                            "before": before,
+                            "known": names.get(message_id),
+                        },
+                        timeout=patience,
+                    )
+                except BrowserError:
+                    if await _is_draft(row):
+                        # A draft whose row is already chosen does not open again.
+                        raise OutlookError(DRAFT) from None
+                    continue
+                opened = await ready.json_value()
+                await ready.dispose()
+                break
         finally:
             await previous.dispose()
+        if opened is not None:
+            if opened.get("draft"):
+                # Loading the mailbox closes the editor and leaves the draft as it was.
+                await page.goto(
+                    f"https://{host}/mail/0/",
+                    wait_until="domcontentloaded",
+                    timeout=20_000,
+                )
+                raise OutlookError(DRAFT)
+            if opened["shown"] != message_id:
+                names[message_id] = opened["shown"]
+                while len(names) > 500:
+                    del names[next(iter(names))]
+            require_conversation(page, message_id)
+            return
 
     # No list on screen holds the message. A link still opens one near the top of the inbox.
     try:
@@ -405,12 +559,19 @@ async def open_conversation(page: Page, message_id: str) -> None:
         raise OutlookError(NOT_LISTED)
 
 
-async def _message_body(pane: Locator) -> tuple[str | None, list[dict]]:
-    """The rendered text of a message and the links in it."""
+async def _message_body(
+    pane: Locator, deadline: float
+) -> tuple[str | None, list[dict]]:
+    """The rendered text of a message and the links in it.
+
+    A message without text has a body that takes up no room. It is told from one
+    that is still loading by the time allowed until the deadline.
+    """
     from playwright.async_api import TimeoutError as BrowserTimeout
 
     page = pane.page
-    body = visible(pane.and_(page.locator(_BODY)).or_(pane.locator(_BODY)))
+    attached = pane.and_(page.locator(_BODY)).or_(pane.locator(_BODY))
+    body = visible(attached)
     if not await body.count():
         expand = named(
             pane,
@@ -421,7 +582,10 @@ async def _message_body(pane: Locator) -> tuple[str | None, list[dict]]:
         )
         if await expand.count() == 1:
             await expand.click(timeout=6000)
-        if not await wait_visible(body, timeout=2500):
+        remaining = max(deadline - time.monotonic(), 0.3)
+        if not await wait_visible(body, timeout=int(remaining * 1000)):
+            if await attached.count() and not await attached.locator("iframe").count():
+                return "", []
             return None, []
 
     element = body.first
@@ -507,19 +671,10 @@ def _is_message_frame(url: str) -> bool:
     )
 
 
-async def conversation(
-    page: Page,
-    message_id: str,
-    *,
-    message_offset: int = 0,
-    message_limit: int = 10,
-    body_offset: int = 0,
-    body_limit: int = 30_000,
-) -> OutlookConversation:
-    """Read native rendered message bodies and return explicit continuations."""
+async def show_whole(page: Page) -> int:
+    """Wait for the open conversation and open its folded messages. Returns how many stayed folded."""
     from playwright.async_api import TimeoutError as BrowserTimeout
 
-    await open_conversation(page, message_id)
     parts = f"{_MESSAGE}, {_AUTOMATIC_REPLY}, {_FOLDED}"
     try:
         rendered = await page.wait_for_function(
@@ -528,7 +683,35 @@ async def conversation(
         await rendered.dispose()
     except BrowserTimeout:
         pass  # undisplayed_messages then says how many Outlook left out.
-    folded = await _unfold(page)
+    return await _unfold(page)
+
+
+async def message_panes(page: Page) -> tuple[Locator, bool]:
+    """The displayed messages in order, and whether Outlook shows one message on its own."""
+    panes = visible(page.locator(_MESSAGE).or_(page.locator(_AUTOMATIC_REPLY)))
+    if await panes.count():
+        return panes, False
+    # A folder that does not group messages shows one message, without that label.
+    panes = visible(page.locator(_ITEM))
+    if await panes.count():
+        return panes, True
+    bodies = visible(page.locator(_RENDERED_BODY))
+    return bodies.and_(page.locator(f":not(:is({_BODY}) *)")), False
+
+
+async def conversation(
+    page: Page,
+    message_id: str,
+    *,
+    message_offset: int = 0,
+    message_limit: int = 10,
+    body_offset: int = 0,
+    body_limit: int = 30_000,
+    order: DateOrder | None = None,
+) -> OutlookConversation:
+    """Read native rendered message bodies and return explicit continuations."""
+    await open_conversation(page, message_id)
+    folded = await show_whole(page)
     thread = visible(page.locator(_THREAD))
     stated = (
         await thread.first.get_attribute("aria-label") if await thread.count() else None
@@ -541,19 +724,16 @@ async def conversation(
         else None
     )
     replies = page.locator(_AUTOMATIC_REPLY)
-    panes = visible(page.locator(_MESSAGE).or_(replies))
-    if not await panes.count():
-        panes = visible(page.locator(_RENDERED_BODY)).and_(
-            page.locator(f":not(:is({_BODY}) *)")
-        )
+    panes, single = await message_panes(page)
     total = await panes.count()
     stop = min(total, message_offset + message_limit)
-    records = []
+    found: list[tuple[dict, str | None, list[dict]]] = []
     attachments: list[str] = []
-    today = date.today()
+    # Time for a body that is still loading, counted once for the conversation.
+    deadline = time.monotonic() + 2.5
     for index in range(message_offset, stop):
         pane = panes.nth(index)
-        body, links = await _message_body(pane)
+        body, links = await _message_body(pane, deadline)
         data = await pane.evaluate(
             """(pane, {attachmentOptions, sizeLine}) => {
                 const text = selector => pane.querySelector(selector)?.innerText?.trim().slice(0, 800) || null;
@@ -603,21 +783,25 @@ async def conversation(
         ] + data["attachments"]
         attachments.extend(entry["name"] for entry in data["attachments"])
         data["subject"] = data["subject"] or subject
-        limit = body_offset + body_limit
-        records.append(
-            OutlookMessageBody(
-                **data,
-                received_at=iso_time(data["received"], today),
-                body=body[body_offset:limit] if body is not None else None,
-                body_length=len(body) if body is not None else None,
-                next_body_offset=limit
-                if body is not None and len(body) > limit
-                else None,
-                links=[] if body_offset else _links(links),
-            )
+        found.append((data, body, links))
+    today = date.today()
+    # The dates of one conversation, or of the lists read before, settle whether the
+    # day or the month comes first where a single date leaves it open.
+    order = date_order([data["received"] for data, _, _ in found], today) or order
+    limit = body_offset + body_limit
+    records = [
+        OutlookMessageBody(
+            **data,
+            received_at=iso_time(data["received"], today, order),
+            body=body[body_offset:limit] if body is not None else None,
+            body_length=len(body) if body is not None else None,
+            next_body_offset=limit if body is not None and len(body) > limit else None,
+            links=[] if body_offset else _links(links),
         )
+        for data, body, links in found
+    ]
     require_conversation(page, message_id)
-    count = int(counted[1]) if counted else None
+    count = int(counted[1]) if counted else total if single else None
     return OutlookConversation(
         message_id=message_id,
         subject=subject,
@@ -635,7 +819,7 @@ async def read_again(
     message_id: str,
     origin: tuple[str, str] | None,
     first: OutlookConversation,
-    **reading: int,
+    **reading: Any,
 ) -> OutlookConversation:
     """Load the mailbox afresh and read once more a conversation displayed only in part.
 

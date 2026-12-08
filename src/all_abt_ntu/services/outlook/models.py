@@ -53,6 +53,13 @@ class InboxMessage(BaseModel):
     )
     preview: str | None = None
     unread: bool | None = None
+    draft: bool | None = Field(
+        default=None,
+        description=(
+            "Set when the row is a draft. Outlook opens a draft for editing, so it "
+            "cannot be read as a message."
+        ),
+    )
     pinned: bool | None = None
     flagged: bool | None = None
     has_attachments: bool | None = None

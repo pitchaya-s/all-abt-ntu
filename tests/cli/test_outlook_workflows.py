@@ -87,6 +87,24 @@ class OutlookWorkflowTests(unittest.TestCase):
                         **message,
                         "attachment_name": "notes.txt",
                         "destination": str(path),
+                        "message_offset": None,
+                    },
+                ),
+                (
+                    [
+                        "download-attachment",
+                        message["message_id"],
+                        "notes.txt",
+                        str(path),
+                        "--message-offset",
+                        "3",
+                    ],
+                    "download_attachment",
+                    {
+                        **message,
+                        "attachment_name": "notes.txt",
+                        "destination": str(path),
+                        "message_offset": 3,
                     },
                 ),
             )

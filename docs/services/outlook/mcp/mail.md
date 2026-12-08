@@ -19,7 +19,7 @@
 | [`outlook_reply_message`](#outlook_reply_message) | `message_id`, `body`, optional `reply_all` | Reply outcome of `sent` or `unconfirmed` |
 | [`outlook_forward_message`](#outlook_forward_message) | `message_id`, `to` as a list of email addresses, optional `body` | Forward outcome of `sent` or `unconfirmed` |
 | [`outlook_create_draft`](#outlook_create_draft) | `to` as a list of email addresses, `subject`, `body` | Recipient list, subject, and draft-save outcome |
-| [`outlook_download_attachment`](#outlook_download_attachment) | `message_id`, `attachment_name`, `destination` | Saved path for the named Outlook attachment |
+| [`outlook_download_attachment`](#outlook_download_attachment) | `message_id`, `attachment_name`, `destination`, optional `message_offset` | Saved path for the named Outlook attachment |
 | [`outlook_send_message`](#outlook_send_message) | `to` as a list of email addresses, `subject`, `body` | Recipient list, subject, and outcome of `sent` or `unconfirmed` |
 
 Message lists scroll the current view to collect distinct rows up to `limit`. The range is 1 through 25 and the default is 10. `complete` is true when the list ends with the last row returned. When it is false, call the same tool again with the same arguments and `cursor` set to the result's `next_cursor` to get the rows that follow. A row can represent a conversation of several messages, so a folder's `item_count` can be larger than its number of rows. Send, forward, and draft creation accept 1 through 50 recipients.
@@ -30,7 +30,7 @@ Message lists scroll the current view to collect distinct rows up to `limit`. Th
 
 A cursor names the last row returned. The next call continues from that row when the list is still on screen, and finds the row again from the top of the list when another folder or search was opened in between. Finding it again reads up to 600 rows. If the row has left the list, the tool says to list again without a cursor.
 
-Each row carries who it is from or to, its subject, when it arrived, a preview, and whether it is unread, pinned, flagged, or has attachments. Outlook shows a full date and time for most rows and a short date for a pinned row. `received_at` gives the same moment in ISO 8601 form, such as `2026-12-07T21:42`, in the mailbox's own time zone. Outlook does not state the zone, so the value has no offset. It is `null` when Outlook does not state the full date.
+Each row carries who it is from or to, its subject, when it arrived, a preview, and whether it is unread, a draft, pinned, flagged, or has attachments. Outlook shows a full date and time for most rows and a short date for a pinned row. `received_at` gives the same moment in ISO 8601 form, such as `2026-12-07T21:42`, in the mailbox's own time zone. Outlook does not state the zone, so the value has no offset. It is `null` when Outlook does not state the full date.
 
 `filter` applies one of the filters in Outlook's own Filter menu: `unread`, `flagged`, `to_me`, `has_files`, or `mentions_me`. `outlook_list_inbox` reads the Focused tab, and `view` set to `other` reads the Other tab. A mailbox that does not split its Inbox has no Other tab, and the tool says so.
 
@@ -42,9 +42,11 @@ Use an Outlook listing's `message_id` to read a message or target a mail action.
 
 ## Read a full email
 
-Call `outlook_read_message` with the ID from an inbox, folder, or search result. A row can be a conversation, and the tool returns every message in it, in the order Outlook displays them. Each entry in `messages` has a rendered plain-text `body` and `body_length` when Outlook displays it. A `null` body means Outlook did not expose it in the reading pane. Each entry also names its sender, the people on its To and Cc lines, its attachments with their sizes, and where the links in its body lead.
+Call `outlook_read_message` with the ID from an inbox, folder, or search result. A row can be a conversation, and the tool returns every message in it, in the order Outlook displays them. Each entry in `messages` has a rendered plain-text `body` and `body_length` when Outlook displays it. A message without text, such as a forwarded file or an accepted invitation, has an empty body with a length of 0. A `null` body means Outlook did not expose it in the reading pane. Each entry also names its sender, the people on its To and Cc lines, its attachments with their sizes, and where the links in its body lead.
 
-`message_count` is the number of messages Outlook counts in the conversation, automatic replies included. Outlook can show some messages of a conversation folded to one line, and the tool opens them before it reads. `undisplayed_messages` is the number of messages that Outlook counts but did not display. When it is above 0 the tool has already loaded the mailbox again and read the conversation a second time, and the result is still partial.
+`message_count` is the number of messages Outlook counts in the conversation, automatic replies included. Outlook does not group every folder into conversations: a row in Junk Email is one message, and reading it returns that message. Outlook can show some messages of a conversation folded to one line, and the tool opens them before it reads. `undisplayed_messages` is the number of messages that Outlook counts but did not display. When it is above 0 the tool has already loaded the mailbox again and read the conversation a second time, and the result is still partial.
+
+Outlook opens a draft for editing and shows no message to read. The tool closes the editor again without changing the draft and says that the message is a draft. A draft's row has `draft` set, with its recipients, subject, and preview.
 
 Reading leaves an unread message unread. Outlook marks an open message as read on its own, so the tool closes the message after reading it and marks it as unread again if Outlook changed it. Set `mark_read` to `true` to mark the message as read instead. `unread` reports the state after the call.
 
@@ -156,7 +158,7 @@ Select a folder by its `name` or `path` from `outlook_list_folders` and collect 
 
 ### `outlook_search_messages`
 
-Run a native Outlook query and wait for its result list or a no-match state. The search covers every folder. Pass `folder` to search one folder only. An empty search returns `messages: []`, `complete: true`, and `total_in_view: 0`. Outlook counts only the results it has loaded, so `total_in_view` is `null` until the last page. Use a returned `message_id` with `outlook_read_message` to retrieve the message body.
+Run a native Outlook query and wait for its result list or a no-match state. The search covers every folder. Pass `folder` to search one folder only. When that folder holds no match, Outlook lists the matches of the other folders, and the tool returns no rows, since none of them is in the folder. An empty search returns `messages: []`, `complete: true`, and `total_in_view: 0`. The query takes Outlook's own search words. For a range of dates use `received:2026-12-01..2026-12-07`, and for one day `received:2026-11-30`. Outlook does not read comparisons such as `received>=2026-12-01` or phrases such as `last week` as dates. Outlook counts only the results it has loaded, so `total_in_view` is `null` until the last page. Use a returned `message_id` with `outlook_read_message` to retrieve the message body.
 
 **Example arguments**
 
@@ -331,7 +333,9 @@ Unpin the selected message or conversation, which returns it to its place by dat
 
 ### `outlook_move_message`
 
-Move the selected message or conversation to one unique folder offered by Outlook's Move to menu. Supply the exact destination name. Check the destination if the result is `unconfirmed`.
+Move the selected message or conversation to one unique folder offered by Outlook's Move to menu. Supply the exact destination name. A message that is already in that folder returns `moved`. Check the destination if the result is `unconfirmed`.
+
+After a move the message keeps its ID and is found in the folder it went to. Outlook opens the message that follows the one that left, and the tool closes it again so that an unread message stays unread.
 
 **Example arguments**
 
@@ -358,7 +362,7 @@ Move the selected message or conversation to one unique folder offered by Outloo
 
 ### `outlook_archive_message`
 
-Move the selected message or conversation to Archive. A verified move returns `moved` with `Archive` as the folder. Check Archive if the result is `unconfirmed`.
+Move the selected message or conversation to Archive. A verified move returns `moved` with `Archive` as the folder: Outlook confirmed it, or the message left the list it was in. A message that is already in Archive also returns `moved`. Check Archive if the result is `unconfirmed`.
 
 **Example arguments**
 
@@ -384,7 +388,7 @@ Move the selected message or conversation to Archive. A verified move returns `m
 
 ### `outlook_delete_message`
 
-Move the selected message or conversation to Deleted Items. A verified move returns `moved` with `Deleted Items` as the folder. Check Deleted Items if the result is `unconfirmed`.
+Move the selected message or conversation to Deleted Items. A verified move returns `moved` with `Deleted Items` as the folder: Outlook confirmed it, or the message left the list it was in. A message that is already in Deleted Items also returns `moved`. Check Deleted Items if the result is `unconfirmed`.
 
 **Example arguments**
 
@@ -507,6 +511,8 @@ Create a plain-text draft with the supplied recipients, subject, and body. `save
 
 Download one attachment named by Outlook. Use the exact displayed filename and a new file name or path inside the [download directory](../../../mcp/configuration.md#local-files); its parent directory must already exist. The result gives the absolute path where the attachment was saved.
 
+Messages of one conversation can carry files of the same name, such as two versions of a document. The tool then names the messages that carry it, and `message_offset` chooses one by its place in the `messages` of `outlook_read_message`, counted from 0. An unread message is still unread after the download.
+
 **Example arguments**
 
 ```json
@@ -524,6 +530,7 @@ Download one attachment named by Outlook. Use the exact displayed filename and a
 | `message_id` | `string` | Yes | Message or conversation ID from a loaded Outlook listing. 8 through 512 characters. Pattern `^[A-Za-z0-9_+=/-]+$`. |
 | `attachment_name` | `string` | Yes | Exact attachment filename shown in Outlook. |
 | `destination` | `string` | Yes | New file name or path inside the [download directory](../../../mcp/configuration.md#local-files). |
+| `message_offset` | `integer` or `null` | No | Message of the conversation that carries the file, counted from 0. Needed when several messages carry a file of that name. Default `null`. |
 
 **Output**
 

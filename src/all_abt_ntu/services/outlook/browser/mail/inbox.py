@@ -261,6 +261,9 @@ _READ_ROWS = r"""(list, scroller) => {
             new RegExp('\\b' + word + '\\b', 'i').test(label.slice(0, best.at)) :
             new RegExp('^(?:(?:read|unread)[\\s,:]+)?' + word + '\\b', 'i').test(label);
 
+        // Outlook marks a draft where other rows name the sender.
+        const draft = !!best && (label.startsWith('[Draft]', best.at) ||
+            label.slice(0, best.at).endsWith('[Draft] '));
         const time = titled(row, /\d{1,2}:\d{2}/);
         const timeLine = time ? lines.indexOf(tidy(time.innerText)) : -1;
         let who = null, subject = null, received = null, preview = null;
@@ -268,6 +271,13 @@ _READ_ROWS = r"""(list, scroller) => {
             const before = found.filter(entry => entry.line < timeLine);
             who = text(before[0]);
             subject = text(before[1]);
+            if (draft) {
+                // The mark is drawn a moment after the row, beside who the draft goes to.
+                const stated = before.map(text).filter(line => line !== '[Draft]')
+                    .map(line => line.replace(/^\[Draft\] /, ''));
+                // A draft addressed to nobody has only its subject.
+                [who, subject] = stated.length > 1 ? stated : [null, stated[0] ?? null];
+            }
             received = tidy(time.title);
             preview = found.filter(entry => entry.line > timeLine).map(text).join(' ');
         } else if (found.length) {
@@ -300,6 +310,7 @@ _READ_ROWS = r"""(list, scroller) => {
             received: clean(received),
             preview: clean(preview),
             unread,
+            draft: best ? draft : null,
             pinned: control(row, /^unpin$/i) || (best && status('pinned')) ? true :
                 best || control(row, /^(?:pin$|keep this message at the top)/i) ? false : null,
             flagged: control(row, /^mark message as complete$/i) || (best && status('flagged')) ? true :
@@ -586,12 +597,17 @@ async def seek_message_row(page: Page, row: Locator) -> bool:
         await handle.dispose()
 
 
-async def row_state(page: Page, message_id: str) -> dict | None:
-    """What the list shows for one message, or None when its row is not on screen."""
+async def rows_on_screen(page: Page) -> list[dict]:
+    """What the list shows for the rows it has rendered."""
     listing = page.locator(f":is({_LIST}):visible")
     if await listing.count() != 1:
-        return None
-    rows = (await listing.evaluate(_READ_ROWS, None))["rows"]
+        return []
+    return (await listing.evaluate(_READ_ROWS, None))["rows"]
+
+
+async def row_state(page: Page, message_id: str) -> dict | None:
+    """What the list shows for one message, or None when its row is not on screen."""
+    rows = await rows_on_screen(page)
     return next((row for row in rows if row["message_id"] == message_id), None)
 
 

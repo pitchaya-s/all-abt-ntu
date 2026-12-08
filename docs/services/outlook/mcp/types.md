@@ -18,6 +18,7 @@ These types define nested tool inputs and results. The Required column reflects 
 | `received_at` | `string` or `null` | No | `received` as an ISO 8601 date, with the time when Outlook states one, such as `2026-12-07T21:42`. It is in the mailbox's own time zone and has no offset. Null when Outlook does not state the full date. Default `null`. |
 | `preview` | `string` or `null` | No | Preview snippet from the message list. Default `null`. |
 | `unread` | `boolean` or `null` | No | Read state if Outlook exposes it. Default `null`. |
+| `draft` | `boolean` or `null` | No | Whether the row is a draft. Outlook opens a draft for editing, so it cannot be read as a message. Default `null`. |
 | `pinned` | `boolean` or `null` | No | Whether the row is pinned to the top of its folder. Default `null`. |
 | `flagged` | `boolean` or `null` | No | Whether the row is flagged. Default `null`. |
 | `has_attachments` | `boolean` or `null` | No | Whether Outlook marks the row as having attachments. Default `null`. |
@@ -120,9 +121,9 @@ For appointment writes, use the start and end time zones shown by Outlook. [Cale
 | `to` | Array of `string` | No | Names on the To line, as displayed. Outlook shows names here and not addresses. |
 | `cc` | Array of `string` | No | Names on the Cc line, as displayed. |
 | `received` | `string` or `null` | No | Visible time or date label. Default `null`. |
-| `received_at` | `string` or `null` | No | `received` as an ISO 8601 date and time in the mailbox's own time zone, without an offset. Default `null`. |
+| `received_at` | `string` or `null` | No | `received` as an ISO 8601 date and time in the mailbox's own time zone, without an offset. Null when Outlook's date can be read with the day or the month first and nothing settles which. Default `null`. |
 | `subject` | `string` or `null` | No | Message subject or conversation subject. Default `null`. |
-| `body` | `string` or `null` | No | Requested portion of the rendered plain-text body. Null means unavailable. Default `null`. |
+| `body` | `string` or `null` | No | Requested portion of the rendered plain-text body. Empty for a message without text. Null means unavailable. Default `null`. |
 | `body_length` | `integer` or `null` | No | Total rendered character count before slicing. Default `null`. |
 | `next_body_offset` | `integer` or `null` | No | Character offset for the next portion. Null ends this body. Default `null`. |
 | `automatic_reply` | `boolean` | No | Whether this entry is an automatic reply, such as an out-of-office notice. Default `false`. |
