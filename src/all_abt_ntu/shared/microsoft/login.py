@@ -242,7 +242,8 @@ async def sign_in(
         if host in service_hosts:
             if await signed_in(page) and _https_host(page.url) in service_hosts:
                 return
-            await page.wait_for_timeout(500)
+            # The service is loading. Every call of a new session waits here.
+            await page.wait_for_timeout(100)
             continue
         if host is None or host not in _IDENTITY_HOSTS:
             raise MicrosoftLoginError("The login reached an unexpected host.")
