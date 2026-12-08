@@ -7,13 +7,14 @@ from typing import TYPE_CHECKING
 from .browser import calendar, people, tasks
 from .browser.calendar import prepare_event, save_prepared_event
 from .browser.mail import actions as mail_actions
-from .browser.mail.inbox import read_inbox
+from .browser.mail.inbox import read_inbox, row_state
 from .browser.mail.messages import (
     conversation,
     exit_search,
     folders,
     messages_in_folder,
     open_mail,
+    read_again,
     search,
     send_mail,
     show_message,
@@ -22,6 +23,9 @@ from .models import (
     BodyLimit,
     InboxLimit,
     InboxSnapshot,
+    InboxTab,
+    ListCursor,
+    ListFilter,
     MailRecipients,
     MessageID,
     MessageOffset,
@@ -55,6 +59,11 @@ if TYPE_CHECKING:
     from playwright.async_api import Page
 
 
+def _listed_in(place: str, shown: ListFilter) -> str:
+    """Name a list for show_message, with the filter that narrowed it."""
+    return place if shown == "all" else f"{place}\n{shown}"
+
+
 class OutlookClient:
     def __init__(self, session: OutlookSession) -> None:
         self.session = session
@@ -68,16 +77,22 @@ class OutlookClient:
             yield browser.page
 
     async def list_inbox(
-        self, limit: InboxLimit = 10, pinned: PinnedFilter = "include"
+        self,
+        limit: InboxLimit = 10,
+        pinned: PinnedFilter = "include",
+        filter: ListFilter = "all",
+        view: InboxTab = "focused",
+        cursor: ListCursor | None = None,
     ) -> InboxSnapshot:
-        """List Outlook inbox rows up to the limit. Outlook puts pinned rows first: set pinned to exclude for the newest mail, or only for the pinned rows."""
+        """List Outlook inbox rows up to the limit. Outlook puts pinned rows first: set pinned to exclude for the newest mail. Set filter to unread for unread mail only, view to other for the Other tab, and pass next_cursor as cursor for the rows that follow."""
         async with self.session.operation() as browser:
             await open_mail(browser.page)
             await exit_search(browser.page)
             browser.active_area = "mail"
-            return browser.remember(
-                await read_inbox(browser.page, limit, pinned=pinned), ("inbox", "")
+            listing = await read_inbox(
+                browser.page, limit, pinned=pinned, tab=view, shown=filter, after=cursor
             )
+            return browser.remember(listing, ("inbox", _listed_in(view, filter)))
 
     async def list_folders(self) -> OutlookFolders:
         """List Outlook folders with their item and unread counts."""
@@ -86,24 +101,38 @@ class OutlookClient:
             return await folders(browser.page)
 
     async def list_messages(
-        self, folder: str, limit: InboxLimit = 10, pinned: PinnedFilter = "include"
+        self,
+        folder: str,
+        limit: InboxLimit = 10,
+        pinned: PinnedFilter = "include",
+        filter: ListFilter = "all",
+        cursor: ListCursor | None = None,
     ) -> InboxSnapshot:
-        """List message rows in an Outlook folder up to the limit. Give the folder's name, or its path when two folders share a name."""
+        """List message rows in an Outlook folder up to the limit. Give the folder's name, or its path when two folders share a name. Set filter to unread for unread mail only, and pass next_cursor as cursor for the rows that follow."""
         async with self.session.operation() as browser:
             browser.active_area = "mail"
             listing = await messages_in_folder(
-                browser.page, folder, limit, pinned=pinned
+                browser.page, folder, limit, pinned=pinned, shown=filter, after=cursor
             )
-            return browser.remember(listing, ("folder", listing.folder or folder))
+            return browser.remember(
+                listing, ("folder", _listed_in(listing.folder or folder, filter))
+            )
 
     async def search_messages(
-        self, query: str, limit: InboxLimit = 10
+        self,
+        query: str,
+        limit: InboxLimit = 10,
+        folder: str | None = None,
+        cursor: ListCursor | None = None,
     ) -> InboxSnapshot:
-        """Search Outlook and collect distinct result rows up to the limit. Check complete for coverage."""
+        """Search Outlook mail in every folder, or in one folder when folder is given, and list result rows up to the limit. Pass next_cursor as cursor for the rows that follow."""
         async with self.session.operation() as browser:
             browser.active_area = "mail"
+            listing = await search(
+                browser.page, query, limit, folder=folder, after=cursor
+            )
             return browser.remember(
-                await search(browser.page, query, limit), ("search", query)
+                listing, ("search", f"{listing.folder or ''}\n{query}")
             )
 
     async def read_message(
@@ -113,17 +142,28 @@ class OutlookClient:
         message_limit: ThreadLimit = 10,
         body_offset: MessageOffset = 0,
         body_limit: BodyLimit = 30_000,
+        mark_read: bool = False,
     ) -> OutlookConversation:
-        """Read every message of a conversation with its rendered body. Follow next_message_offset or next_body_offset for continuations. Opening a message marks it as read."""
-        async with self._message(message_id) as page:
-            return await conversation(
-                page,
-                message_id,
-                message_offset=message_offset,
-                message_limit=message_limit,
-                body_offset=body_offset,
-                body_limit=body_limit,
+        """Read every message of a conversation with its rendered body. Follow next_message_offset or next_body_offset for continuations. An unread message stays unread unless mark_read is set."""
+        async with self.session.operation() as browser:
+            browser.active_area = "mail"
+            page = browser.page
+            origin = browser.listed.get(message_id)
+            reading = {
+                "message_offset": message_offset,
+                "message_limit": message_limit,
+                "body_offset": body_offset,
+                "body_limit": body_limit,
+            }
+            await show_message(page, message_id, origin)
+            before = await row_state(page, message_id)
+            result = await conversation(page, message_id, **reading)
+            if result.undisplayed_messages and not await browser.has_open_editor():
+                result = await read_again(page, message_id, origin, result, **reading)
+            result.unread = await mail_actions.settle_read_state(
+                page, message_id, before["unread"] if before else None, mark_read
             )
+            return result
 
     async def send_message(
         self, to: MailRecipients, subject: str, body: str

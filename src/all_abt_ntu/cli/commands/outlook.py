@@ -57,6 +57,34 @@ PinnedOption = Annotated[
 ]
 
 
+class Shown(str, Enum):
+    ALL = "all"
+    UNREAD = "unread"
+    FLAGGED = "flagged"
+    TO_ME = "to_me"
+    HAS_FILES = "has_files"
+    MENTIONS_ME = "mentions_me"
+
+
+class InboxView(str, Enum):
+    FOCUSED = "focused"
+    OTHER = "other"
+
+
+FilterOption = Annotated[
+    Shown, typer.Option("--filter", help="Apply one of Outlook's own list filters.")
+]
+CursorOption = Annotated[
+    str | None,
+    typer.Option("--cursor", help="Continue a listing from the cursor it printed."),
+]
+ListLimit = Annotated[int, typer.Option("--limit", "-l", min=1, max=25)]
+
+
+def _listing(arguments: dict, cursor: str | None) -> dict:
+    return {**arguments, "cursor": cursor} if cursor is not None else arguments
+
+
 class Area(str, Enum):
     MAIL = "mail"
     CALENDAR = "calendar"
@@ -96,9 +124,16 @@ def _inbox_table(console, data):
     unread = data["inbox_unread_count"]
     if unread is not None:
         coverage += f", {unread} unread in Inbox"
+    view = data["view"]
+    if data.get("filter", "all") != "all":
+        view += f", {data['filter']} only"
+    if data.get("next_cursor"):
+        console.print(
+            f"More rows follow. Continue with --cursor '{data['next_cursor']}'"
+        )
     table(
         console,
-        f"Outlook mail ({data['view']}, {count}, {coverage})",
+        f"Outlook mail ({view}, {count}, {coverage})",
         rows,
         (
             "message_id",
@@ -116,14 +151,24 @@ def _inbox_table(console, data):
 
 @app.command("inbox")
 def inbox(
-    limit: Annotated[int, typer.Option("--limit", "-l", min=1, max=25)] = 10,
+    limit: ListLimit = 10,
     pinned: PinnedOption = Pinned.INCLUDE,
+    shown: FilterOption = Shown.ALL,
+    view: Annotated[
+        InboxView, typer.Option("--view", help="The Inbox tab to list.")
+    ] = InboxView.FOCUSED,
+    cursor: CursorOption = None,
     json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
 ):
-    """Sign in and list the messages loaded in your Outlook inbox."""
+    """Sign in and list the messages in your Outlook inbox."""
+    arguments = {"limit": limit, "pinned": pinned.value}
+    if shown is not Shown.ALL:
+        arguments["filter"] = shown.value
+    if view is not InboxView.FOCUSED:
+        arguments["view"] = view.value
     return _call(
         "list_inbox",
-        {"limit": limit, "pinned": pinned.value},
+        _listing(arguments, cursor),
         json_output,
         presenter=_inbox_table,
     )
@@ -205,14 +250,19 @@ def messages(
     folder: Annotated[
         str, typer.Argument(help="Folder name or path from outlook folders.")
     ],
-    limit: Annotated[int, typer.Option("--limit", "-l", min=1, max=25)] = 10,
+    limit: ListLimit = 10,
     pinned: PinnedOption = Pinned.INCLUDE,
+    shown: FilterOption = Shown.ALL,
+    cursor: CursorOption = None,
     json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
 ):
-    """List the loaded messages in an Outlook folder."""
+    """List the messages in an Outlook folder."""
+    arguments = {"folder": folder, "limit": limit, "pinned": pinned.value}
+    if shown is not Shown.ALL:
+        arguments["filter"] = shown.value
     _call(
         "list_messages",
-        {"folder": folder, "limit": limit, "pinned": pinned.value},
+        _listing(arguments, cursor),
         json_output,
         presenter=_inbox_table,
     )
@@ -221,13 +271,24 @@ def messages(
 @app.command("search")
 def search(
     query: Annotated[str, typer.Argument(help="Outlook search query.")],
-    limit: Annotated[int, typer.Option("--limit", "-l", min=1, max=25)] = 10,
+    limit: ListLimit = 10,
+    folder: Annotated[
+        str | None,
+        typer.Option(
+            "--folder",
+            help="Search this folder only. All folders are searched without it.",
+        ),
+    ] = None,
+    cursor: CursorOption = None,
     json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
 ):
     """Search Outlook mail."""
+    arguments = {"query": query, "limit": limit}
+    if folder is not None:
+        arguments["folder"] = folder
     _call(
         "search_messages",
-        {"query": query, "limit": limit},
+        _listing(arguments, cursor),
         json_output,
         presenter=_inbox_table,
     )
@@ -243,20 +304,31 @@ def read_message(
     message_limit: Annotated[int, typer.Option(min=1, max=30)] = 10,
     body_offset: Annotated[int, typer.Option(min=0)] = 0,
     body_limit: Annotated[int, typer.Option(min=1, max=30_000)] = 30_000,
+    mark_read: Annotated[
+        bool,
+        typer.Option(
+            "--mark-read",
+            help="Mark the message as read. It stays unread without this.",
+        ),
+    ] = False,
 ):
     """Read email bodies. Follow the continuation offsets for long conversations."""
-    _call(
-        "read_message",
-        {
-            "message_id": message_id,
-            "message_offset": message_offset,
-            "message_limit": message_limit,
-            "body_offset": body_offset,
-            "body_limit": body_limit,
-        },
-        json_output,
-        side_effect=True,
-    )
+    arguments = {
+        "message_id": message_id,
+        "message_offset": message_offset,
+        "message_limit": message_limit,
+        "body_offset": body_offset,
+        "body_limit": body_limit,
+    }
+    if mark_read:
+        _call(
+            "read_message",
+            {**arguments, "mark_read": True},
+            json_output,
+            side_effect=True,
+        )
+    else:
+        _call("read_message", arguments, json_output)
 
 
 @app.command("workspace")

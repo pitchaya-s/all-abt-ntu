@@ -72,11 +72,11 @@ The local server reads the OS keyring while signing in. Passwords, verification 
 
 | Tool | Purpose | Credentials |
 | --- | --- | --- |
-| [`outlook_list_inbox`](../services/outlook/mcp/mail.md#outlook_list_inbox) | List the message rows loaded in the selected Outlook inbox view | Yes |
+| [`outlook_list_inbox`](../services/outlook/mcp/mail.md#outlook_list_inbox) | List message rows in the Focused or Other tab of the Outlook inbox | Yes |
 | [`outlook_list_folders`](../services/outlook/mcp/mail.md#outlook_list_folders) | List Outlook folders from the visible folder tree | Yes |
-| [`outlook_list_messages`](../services/outlook/mcp/mail.md#outlook_list_messages) | List loaded messages in a visible Outlook folder by name | Yes |
-| [`outlook_search_messages`](../services/outlook/mcp/mail.md#outlook_search_messages) | Search the Outlook mailbox using Outlook's search box | Yes |
-| [`outlook_read_message`](../services/outlook/mcp/mail.md#outlook_read_message) | Read rendered email bodies | Yes |
+| [`outlook_list_messages`](../services/outlook/mcp/mail.md#outlook_list_messages) | List message rows in an Outlook folder by name or path | Yes |
+| [`outlook_search_messages`](../services/outlook/mcp/mail.md#outlook_search_messages) | Search every Outlook folder, or one folder, using Outlook's search box | Yes |
+| [`outlook_read_message`](../services/outlook/mcp/mail.md#outlook_read_message) | Read every message of a conversation with its body, recipients, attachments and links | Yes |
 | [`outlook_mark_as_read`](../services/outlook/mcp/mail.md#outlook_mark_as_read) | Mark the selected Outlook message or conversation as read | Yes |
 | [`outlook_mark_as_unread`](../services/outlook/mcp/mail.md#outlook_mark_as_unread) | Mark the selected Outlook message or conversation as unread | Yes |
 | [`outlook_pin_message`](../services/outlook/mcp/mail.md#outlook_pin_message) | Pin the selected Outlook message or conversation to the top of its folder | Yes |

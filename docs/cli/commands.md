@@ -108,11 +108,11 @@ One Stop request applications, appointment bookings and cart checkout run as sta
 
 | Command | What it does |
 | --- | --- |
-| [`ntu outlook inbox`](../services/outlook/cli/mail.md#cmd-outlook-inbox) | List loaded rows in the selected inbox view. |
+| [`ntu outlook inbox`](../services/outlook/cli/mail.md#cmd-outlook-inbox) | List rows in the Focused or Other tab of the Inbox. |
 | [`ntu outlook folders`](../services/outlook/cli/mail.md#cmd-outlook-folders) | List visible mailbox folders. |
-| [`ntu outlook messages`](../services/outlook/cli/mail.md#cmd-outlook-messages) | List loaded rows in a named folder. |
-| [`ntu outlook search`](../services/outlook/cli/mail.md#cmd-outlook-search) | Run an Outlook mailbox search. |
-| [`ntu outlook read`](../services/outlook/cli/mail.md#cmd-outlook-read) | Read rendered email bodies and attachment names in a conversation. |
+| [`ntu outlook messages`](../services/outlook/cli/mail.md#cmd-outlook-messages) | List rows in a named folder. |
+| [`ntu outlook search`](../services/outlook/cli/mail.md#cmd-outlook-search) | Search every Outlook folder, or one folder. |
+| [`ntu outlook read`](../services/outlook/cli/mail.md#cmd-outlook-read) | Read every message of a conversation with its body, recipients, attachments and links. |
 | [`ntu outlook mark-read`](../services/outlook/cli/mail.md#cmd-outlook-mark-read) | Mark a selected message or conversation as read. |
 | [`ntu outlook mark-unread`](../services/outlook/cli/mail.md#cmd-outlook-mark-unread) | Mark a selected message or conversation as unread. |
 | [`ntu outlook pin`](../services/outlook/cli/mail.md#cmd-outlook-pin) | Pin a selected message or conversation to the top of its folder. |

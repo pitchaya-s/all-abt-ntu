@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import re
 from asyncio import gather
-from typing import TYPE_CHECKING, Literal
-from urllib.parse import quote, unquote, urlsplit
+from datetime import date
+from typing import TYPE_CHECKING, Literal, cast
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from all_abt_ntu.shared.microsoft.login import _https_host
 
 from ..controls import named, unique_control, visible, wait_visible
+from .dates import iso_time
 from .inbox import (
     FOLDER_TREE,
     list_baseline,
@@ -21,8 +23,11 @@ from .inbox import (
 )
 from ...models import (
     InboxSnapshot,
+    InboxTab,
+    ListFilter,
     OutlookConversation,
     OutlookFolders,
+    OutlookLink,
     OutlookMessageBody,
     OutlookSendResult,
     PinnedFilter,
@@ -48,6 +53,19 @@ _REPLY_BLOCK = (
     f':has([aria-label="Message body"]):not(:has({_MESSAGE}))'
 )
 _AUTOMATIC_REPLY = f"{_THREAD} {_REPLY_BLOCK}:not({_REPLY_BLOCK} *)"
+# Outlook wraps each message of a conversation in an item it can fold. A folded
+# item shows a summary line in place of the message's pane.
+_FOLDED = (
+    f'{_THREAD} div[aria-expanded="false"]:not([role])'
+    f":not({_THREAD} div[aria-expanded] *):not(:has({_MESSAGE}))"
+)
+_ATTACHMENT_SIZE_LINE = r"^\d+(?:[.,]\d+)?\s*(?:bytes?|[KMGT]?B)$"
+_LINKS = """root => [...root.querySelectorAll('a[href]')].slice(0, 300).map(link => ({
+    text: (link.innerText || link.getAttribute('aria-label') ||
+        link.querySelector('img[alt]')?.alt || '').replace(/\\s+/g, ' ').trim().slice(0, 200) || null,
+    url: link.href,
+}))"""
+_MAX_LINKS = 40
 _COUNT_SUFFIX = re.compile(r"\s+-\s+[\d,]+\s+items?(?:\s+\([\d,]+\s+unread\))?$", re.I)
 NOT_LISTED = (
     "Outlook could not find that message. List the folder or repeat the search "
@@ -72,13 +90,12 @@ _LINK_SETTLED = """({selector, messageId}) => {
 }"""
 
 # Outlook states how many messages a conversation holds and renders them in turn.
-_THREAD_RENDERED = """({thread, message, reply}) => {
+_THREAD_RENDERED = """({thread, parts}) => {
     const shown = node => node.getClientRects().length > 0;
     const box = [...document.querySelectorAll(thread)].find(shown);
     const stated = box && (box.getAttribute('aria-label') || '').match(/^(\\d+) messages?$/i);
     if (!stated) return true;
-    const rendered = [...document.querySelectorAll(message + ', ' + reply)].filter(shown).length;
-    return rendered >= Number(stated[1]);
+    return [...document.querySelectorAll(parts)].filter(shown).length >= Number(stated[1]);
 }"""
 
 
@@ -113,7 +130,13 @@ async def folders(page: Page) -> OutlookFolders:
 
 
 async def messages_in_folder(
-    page: Page, name: str, limit: int, *, pinned: PinnedFilter = "include"
+    page: Page,
+    name: str,
+    limit: int,
+    *,
+    pinned: PinnedFilter = "include",
+    shown: ListFilter = "all",
+    after: str | None = None,
 ) -> InboxSnapshot:
     from playwright.async_api import TimeoutError as BrowserTimeout
     from playwright.async_api import expect
@@ -160,19 +183,55 @@ async def messages_in_folder(
                 pass
         finally:
             await previous.dispose()
-    snapshot = await read_inbox(page, limit, current_list=True, pinned=pinned)
+    snapshot = await read_inbox(
+        page, limit, current_list=True, pinned=pinned, shown=shown, after=after
+    )
     snapshot.folder = folder["path"]
     if snapshot.view == "inbox" and folder["name"].casefold() != "inbox":
         snapshot.view = "folder"
     return snapshot
 
 
-async def search(page: Page, query: str, limit: int) -> InboxSnapshot:
+async def _search_scope(page: Page, folder: str | None) -> None:
+    """Search every folder, or only the open one.
+
+    Outlook searches every folder from the Inbox and only the open folder from
+    any other, so the scope is set each time.
+    """
+    scope = visible(page.locator("#searchScopeButtonId"))
+    if not await wait_visible(scope, timeout=2500):
+        if folder is None:
+            return
+        raise OutlookError("Outlook did not show where it searches.")
+    label = " ".join((await scope.first.inner_text()).split("\n")[0].split()).casefold()
+    if folder is None:
+        if label == "all folders":
+            return
+    elif label in (folder.rsplit("/", 1)[-1].casefold(), "current folder"):
+        return
+    wanted = "All folders" if folder is None else "Current folder"
+    await scope.first.click(timeout=8000)
+    choice = visible(page.get_by_role("menuitemradio", name=wanted, exact=True))
+    if not await wait_visible(choice, timeout=3000):
+        await page.keyboard.press("Escape")
+        raise OutlookError(f"Outlook did not offer to search {wanted.lower()}.")
+    await choice.first.click(timeout=8000)
+
+
+async def search(
+    page: Page,
+    query: str,
+    limit: int,
+    *,
+    folder: str | None = None,
+    after: str | None = None,
+) -> InboxSnapshot:
     from playwright.async_api import Error as BrowserError
     from playwright.async_api import TimeoutError as BrowserTimeout
 
     if not query.strip():
         raise OutlookError("Enter an Outlook search query.")
+    opened = None
     try:
         await open_mail(page)
         await page.bring_to_front()
@@ -183,10 +242,23 @@ async def search(page: Page, query: str, limit: int) -> InboxSnapshot:
         ).first
         submit = named(page.get_by_role("search"), "Search", "button")
         exit_button = page.get_by_role("button", name="Exit search", exact=True)
+        if (
+            after is not None
+            and await exit_button.first.is_visible()
+            and await box.input_value() == query
+        ):
+            # The results of this search are still on screen.
+            snapshot = await read_search_results(page, limit, None, after=after)
+            snapshot.folder = folder
+            return snapshot
         for attempt in range(2):
             await exit_search(page)
+            if folder is not None and opened is None:
+                opened = (await messages_in_folder(page, folder, 1)).folder
             if attempt:
                 await box.blur(timeout=8000)
+            await box.click(timeout=8000)
+            await _search_scope(page, opened)
             await box.click(timeout=8000)
             await box.fill(query, timeout=8000)
             previous = await list_baseline(page)
@@ -197,7 +269,11 @@ async def search(page: Page, query: str, limit: int) -> InboxSnapshot:
                     await box.press("Enter", timeout=8000)
                 if await wait_visible(exit_button, timeout=3000):
                     try:
-                        return await read_search_results(page, limit, previous)
+                        snapshot = await read_search_results(
+                            page, limit, previous, after=after
+                        )
+                        snapshot.folder = opened
+                        return snapshot
                     except BrowserTimeout:
                         pass
             finally:
@@ -234,24 +310,36 @@ async def show_message(
     row = message_row(page, message_id)
     if await row.count():
         return True
-    lists = [("inbox", "")]
+    lists: list[tuple[str, str]] = []
     if origin is None:
         if await seek_message_row(page, row):
             return True
-    elif origin[0] != "inbox":
-        lists.insert(0, origin)
+    else:
+        lists.append(origin)
+        place, _, shown = origin[1].partition("\n")
+        if origin[0] != "search" and shown:
+            # The message may have stopped matching the filter that listed it.
+            lists.append((origin[0], place))
+    if ("inbox", "focused") not in lists:
+        lists.append(("inbox", "focused"))
     if await named(page, "Send", "button").count():
         # Changing the list would close a draft that is being written.
         return False
     for kind, value in lists:
+        first, _, second = value.partition("\n")
         try:
             if kind == "search":
-                await search(page, value, 1)
+                await search(page, second, 1, folder=first or None)
             elif kind == "folder":
-                await messages_in_folder(page, value, 1)
+                await messages_in_folder(
+                    page, first, 1, shown=cast(ListFilter, second or "all")
+                )
             else:
+                tab: InboxTab = "other" if first == "other" else "focused"
                 await exit_search(page)
-                await read_inbox(page, 1)
+                await read_inbox(
+                    page, 1, tab=tab, shown=cast(ListFilter, second or "all")
+                )
         except OutlookError:
             continue
         if await seek_message_row(page, row):
@@ -317,7 +405,8 @@ async def open_conversation(page: Page, message_id: str) -> None:
         raise OutlookError(NOT_LISTED)
 
 
-async def _message_body(pane: Locator) -> str | None:
+async def _message_body(pane: Locator) -> tuple[str | None, list[dict]]:
+    """The rendered text of a message and the links in it."""
     from playwright.async_api import TimeoutError as BrowserTimeout
 
     page = pane.page
@@ -333,7 +422,7 @@ async def _message_body(pane: Locator) -> str | None:
         if await expand.count() == 1:
             await expand.click(timeout=6000)
         if not await wait_visible(body, timeout=2500):
-            return None
+            return None, []
 
     element = body.first
     iframe = element.and_(page.locator("iframe"))
@@ -343,14 +432,73 @@ async def _message_body(pane: Locator) -> str | None:
         frame = await handle.content_frame() if handle is not None else None
         if frame is not None and _is_message_frame(frame.url):
             try:
-                text = await frame.locator("body").inner_text(timeout=5000)
+                content = frame.locator("body")
+                text = await content.inner_text(timeout=5000)
+                links = await content.evaluate(_LINKS, timeout=5000)
                 if _is_message_frame(frame.url):
-                    return text.strip()
+                    return text.strip(), links
             except BrowserTimeout:
                 pass
     if await iframe.count():
-        return None
-    return (await element.inner_text(timeout=5000)).strip()
+        return None, []
+    text = (await element.inner_text(timeout=5000)).strip()
+    return text, await element.evaluate(_LINKS, timeout=5000)
+
+
+def _links(found: list[dict]) -> list[OutlookLink]:
+    """Distinct web and mail links, with Outlook's link protection taken off."""
+    links: dict[tuple[str, str | None], OutlookLink] = {}
+    for link in found:
+        url = link["url"]
+        parts = urlsplit(url)
+        if parts.hostname and parts.hostname.endswith(
+            ".safelinks.protection.outlook.com"
+        ):
+            url = (parse_qs(parts.query).get("url") or [url])[0]
+        if urlsplit(url).scheme.lower() not in ("http", "https", "mailto"):
+            continue
+        links.setdefault((url, link["text"]), OutlookLink(text=link["text"], url=url))
+        if len(links) == _MAX_LINKS:
+            break
+    return list(links.values())
+
+
+async def _unfold(page: Page) -> int:
+    """Open the messages Outlook shows folded, and count those that stay folded."""
+    from playwright.async_api import Error as BrowserError
+
+    folded = visible(page.locator(_FOLDED))
+    stuck = 0
+    for _ in range(60):
+        # An item that does not open stays in the list, ahead of the ones not yet tried.
+        if stuck == 3 or await folded.count() <= stuck:
+            break
+        try:
+            item = await folded.nth(stuck).element_handle(timeout=2000)
+        except BrowserError:
+            break
+        try:
+            await item.scroll_into_view_if_needed(timeout=2000)
+            box = await item.bounding_box()
+            if box is None:
+                stuck += 1
+                continue
+            # Clear of the sender's card at the left and any controls at the right.
+            await item.click(
+                position={"x": box["width"] * 0.6, "y": min(box["height"] / 2, 24)},
+                timeout=3000,
+            )
+            opened = await page.wait_for_function(
+                """item => !item.isConnected || item.getAttribute('aria-expanded') === 'true'""",
+                arg=item,
+                timeout=2500,
+            )
+            await opened.dispose()
+        except BrowserError:
+            stuck += 1
+        finally:
+            await item.dispose()
+    return await folded.count()
 
 
 def _is_message_frame(url: str) -> bool:
@@ -372,15 +520,15 @@ async def conversation(
     from playwright.async_api import TimeoutError as BrowserTimeout
 
     await open_conversation(page, message_id)
+    parts = f"{_MESSAGE}, {_AUTOMATIC_REPLY}, {_FOLDED}"
     try:
         rendered = await page.wait_for_function(
-            _THREAD_RENDERED,
-            arg={"thread": _THREAD, "message": _MESSAGE, "reply": _AUTOMATIC_REPLY},
-            timeout=3000,
+            _THREAD_RENDERED, arg={"thread": _THREAD, "parts": parts}, timeout=3000
         )
         await rendered.dispose()
     except BrowserTimeout:
-        pass  # message_count then shows that Outlook displayed fewer than it counts.
+        pass  # undisplayed_messages then says how many Outlook left out.
+    folded = await _unfold(page)
     thread = visible(page.locator(_THREAD))
     stated = (
         await thread.first.get_attribute("aria-label") if await thread.count() else None
@@ -402,59 +550,106 @@ async def conversation(
     stop = min(total, message_offset + message_limit)
     records = []
     attachments: list[str] = []
+    today = date.today()
     for index in range(message_offset, stop):
         pane = panes.nth(index)
-        body = await _message_body(pane)
+        body, links = await _message_body(pane)
         data = await pane.evaluate(
-            """(pane, attachmentOptions) => {
+            """(pane, {attachmentOptions, sizeLine}) => {
                 const text = selector => pane.querySelector(selector)?.innerText?.trim().slice(0, 800) || null;
+                const shown = node => node.getClientRects().length > 0;
                 const buttons = [...pane.querySelectorAll('button[aria-label], [role=button][aria-label], button[title]')]
-                    .filter(button => button.getClientRects().length)
+                    .filter(shown)
                     .map(button => button.getAttribute('aria-label') || button.title);
+                const size = new RegExp(sizeLine, 'i');
                 const options = [...pane.querySelectorAll(attachmentOptions)]
-                    .filter(card => card.getClientRects().length)
-                    .map(card => card.querySelector('[title]')?.getAttribute('title')?.trim())
-                    .filter(Boolean);
+                    .filter(shown)
+                    .map(card => ({
+                        name: card.querySelector('[title]')?.getAttribute('title')?.trim(),
+                        size: card.innerText.split('\\n').map(line => line.trim()).find(line => size.test(line)) || null,
+                    }))
+                    .filter(card => card.name);
+                // Each name on an address line is a button that opens that person's card.
+                const line = prefix => {
+                    const holder = [...pane.querySelectorAll('[aria-label^="' + prefix + ' " i]')]
+                        .find(node => !node.matches('button, [role=button]'));
+                    if (!holder) return [];
+                    const names = [...holder.querySelectorAll('button[aria-label], [role=button][aria-label]')]
+                        .map(node => node.getAttribute('aria-label').trim()).filter(Boolean);
+                    const stated = holder.getAttribute('aria-label').slice(prefix.length).trim();
+                    return (names.length ? names : stated ? [stated] : []).slice(0, 100);
+                };
                 const from = pane.querySelector('[aria-label^="From: " i]')?.getAttribute('aria-label');
                 return {
                     sender: text('[id$="_FROM"]') || (from ? from.slice(6).trim() : null),
+                    to: line('To:'),
+                    cc: line('Cc:'),
                     received: text('[id$="_DATETIME"]'),
                     subject: text('[id$="_SUBJECT"]'),
                     attachment_labels: buttons,
                     attachments: options
                 };
             }""",
-            ATTACHMENT_OPTIONS,
+            {
+                "attachmentOptions": ATTACHMENT_OPTIONS,
+                "sizeLine": _ATTACHMENT_SIZE_LINE,
+            },
         )
         data["automatic_reply"] = bool(await pane.and_(replies).count())
-        attachments.extend(
-            match[1]
+        data["attachments"] = [
+            {"name": match[1]}
             for label in data.pop("attachment_labels")
             if (match := _ATTACHMENT_LABEL.fullmatch(label.strip()))
-        )
-        attachments.extend(data.pop("attachments"))
+        ] + data["attachments"]
+        attachments.extend(entry["name"] for entry in data["attachments"])
         data["subject"] = data["subject"] or subject
         limit = body_offset + body_limit
         records.append(
             OutlookMessageBody(
                 **data,
+                received_at=iso_time(data["received"], today),
                 body=body[body_offset:limit] if body is not None else None,
                 body_length=len(body) if body is not None else None,
                 next_body_offset=limit
                 if body is not None and len(body) > limit
                 else None,
+                links=[] if body_offset else _links(links),
             )
         )
     require_conversation(page, message_id)
+    count = int(counted[1]) if counted else None
     return OutlookConversation(
         message_id=message_id,
         subject=subject,
-        message_count=int(counted[1]) if counted else None,
+        message_count=count,
         messages=records,
+        undisplayed_messages=max((count or 0) - total, folded, 0),
         message_offset=message_offset,
         next_message_offset=stop if stop < total else None,
         attachments=list(dict.fromkeys(attachments)),
     )
+
+
+async def read_again(
+    page: Page,
+    message_id: str,
+    origin: tuple[str, str] | None,
+    first: OutlookConversation,
+    **reading: int,
+) -> OutlookConversation:
+    """Load the mailbox afresh and read once more a conversation displayed only in part.
+
+    Returns whichever reading leaves fewer messages out.
+    """
+    from playwright.async_api import Error as BrowserError
+
+    try:
+        await page.reload(wait_until="domcontentloaded", timeout=20_000)
+        await show_message(page, message_id, origin)
+        again = await conversation(page, message_id, **reading)
+    except (BrowserError, OutlookError):
+        return first
+    return again if again.undisplayed_messages < first.undisplayed_messages else first
 
 
 async def fill_recipients(page: Page, to: list[str]) -> None:

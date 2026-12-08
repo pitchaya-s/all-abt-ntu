@@ -4,11 +4,11 @@
 
 | Command | What it does |
 | --- | --- |
-| [`ntu outlook inbox`](#cmd-outlook-inbox) | List rows in the selected inbox view |
+| [`ntu outlook inbox`](#cmd-outlook-inbox) | List rows in the Focused or Other tab of the Inbox |
 | [`ntu outlook folders`](#cmd-outlook-folders) | List visible mailbox folders |
 | [`ntu outlook messages`](#cmd-outlook-messages) | List rows in a named folder |
-| [`ntu outlook search`](#cmd-outlook-search) | Run an Outlook mailbox search |
-| [`ntu outlook read`](#cmd-outlook-read) | Read rendered email bodies and attachment names in a conversation |
+| [`ntu outlook search`](#cmd-outlook-search) | Search every Outlook folder, or one folder |
+| [`ntu outlook read`](#cmd-outlook-read) | Read every message of a conversation with its body, recipients, attachments and links |
 | [`ntu outlook mark-read`](#cmd-outlook-mark-read) | Mark a selected message or conversation as read |
 | [`ntu outlook mark-unread`](#cmd-outlook-mark-unread) | Mark a selected message or conversation as unread |
 | [`ntu outlook pin`](#cmd-outlook-pin) | Pin a selected message or conversation to the top of its folder |
@@ -23,21 +23,25 @@
 | [`ntu outlook send`](#cmd-outlook-send) | Review and send a plain-text message |
 | [`ntu outlook compose`](#cmd-outlook-compose) | Enter, review, and send a message in one guided command |
 
-Use `--json` (`-j`) for structured output. The `inbox`, `messages`, and `search` commands scroll the current view to collect distinct rows up to `--limit` (`-l`). The range is 1 through 25 and the default is 10. `complete` indicates whether the reader reached the end of the view within that limit. A row can represent a conversation of several messages. `inbox_unread_count` reports the Inbox badge separately when Outlook displays it. Quote folder names and search queries with spaces. Opening a conversation marks it as read.
+Use `--json` (`-j`) for structured output. The `inbox`, `messages`, and `search` commands scroll the current view to collect distinct rows up to `--limit` (`-l`). The range is 1 through 25 and the default is 10. `complete` indicates whether the list ends with the last row returned. When it does not, the command prints a cursor, and the same command with `--cursor` returns the rows that follow. A row can represent a conversation of several messages. `inbox_unread_count` is the Inbox badge, which counts messages and so can be larger than the number of unread rows. Quote folder names and search queries with spaces.
 
-Outlook keeps pinned rows at the top of a folder, above newer mail. Use `--pinned exclude` with `inbox` or `messages` to list the most recent mail without them, or `--pinned only` to list the pinned rows.
+Outlook keeps pinned rows at the top of a folder, above newer mail. Use `--pinned exclude` with `inbox` or `messages` to list the most recent mail without them, or `--pinned only` to list the pinned rows. Use `--filter` with `inbox` or `messages` to apply one of Outlook's own list filters, and `--view other` with `inbox` to list the Other tab. `search` covers every folder unless `--folder` names one.
 
 ```sh
 ntu outlook inbox --limit 5 --pinned exclude
+ntu outlook inbox --filter unread --limit 25
+ntu outlook inbox --limit 25 --cursor 'NEXT_CURSOR'
 ntu outlook messages "Sent Items" --json
-ntu outlook search "meeting notes"
+ntu outlook search "meeting notes" --folder Inbox
 ```
 
 A separate command finds a message by its ID when the message is in the Inbox. To read or act on a message from another folder or from a search, list it and use it in one [`ntu outlook shell`](workspace.md#cmd-outlook-shell) session, which remembers where each listed message came from.
 
 ## Read a full email
 
-`read` displays up to 10 messages per call with up to 30,000 characters per body by default. Use `--message-offset` with `next_message_offset` to continue a thread. To continue one message's body, use `--message-limit 1`, select that message with `--message-offset`, and pass its `next_body_offset` as `--body-offset`. You can also use `--body-limit` to request a smaller portion. The result includes each rendered `body`, its `body_length`, and attachment names exposed by the reading pane. `message_count` is the number of messages Outlook counts in the conversation, automatic replies included.
+`read` displays up to 10 messages per call with up to 30,000 characters per body by default. Use `--message-offset` with `next_message_offset` to continue a thread. To continue one message's body, use `--message-limit 1`, select that message with `--message-offset`, and pass its `next_body_offset` as `--body-offset`. You can also use `--body-limit` to request a smaller portion. The result includes each rendered `body`, its `body_length`, the names on its To and Cc lines, its attachments, and where its links lead. `message_count` is the number of messages Outlook counts in the conversation, automatic replies included. `undisplayed_messages` above 0 means Outlook did not display that many of them, so the result is partial.
+
+An unread message stays unread after `read`. Add `--mark-read` to mark it as read.
 
 ```sh
 ntu outlook read MESSAGE_ID --message-limit 1 --json
@@ -55,24 +59,28 @@ Use the Outlook workspace for folder management, categories, flags, rules, draft
 <a id="cmd-outlook-inbox"></a>
 ### `ntu outlook inbox`
 
-Collect rows from the selected inbox view. Copy a row's `message_id` to read the message or run a mail action.
+Collect rows from the Focused or Other tab of the Inbox. Copy a row's `message_id` to read the message or run a mail action.
 
 #### Usage
 
 ```sh
 ntu outlook inbox --limit 5
 ntu outlook inbox --pinned only --json
+ntu outlook inbox --view other --filter unread
 ```
 
 #### Arguments and options
 
 - `--limit`, `-l` — Maximum distinct rows to return. Range 1 through 25. Default `10`.
 - `--pinned` — `include` keeps pinned rows, `exclude` leaves them out, and `only` lists just them. Default `include`.
+- `--filter` — One of Outlook's own list filters: `unread`, `flagged`, `to_me`, `has_files`, or `mentions_me`. Default `all`.
+- `--view` — Inbox tab to list, `focused` or `other`. Default `focused`.
+- `--cursor` — Cursor printed by the previous listing, to get the rows that follow. Quote it.
 - `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
 
 #### Result
 
-The result includes `view`, `folder`, `messages`, `complete`, `total_in_view`, and `inbox_unread_count`. The total counts result rows when Outlook exposes a reliable count. Each row has its sender or recipients, subject, time, preview, and its unread, pinned, flagged, and attachment states.
+The result includes `view`, `folder`, `filter`, `messages`, `complete`, `next_cursor`, `total_in_view`, and `inbox_unread_count`. The total counts result rows when Outlook exposes a reliable count. Each row has its sender or recipients, subject, time, preview, and its unread, pinned, flagged, and attachment states. `received_at` is the row's time in ISO 8601 form.
 
 [Related MCP fields](../mcp/mail.md#outlook_list_inbox)
 
@@ -114,48 +122,54 @@ ntu outlook messages "Deleted Items/Projects"
 - `FOLDER` — **Required.** Name or path of one Outlook folder. Quote values containing spaces.
 - `--limit`, `-l` — Maximum distinct rows to return. Range 1 through 25. Default `10`.
 - `--pinned` — `include` keeps pinned rows, `exclude` leaves them out, and `only` lists just them. Default `include`.
+- `--filter` — One of Outlook's own list filters: `unread`, `flagged`, `to_me`, `has_files`, or `mentions_me`. Default `all`.
+- `--cursor` — Cursor printed by the previous listing, to get the rows that follow. Quote it.
 - `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
 
 #### Result
 
-The result names the `folder` it read. The `messages` array contains the sender or recipients, subject, time, preview, read state, and `message_id` when available.
+The result names the `folder` it read and the `filter` it applied. The `messages` array contains the sender or recipients, subject, time, preview, read state, and `message_id` when available. `next_cursor` is set when the list continues.
 
 [Related MCP fields](../mcp/mail.md#outlook_list_messages)
 
 <a id="cmd-outlook-search"></a>
 ### `ntu outlook search`
 
-Submit a native Outlook query and collect rows from its results view. A verified no-match search returns an empty list with `complete` set to `true`. Use `ntu outlook read` with a returned ID to retrieve the rendered message.
+Submit a native Outlook query and collect rows from its results view. The search covers every folder unless `--folder` names one. A verified no-match search returns an empty list with `complete` set to `true`. Use `ntu outlook read` with a returned ID to retrieve the rendered message.
 
 #### Usage
 
 ```sh
 ntu outlook search "meeting notes" --limit 5
+ntu outlook search "isread:no" --folder Inbox --json
 ```
 
 #### Arguments and options
 
 - `QUERY` — **Required.** Outlook search query. Quote values containing spaces.
 - `--limit`, `-l` — Maximum distinct rows to return. Range 1 through 25. Default `10`.
+- `--folder` — Name or path of the one folder to search. Every folder is searched without it.
+- `--cursor` — Cursor printed by the previous listing, to get the rows that follow. Quote it.
 - `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
 
 #### Result
 
-The result contains `messages`, `complete`, and `total_in_view` when Outlook provides a reliable row count.
+The result contains `messages`, `complete`, `next_cursor`, and the `folder` searched. `total_in_view` is set once the last results are reached, because Outlook counts only the results it has loaded.
 
 [Related MCP fields](../mcp/mail.md#outlook_search_messages)
 
 <a id="cmd-outlook-read"></a>
 ### `ntu outlook read`
 
-Open a message or conversation from a listing. Outlook may mark it as read when it opens. Use the continuation offsets to retrieve the rest of a long body or conversation.
+Open a message or conversation from a listing and read every message in it. An unread message stays unread unless `--mark-read` is given. Use the continuation offsets to retrieve the rest of a long body or conversation.
 
-Confirm the action in an interactive terminal.
+With `--mark-read`, confirm the action in an interactive terminal.
 
 #### Usage
 
 ```sh
 ntu outlook read MESSAGE_ID --message-limit 1 --json
+ntu outlook read MESSAGE_ID --mark-read
 ```
 
 #### Arguments and options
@@ -166,10 +180,11 @@ ntu outlook read MESSAGE_ID --message-limit 1 --json
 - `--message-limit` — Maximum messages to return from the conversation. Range 1 through 30. Default `10`.
 - `--body-offset` — Zero-based character offset applied to each returned body. Use one message per call when continuing a single body. Minimum 0. Default `0`.
 - `--body-limit` — Maximum characters returned for each message body. Range 1 through 30,000. Default `30000`.
+- `--mark-read` — Mark the message as read. Without it, an unread message is left unread.
 
 #### Result
 
-The result includes `message_id`, `subject`, `message_count`, `messages`, and `attachments`. Each message can include `body`, `body_length`, and `next_body_offset`. The conversation includes `message_offset` and `next_message_offset`.
+The result includes `message_id`, `subject`, `message_count`, `undisplayed_messages`, `messages`, `attachments`, and `unread`. Each message can include `sender`, `to`, `cc`, `received_at`, `body`, `body_length`, `next_body_offset`, `attachments`, and `links`. The conversation includes `message_offset` and `next_message_offset`.
 
 [Related MCP fields](../mcp/mail.md#outlook_read_message)
 

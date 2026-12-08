@@ -15,6 +15,7 @@ These types define nested tool inputs and results. The Required column reflects 
 | `recipients` | `string` or `null` | No | Who the message is addressed to, for sent mail and drafts. Default `null`. |
 | `subject` | `string` or `null` | No | Subject shown on the row. Default `null`. |
 | `received` | `string` or `null` | No | When the message was received or sent, as Outlook states it. A full date and time for most rows, such as `Mon 12/7/2026 9:42 PM`, and the short date Outlook shows for a pinned row. Default `null`. |
+| `received_at` | `string` or `null` | No | `received` as an ISO 8601 date, with the time when Outlook states one, such as `2026-12-07T21:42`. It is in the mailbox's own time zone and has no offset. Null when Outlook does not state the full date. Default `null`. |
 | `preview` | `string` or `null` | No | Preview snippet from the message list. Default `null`. |
 | `unread` | `boolean` or `null` | No | Read state if Outlook exposes it. Default `null`. |
 | `pinned` | `boolean` or `null` | No | Whether the row is pinned to the top of its folder. Default `null`. |
@@ -36,6 +37,14 @@ These types define nested tool inputs and results. The Required column reflects 
 | `value` | `string` | No | Text, key, option label, or local file path used by the action. Default `""`. Maximum 30,000 characters. |
 
 Copy the role and name from the current Outlook page. The workspace reference shows which values to supply for each action kind. [Workspace actions](workspace.md#action-values)
+
+<a id="mcp-type-outlookattachment"></a>
+## `OutlookAttachment`
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `name` | `string` | Yes | File name, as `outlook_download_attachment` expects it. |
+| `size` | `string` or `null` | No | Size as Outlook states it, such as `345 KB`. Default `null`. |
 
 <a id="mcp-type-outlookcontact"></a>
 ## `OutlookContact`
@@ -94,15 +103,28 @@ For appointment writes, use the start and end time zones shown by Outlook. [Cale
 | `item_count` | `integer` or `null` | No | Messages in the folder. A listing row can be a conversation of several. Default `null`. |
 | `unread_count` | `integer` or `null` | No | Unread messages in the folder. Default `null`. |
 
+<a id="mcp-type-outlooklink"></a>
+## `OutlookLink`
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `text` | `string` or `null` | No | Text of the link, or the description of its image. Default `null`. |
+| `url` | `string` | Yes | Web or mail address the link leads to, with Outlook's link protection removed. |
+
 <a id="mcp-type-outlookmessagebody"></a>
 ## `OutlookMessageBody`
 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
 | `sender` | `string` or `null` | No | Sender shown in the reading pane. Default `null`. |
+| `to` | Array of `string` | No | Names on the To line, as displayed. Outlook shows names here and not addresses. |
+| `cc` | Array of `string` | No | Names on the Cc line, as displayed. |
 | `received` | `string` or `null` | No | Visible time or date label. Default `null`. |
+| `received_at` | `string` or `null` | No | `received` as an ISO 8601 date and time in the mailbox's own time zone, without an offset. Default `null`. |
 | `subject` | `string` or `null` | No | Message subject or conversation subject. Default `null`. |
 | `body` | `string` or `null` | No | Requested portion of the rendered plain-text body. Null means unavailable. Default `null`. |
 | `body_length` | `integer` or `null` | No | Total rendered character count before slicing. Default `null`. |
 | `next_body_offset` | `integer` or `null` | No | Character offset for the next portion. Null ends this body. Default `null`. |
 | `automatic_reply` | `boolean` | No | Whether this entry is an automatic reply, such as an out-of-office notice. Default `false`. |
+| `attachments` | Array of [`OutlookAttachment`](#mcp-type-outlookattachment) | No | Files attached to this message. |
+| `links` | Array of [`OutlookLink`](#mcp-type-outlooklink) | No | Where the body's links lead, up to 40, each listed once. Returned with the first part of a body, when `body_offset` is 0. |

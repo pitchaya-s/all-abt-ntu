@@ -11,6 +11,10 @@ ThreadLimit = Annotated[int, Field(ge=1, le=30)]
 BodyLimit = Annotated[int, Field(ge=1, le=30_000)]
 WorkspaceLimit = Annotated[int, Field(ge=1, le=300)]
 PinnedFilter = Literal["include", "exclude", "only"]
+# The choices in Outlook's own Filter menu above a message list.
+ListFilter = Literal["all", "unread", "flagged", "to_me", "has_files", "mentions_me"]
+InboxTab = Literal["focused", "other"]
+ListCursor = Annotated[str, Field(min_length=1, max_length=600)]
 MessageID = Annotated[
     str, Field(min_length=8, max_length=512, pattern=r"^[A-Za-z0-9_+=/-]+$")
 ]
@@ -40,6 +44,13 @@ class InboxMessage(BaseModel):
         default=None,
         description="When the message was received or sent, as Outlook states it.",
     )
+    received_at: str | None = Field(
+        default=None,
+        description=(
+            "received as an ISO 8601 date, with the time when Outlook states one, in the "
+            "mailbox's own time zone. Null when Outlook does not state the full date."
+        ),
+    )
     preview: str | None = None
     unread: bool | None = None
     pinned: bool | None = None
@@ -59,15 +70,29 @@ class InboxSnapshot(BaseModel):
         default=None, description="The folder the rows were read from."
     )
     messages: list[InboxMessage]
+    filter: ListFilter = "all"
     total_in_view: int | None = Field(
         default=None,
-        description="Rows Outlook counts in the whole list, before any pinned filter.",
+        description=(
+            "Rows Outlook counts in the whole list, before any pinned filter. "
+            "Null when Outlook does not state it, as for search results that continue."
+        ),
     )
     complete: bool = Field(
         default=False,
-        description="Whether messages holds every row that matches. False means the list continues past the limit.",
+        description="Whether the list ends with the last row in messages. False means it continues.",
     )
-    inbox_unread_count: int | None = None
+    next_cursor: str | None = Field(
+        default=None,
+        description="Pass as cursor, with the other arguments unchanged, to get the rows that follow.",
+    )
+    inbox_unread_count: int | None = Field(
+        default=None,
+        description=(
+            "Unread messages in the Inbox, from its badge. A row can be a conversation "
+            "that holds several of them."
+        ),
+    )
 
 
 class OutlookFolder(BaseModel):
@@ -87,14 +112,39 @@ class OutlookFolders(BaseModel):
     folders: list[OutlookFolder]
 
 
+class OutlookAttachment(BaseModel):
+    name: str
+    size: str | None = Field(default=None, description="As Outlook states it.")
+
+
+class OutlookLink(BaseModel):
+    text: str | None = None
+    url: str
+
+
 class OutlookMessageBody(BaseModel):
     sender: str | None = None
+    to: list[str] = Field(
+        default_factory=list, description="The names on the To line, as displayed."
+    )
+    cc: list[str] = Field(
+        default_factory=list, description="The names on the Cc line, as displayed."
+    )
     received: str | None = None
+    received_at: str | None = Field(
+        default=None,
+        description="received as an ISO 8601 date and time in the mailbox's own time zone.",
+    )
     subject: str | None = None
     body: str | None = None
     body_length: int | None = None
     next_body_offset: int | None = None
     automatic_reply: bool = False
+    attachments: list[OutlookAttachment] = Field(default_factory=list)
+    links: list[OutlookLink] = Field(
+        default_factory=list,
+        description="Where the body's links lead. Returned with the first part of a body.",
+    )
 
 
 class OutlookConversation(BaseModel):
@@ -105,9 +155,20 @@ class OutlookConversation(BaseModel):
         description="Messages Outlook counts in the conversation, automatic replies included.",
     )
     messages: list[OutlookMessageBody]
+    undisplayed_messages: int = Field(
+        default=0,
+        description=(
+            "Messages Outlook counts in the conversation but did not display, so they "
+            "are missing here. Read the conversation again when this is above 0."
+        ),
+    )
     attachments: list[str] = Field(default_factory=list)
     message_offset: int = 0
     next_message_offset: int | None = None
+    unread: bool | None = Field(
+        default=None,
+        description="Whether the conversation is unread after this call. Null when Outlook did not show it.",
+    )
 
 
 class OutlookSendResult(BaseModel):

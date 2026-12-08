@@ -12,7 +12,7 @@ import typer
 from typer.testing import CliRunner
 
 from all_abt_ntu.cli.cli import create_app
-from all_abt_ntu.cli.commands.outlook import compose, create_event
+from all_abt_ntu.cli.commands.outlook import _inbox_table, compose, create_event
 from all_abt_ntu.services.outlook.models import OutlookEvent, OutlookEventPreview
 from all_abt_ntu.services.outlook.browser.session import OutlookError
 
@@ -124,7 +124,90 @@ class OutlookWorkflowTests(unittest.TestCase):
                         "body_limit": 30000,
                     },
                     True,
+                ),
+            ),
+            (
+                # Marking the message changes the mailbox, so it is reported as an action.
+                ["read", "fixture1234", "--mark-read"],
+                call(
+                    "read_message",
+                    {
+                        "message_id": "fixture1234",
+                        "message_offset": 0,
+                        "message_limit": 10,
+                        "body_offset": 0,
+                        "body_limit": 30000,
+                        "mark_read": True,
+                    },
+                    True,
                     side_effect=True,
+                ),
+            ),
+            (
+                ["inbox", "--limit", "25"],
+                call(
+                    "list_inbox",
+                    {"limit": 25, "pinned": "include"},
+                    True,
+                    presenter=_inbox_table,
+                ),
+            ),
+            (
+                [
+                    "inbox",
+                    "--filter",
+                    "unread",
+                    "--view",
+                    "other",
+                    "--pinned",
+                    "exclude",
+                    "--cursor",
+                    "12|32|conversation:fixture1234",
+                ],
+                call(
+                    "list_inbox",
+                    {
+                        "limit": 10,
+                        "pinned": "exclude",
+                        "filter": "unread",
+                        "view": "other",
+                        "cursor": "12|32|conversation:fixture1234",
+                    },
+                    True,
+                    presenter=_inbox_table,
+                ),
+            ),
+            (
+                ["messages", "Archive", "--filter", "has_files", "--cursor", "1||x"],
+                call(
+                    "list_messages",
+                    {
+                        "folder": "Archive",
+                        "limit": 10,
+                        "pinned": "include",
+                        "filter": "has_files",
+                        "cursor": "1||x",
+                    },
+                    True,
+                    presenter=_inbox_table,
+                ),
+            ),
+            (
+                ["search", "isread:no", "--folder", "Inbox", "--limit", "5"],
+                call(
+                    "search_messages",
+                    {"query": "isread:no", "limit": 5, "folder": "Inbox"},
+                    True,
+                    presenter=_inbox_table,
+                ),
+            ),
+            (
+                ["search", "isread:no"],
+                call(
+                    "search_messages",
+                    {"query": "isread:no", "limit": 10},
+                    True,
+                    presenter=_inbox_table,
                 ),
             ),
             (

@@ -1,5 +1,6 @@
 """Exercise the Outlook MCP operations through an intercepted Chromium session."""
 
+import asyncio
 from contextlib import asynccontextmanager
 from html import escape
 import os
@@ -18,8 +19,13 @@ SEARCH = """
 <button>New mail</button>
 <div role="treeitem" aria-label="Inbox folder, 17 unread messages" aria-selected="true">Inbox</div>
 <div role="search">
+  <button id="searchScopeButtonId" onclick="scopeMenu.hidden = false">Archive</button>
   <input role="combobox" aria-label="Search for email" aria-expanded="false">
   <button id="submit-search" hidden onclick="submitQuery()">Search</button>
+</div>
+<div id="scope-menu" role="menu" hidden>
+  <div role="menuitemradio" onclick="setScope('All folders')">All folders</div>
+  <div role="menuitemradio" onclick="setScope('Current folder')">Current folder</div>
 </div>
 <button id="exit" hidden onclick="showInbox()">Exit search</button>
 <div id="read-menu" role="menu" hidden>
@@ -33,6 +39,13 @@ const searchBox = document.querySelector('input');
 const searchButton = document.querySelector('#submit-search');
 const exit = document.querySelector('#exit');
 const menu = document.querySelector('#read-menu');
+const scopeMenu = document.querySelector('#scope-menu');
+const scopeButton = document.querySelector('#searchScopeButtonId');
+// Outlook searches only the open folder unless the Inbox is open.
+function setScope(name) {
+  scopeButton.innerText = name === 'Current folder' ? 'Inbox' : name;
+  scopeMenu.hidden = true;
+}
 const read = new Set();
 let target;
 let mount;
@@ -71,7 +84,8 @@ function showResults() {
     '<div style="position:relative;height:650px"></div></div></div>';
   const scroller = view.querySelector('[data-testid="virtuoso-scroller"]');
   const content = scroller.firstElementChild;
-  const ids = [0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  const ids = scopeButton.innerText === 'All folders' ? [0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] :
+    scopeButton.innerText === 'Inbox' ? [0, 1, 2] : [];
   mount = () => {
     const offset = Math.floor(scroller.scrollTop / 50);
     content.innerHTML = ids.slice(offset, offset + 4).map((id, index) =>
@@ -112,7 +126,8 @@ showInbox();
 MAILBOX = r"""
 <button>New mail</button>
 <div id="tree"></div>
-<div id="view"></div>
+<div id="view" data-app-section="MessageList"></div>
+<div id="filter-menu"></div>
 <div id="reader"></div>
 <script>
 const pad = ' \u034f \u200c \u034f \u200c';
@@ -127,21 +142,37 @@ const boxes = {
       n === 0 ? {unread: true, attachments: true} : n === 1 ? {messages: 3, reply: 2} :
       n === 2 ? {messages: 2, stated: 3} : {}))]},
   sentitems: {title: 'Sent Items - 2 items (0 unread)', rows: [
-    mail('sent-0001', {email: null, who: 'Dr Recipient; Ms Other', messages: 2})]},
+    mail('sent-0001', {email: null, who: 'Dr Recipient; Ms Other', messages: 2}),
+    mail('sent-0002', {email: null, who: 'Dr Recipient', messages: 4, folded: [1, 2, 3]})]},
   projects: {title: 'Projects - 0 items', rows: []},
-  deleteditems: {title: 'Deleted Items - 3 items (1 unread)', rows: [mail('deleted-0001')]},
+  deleteditems: {title: 'Deleted Items - 3 items (1 unread)', rows: [
+    mail('deleted-0001'), mail('deleted-0002', {messages: 3, stuck: true}),
+    mail('deleted-0003', {messages: 3, folded: [1, 2], jammed: true})]},
   oldprojects: {title: 'Projects', level: 3, rows: [mail('removed-0001')]},
   archive: {title: 'Archive - 5 items (0 unread)', rows: [
-    mail('archive-0001', {messages: 6}), mail('archive-0002')]},
+    mail('archive-0001', {messages: 6}), mail('archive-0002', {rich: true})]},
 };
+// The Inbox is split in two tabs. A filter applies to the tab on screen.
+boxes.inbox.other = [mail('other-0001', {unread: true, atOnce: true}), mail('other-0002'),
+  mail('other-0003', {unread: true})];
+const filters = {all: 'All', unread: 'Unread', flagged: 'Flagged', has_files: 'Has files'};
 const tree = document.querySelector('#tree');
 const view = document.querySelector('#view');
 const reader = document.querySelector('#reader');
+const filterMenu = document.querySelector('#filter-menu');
+const reloaded = performance.getEntriesByType('navigation')[0]?.type === 'reload';
 let current = 'inbox';
+let tab = 'focused';
+let filter = 'all';
+let selected = null;
 let loaded = 0;
 let loading = false;
-const ordered = () => [...boxes[current].rows.filter(row => row.pinned),
-  ...boxes[current].rows.filter(row => !row.pinned)];
+const source = () => current === 'inbox' && tab === 'other' ? boxes.inbox.other : boxes[current].rows;
+const matches = row => filter === 'all' || (filter === 'unread' && row.unread) ||
+  (filter === 'flagged' && row.flagged) || (filter === 'has_files' && row.attachments);
+const ordered = () => [...source().filter(matches).filter(row => row.pinned),
+  ...source().filter(matches).filter(row => !row.pinned)];
+const find = id => Object.values(boxes).flatMap(box => [...box.rows, ...(box.other || [])]).find(row => row.id === id);
 
 function showTree() {
   tree.innerHTML = '<div role="treeitem" aria-level="1">Favorites</div>' +
@@ -152,15 +183,43 @@ function showTree() {
 }
 function openFolder(key) {
   current = key;
+  tab = 'focused';
+  filter = 'all';
   showTree();
   history.replaceState(null, '', '/mail/0/' + key + '/');
-  reader.innerHTML = '';
+  closeReader();
   setTimeout(showList, 80);
+}
+function openTab(name) {
+  tab = name;
+  filter = 'all';
+  setTimeout(showList, 80);
+}
+// The filter's button names the filter in use and then turns it off.
+function filterButton() {
+  if (filter !== 'all') return setFilter('all');
+  filterMenu.innerHTML = '<div role="menu">' + Object.entries(filters).map(([key, name]) =>
+    '<div role="menuitemradio" aria-checked="' + (key === filter) + '" onclick="setFilter(\'' + key +
+    '\')"><i aria-hidden="true">#</i> ' + name + '</div>').join('') + '</div>';
+}
+function setFilter(name) {
+  filterMenu.innerHTML = '';
+  setTimeout(() => { filter = name; showList(); }, 150);
 }
 function showList() {
   loaded = Math.min(ordered().length, 10);
-  if (!loaded) { view.innerHTML = '<span>Nothing in folder</span>'; return; }
-  view.innerHTML = '<div role="listbox" aria-label="Message list">' +
+  const tabs = current !== 'inbox' ? '' : ['focused', 'other'].map(name => '<button role="tab" aria-selected="' +
+    (name === tab) + '" onclick="openTab(\'' + name + '\')">' + name[0].toUpperCase() + name.slice(1) + '</button>').join('');
+  const header = '<div>' + tabs + '<button aria-haspopup="menu" aria-label="' +
+    (filter === 'all' ? 'Filter' : filters[filter]) + '" onclick="filterButton()"></button>' +
+    '<button aria-haspopup="menu" aria-label="Sorted: By Date"></button></div>';
+  if (!loaded) {
+    view.innerHTML = header + (filter === 'all' ? '<span>Nothing in folder</span>' :
+      '<span>No ' + filters[filter].toLowerCase() + ' messages</span>' +
+      '<button onclick="setFilter(\'all\')">Clear filter</button>');
+    return;
+  }
+  view.innerHTML = header + '<div role="listbox" aria-label="Message list">' +
     '<div data-testid="virtuoso-scroller" style="height:400px;overflow-y:auto">' +
     '<div style="position:relative"></div></div></div>';
   view.querySelector('[data-testid="virtuoso-scroller"]').addEventListener('scroll', () => setTimeout(mount, 30));
@@ -188,7 +247,7 @@ function rowHtml(item, position) {
     '" style="visibility:hidden;position:absolute;top:2px;width:20px;height:20px;right:' + at +
     'px" onclick="event.stopPropagation();' + (action || '') + '"></button>';
   return '<div role="option" data-convid="' + item.id + '" aria-setsize="' + (position ? 0 : ordered().length) +
-    '" aria-label="' + label + '" style="position:absolute;width:100%;height:100px;overflow:hidden;top:' +
+    '" aria-selected="' + (item.id === selected) + '" aria-label="' + label + '" style="position:absolute;width:100%;height:100px;overflow:hidden;top:' +
     position * 100 + 'px" onclick="openMessage(\'' + item.id + '\')" onmouseenter="reveal(this)">' +
     (item.pinned ? '' : '<div>' + item.who.split(' ').map(word => word[0]).join('').slice(0, 2) + '</div>') +
     '<div><span' + (item.email ? ' title="' + item.email + '"' : '') + '>' + item.who + '</span></div>' +
@@ -205,30 +264,73 @@ function reveal(row) {
   setTimeout(() => row.querySelectorAll('button').forEach(button => { button.style.visibility = 'visible'; }), 200);
 }
 function toggle(id, state) {
-  const item = boxes[current].rows.find(row => row.id === id);
+  const item = find(id);
   item[state] = !item[state];
   mount();
 }
+function closeReader() {
+  reader.innerHTML = '';
+  selected = null;
+}
+function pane(item, number) {
+  const rich = !item.rich ? '' :
+    '<div role="presentation" aria-label="To: Dr Recipient; Other, Ms"><span>To:</span>' +
+    '<span role="button" aria-label="Dr Recipient">Dr Recipient</span>' +
+    '<span role="button" aria-label="Other, Ms">Other, Ms</span></div>' +
+    '<div role="presentation" aria-label="Cc: Team List"><span>Cc:</span>' +
+    '<span role="button" aria-label="Team List">Team List</span></div>' +
+    '<div role="listbox" aria-label="file attachments"><div role="option" aria-label="notes.pdf Open">' +
+    '<div title="notes.pdf">notes.pdf</div><div>345 KB</div></div></div>';
+  const links = !item.rich ? '' : ' <a href="https://forms.example.invalid/register">Register here</a>' +
+    ' <a href="https://apc01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fwww.example.invalid%2Fa%3Fb%3D1&data=x">' +
+    '<img alt="Campus map"></a> <a href="javascript:void(0)">Skip</a>' +
+    ' <a href="https://forms.example.invalid/register">Register here</a>';
+  return '<div><div aria-label="Email message">' +
+    '<span id="MSG_' + number + '_FROM">' + (number === item.messages ? item.who : 'Earlier sender ' + number) +
+    '</span> <span id="MSG_' + number + '_DATETIME">Mon 12/7/2026 9:0' + number + ' AM</span>' + rich +
+    '<div aria-label="Message body">Body ' + number + ' of ' + item.id + links + '</div></div></div>';
+}
+// A folded message shows a summary line until it is clicked.
+function unfold(node, id, number) {
+  const item = find(id);
+  if (item.jammed && number === 2) return;
+  node.setAttribute('aria-expanded', 'true');
+  node.onclick = null;
+  node.innerHTML = pane(item, number);
+}
 function openMessage(id) {
-  const item = boxes[current].rows.find(row => row.id === id);
+  const item = find(id);
   history.replaceState(null, '', '/mail/0/' + current + '/id/' + id);
-  item.unread = false;
+  // This mailbox marks a message as read when another one is selected.
+  if (selected && selected !== id) find(selected).unread = false;
+  if (item.atOnce) item.unread = false;
+  selected = id;
+  mount();
   reader.innerHTML = '<div id="CONV_' + id + '_SUBJECT">' + item.subject + '</div>' +
     '<div data-app-section="ConversationContainer" aria-label="' +
     (item.stated || item.messages + (item.reply ? 1 : 0)) + ' messages"><div></div></div>';
   const items = reader.querySelector('[data-app-section] > div');
   for (let number = 1; number <= item.messages; number++) setTimeout(() => {
     if (!items.isConnected) return;
-    items.insertAdjacentHTML('beforeend', '<div aria-expanded="true"><div><div aria-label="Email message">' +
-      '<span id="MSG_' + number + '_FROM">' + (number === item.messages ? item.who : 'Earlier sender ' + number) +
-      '</span> <span id="MSG_' + number + '_DATETIME">Mon 12/7/2026 9:0' + number + ' AM</span>' +
-      '<div aria-label="Message body">Body ' + number + ' of ' + id + '</div></div></div>' +
+    // Outlook can show the message of the row alone, until the mailbox is loaded again.
+    if (item.stuck && !reloaded && number !== item.messages) return;
+    if ((item.folded || []).includes(number)) {
+      items.insertAdjacentHTML('beforeend', '<div><div aria-expanded="false" onclick="unfold(this, \'' + id +
+        '\', ' + number + ')"><div>Earlier sender ' + number + ' - summary</div></div></div>');
+      return;
+    }
+    items.insertAdjacentHTML('beforeend', '<div><div aria-expanded="true">' + pane(item, number) +
       (item.reply === number ? '<div><div><span>Away Person</span>' +
         '<button aria-label="Delete automatic replies"></button></div>' +
         '<div><span role="button" aria-label="From: Away Person" hidden></span>' +
-        '<div aria-label="Message body">I am away until Monday.</div></div></div>' : '') + '</div>');
+        '<div aria-label="Message body">I am away until Monday.</div></div></div>' : '') + '</div></div>');
   }, 120 * number);
 }
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  closeReader();
+  mount();
+});
 // Outlook opens a link to a message only when the message is near the top of its folder.
 const link = location.pathname.match(/^\/mail\/0\/([a-z]+)\/id\/(.+)$/);
 if (link && boxes[link[1]]) current = link[1];
@@ -422,14 +524,15 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
                 page = await context.new_page()
                 await page.goto("https://outlook.cloud.microsoft/mail/0/")
                 workspace = OutlookBrowser(page)
+                session = application.ntu_application.outlook_session
 
                 @asynccontextmanager
                 async def operation():
-                    yield workspace
+                    # The session lets one operation use the browser at a time.
+                    async with session._lock:
+                        yield workspace
 
-                with patch.object(
-                    application.ntu_application.outlook_session, "operation", operation
-                ):
+                with patch.object(session, "operation", operation):
                     async with Client(application) as client:
                         yield client
             finally:
@@ -449,8 +552,8 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
         pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
         async with self.connect(pages) as client:
             inbox = await self.invoke(client, "list_inbox", limit=5)
-            self.assertEqual((inbox["view"], inbox["folder"]), ("inbox", "Inbox"))
-            self.assertEqual(inbox["total_in_view"], 32)
+            self.assertEqual((inbox["view"], inbox["folder"]), ("focused", "Inbox"))
+            self.assertEqual((inbox["filter"], inbox["total_in_view"]), ("all", 32))
             self.assertEqual(inbox["inbox_unread_count"], 1)
             pinned, thread, unread = (inbox["messages"][index] for index in (0, 1, 2))
             # A pinned row displays two lines. Its date and preview are in its label.
@@ -485,6 +588,7 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
                     "recipients": None,
                     "subject": "Subject inbox-0002",
                     "received": "Mon 12/7/2026 9:42 PM",
+                    "received_at": "2026-12-07T21:42",
                     "preview": "Preview of inbox-0002",
                     "unread": True,
                     "pinned": False,
@@ -658,6 +762,319 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
             short = await self.invoke(client, "read_message", message_id="inbox-0004")
             self.assertEqual(short["message_count"], 3)
             self.assertEqual(len(short["messages"]), 2)
+            self.assertEqual(short["undisplayed_messages"], 1)
+            self.assertEqual(thread["undisplayed_messages"], 0)
+
+    async def test_folded_messages_are_opened_and_missing_ones_are_counted(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+            bodies = lambda result: [m["body"] for m in result["messages"]]
+            await self.invoke(client, "list_messages", folder="Sent Items")
+            # Outlook shows only the newest message of this conversation open.
+            folded = await self.invoke(client, "read_message", message_id="sent-0002")
+            self.assertEqual(
+                bodies(folded), [f"Body {n} of sent-0002" for n in range(1, 5)]
+            )
+            self.assertEqual(
+                (folded["message_count"], folded["undisplayed_messages"]), (4, 0)
+            )
+
+            await self.invoke(client, "list_messages", folder="Deleted Items")
+            # Outlook shows this one's last message alone until the mailbox is loaded again.
+            partial = await self.invoke(
+                client, "read_message", message_id="deleted-0002"
+            )
+            self.assertEqual(
+                bodies(partial), [f"Body {n} of deleted-0002" for n in range(1, 4)]
+            )
+            self.assertEqual(partial["undisplayed_messages"], 0)
+
+            # A message that stays folded is reported and is not passed off as read.
+            jammed = await self.invoke(
+                client, "read_message", message_id="deleted-0003"
+            )
+            self.assertEqual(
+                bodies(jammed), ["Body 1 of deleted-0003", "Body 3 of deleted-0003"]
+            )
+            self.assertEqual(
+                (jammed["message_count"], jammed["undisplayed_messages"]), (3, 1)
+            )
+
+    async def test_a_message_names_its_recipients_files_and_links(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+            await self.invoke(client, "list_messages", folder="Archive")
+            result = await self.invoke(
+                client, "read_message", message_id="archive-0002"
+            )
+            message = result["messages"][0]
+            self.assertEqual(message["to"], ["Dr Recipient", "Other, Ms"])
+            self.assertEqual(message["cc"], ["Team List"])
+            self.assertEqual(
+                (message["received"], message["received_at"]),
+                ("Mon 12/7/2026 9:01 AM", "2026-12-07T09:01"),
+            )
+            self.assertEqual(
+                message["attachments"], [{"name": "notes.pdf", "size": "345 KB"}]
+            )
+            self.assertEqual(result["attachments"], ["notes.pdf"])
+            # Outlook's link protection is taken off, a repeated link is listed once,
+            # and a link that runs a script is left out.
+            self.assertEqual(
+                message["links"],
+                [
+                    {
+                        "text": "Register here",
+                        "url": "https://forms.example.invalid/register",
+                    },
+                    {"text": "Campus map", "url": "https://www.example.invalid/a?b=1"},
+                ],
+            )
+            later = await self.invoke(
+                client, "read_message", message_id="archive-0002", body_offset=5
+            )
+            self.assertEqual(later["messages"][0]["links"], [])
+            plain = await self.invoke(client, "read_message", message_id="archive-0001")
+            self.assertEqual(
+                [(m["to"], m["cc"], m["links"]) for m in plain["messages"]],
+                [([], [], [])] * 6,
+            )
+
+    async def test_reading_leaves_an_unread_message_unread(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+
+            async def unread(view="focused"):
+                listing = await self.invoke(client, "list_inbox", limit=10, view=view)
+                return [
+                    row["message_id"] for row in listing["messages"] if row["unread"]
+                ]
+
+            self.assertEqual(await unread(), ["inbox-0002"])
+            first = await self.invoke(client, "read_message", message_id="inbox-0002")
+            self.assertEqual(first["messages"][0]["body"], "Body 1 of inbox-0002")
+            self.assertTrue(first["unread"])
+            # This mailbox marks a message as read when another one is selected.
+            other = await self.invoke(client, "read_message", message_id="inbox-0005")
+            self.assertFalse(other["unread"])
+            self.assertEqual(await unread(), ["inbox-0002"])
+
+            marked = await self.invoke(
+                client, "read_message", message_id="inbox-0002", mark_read=True
+            )
+            self.assertFalse(marked["unread"])
+            self.assertEqual(await unread(), [])
+
+            # A mailbox that marks a message as read as soon as it is opened.
+            self.assertEqual(await unread("other"), ["other-0001", "other-0003"])
+            at_once = await self.invoke(client, "read_message", message_id="other-0001")
+            self.assertTrue(at_once["unread"])
+            self.assertEqual(await unread("other"), ["other-0001", "other-0003"])
+
+    async def test_a_listing_continues_from_its_cursor(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+            expected = [f"inbox-{n:04}" for n in range(32)]
+            ids = lambda listing: [row["message_id"] for row in listing["messages"]]
+            first = await self.invoke(client, "list_inbox", limit=12)
+            self.assertEqual(ids(first), expected[:12])
+            self.assertEqual((first["complete"], first["total_in_view"]), (False, 32))
+
+            # The list is still on screen, and the reading goes on from where it stopped.
+            second = await self.invoke(
+                client, "list_inbox", limit=12, cursor=first["next_cursor"]
+            )
+            self.assertEqual(ids(second), expected[12:24])
+            self.assertEqual((second["complete"], second["total_in_view"]), (False, 32))
+
+            # Another folder was opened in between, so the row is found again from the top.
+            await self.invoke(client, "list_messages", folder="Archive")
+            last = await self.invoke(
+                client, "list_inbox", limit=12, cursor=second["next_cursor"]
+            )
+            self.assertEqual(ids(last), expected[24:])
+            self.assertEqual((last["complete"], last["total_in_view"]), (True, 32))
+            self.assertIsNone(last["next_cursor"])
+
+            # A cursor works with the option that leaves the pinned rows out.
+            recent = await self.invoke(client, "list_inbox", limit=20, pinned="exclude")
+            rest = await self.invoke(
+                client,
+                "list_inbox",
+                limit=20,
+                pinned="exclude",
+                cursor=recent["next_cursor"],
+            )
+            self.assertEqual(ids(recent) + ids(rest), expected[2:])
+            self.assertTrue(rest["complete"])
+
+            sent = await self.invoke(
+                client, "list_messages", folder="Sent Items", limit=1
+            )
+            self.assertEqual((ids(sent), sent["complete"]), (["sent-0001"], False))
+            more = await self.invoke(
+                client,
+                "list_messages",
+                folder="Sent Items",
+                limit=5,
+                cursor=sent["next_cursor"],
+            )
+            self.assertEqual((ids(more), more["complete"]), (["sent-0002"], True))
+
+            # The cursor of one list names a row that another list does not hold.
+            message = await self.refused(
+                client, "list_messages", folder="Archive", cursor=first["next_cursor"]
+            )
+            self.assertIn("List again without a cursor", message)
+            message = await self.refused(client, "list_inbox", cursor="page-2")
+            self.assertIn("not a cursor from an Outlook listing", message)
+
+    async def test_filters_and_tabs_choose_the_rows(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+
+            async def rows(tool="list_inbox", **options):
+                listing = await self.invoke(client, tool, limit=25, **options)
+                return (
+                    [row["message_id"] for row in listing["messages"]],
+                    listing["view"],
+                    listing["filter"],
+                    listing["complete"],
+                )
+
+            self.assertEqual(
+                await rows(filter="unread"), (["inbox-0002"], "focused", "unread", True)
+            )
+            # Outlook's filter button turns a filter off before it offers another.
+            self.assertEqual(
+                await rows(filter="flagged"),
+                (["inbox-0000"], "focused", "flagged", True),
+            )
+            self.assertEqual(
+                await rows(filter="has_files"),
+                (["inbox-0002"], "focused", "has_files", True),
+            )
+            everything, view, shown, _ = await rows()
+            self.assertEqual((len(everything), view, shown), (25, "focused", "all"))
+
+            self.assertEqual(
+                await rows(view="other"),
+                (["other-0001", "other-0002", "other-0003"], "other", "all", True),
+            )
+            self.assertEqual(
+                await rows(view="other", filter="unread"),
+                (["other-0001", "other-0003"], "other", "unread", True),
+            )
+            # A filter that matches nothing leaves no list on screen.
+            self.assertEqual(
+                await rows(view="other", filter="flagged"),
+                ([], "other", "flagged", True),
+            )
+            self.assertEqual(len((await rows(view="other"))[0]), 3)
+            self.assertEqual(
+                await rows(view="other", filter="flagged"),
+                ([], "other", "flagged", True),
+            )
+            self.assertEqual((await rows())[1:3], ("focused", "all"))
+
+            self.assertEqual(
+                await rows("list_messages", folder="Archive", filter="unread"),
+                ([], "folder", "unread", True),
+            )
+            self.assertEqual(
+                await rows("list_messages", folder="Archive"),
+                (["archive-0001", "archive-0002"], "folder", "all", True),
+            )
+            # A message found through a filtered tab is read from that tab.
+            await rows(view="other", filter="unread")
+            await self.invoke(client, "list_messages", folder="Archive")
+            found = await self.invoke(
+                client, "read_message", message_id="other-0003", mark_read=True
+            )
+            self.assertEqual(found["subject"], "Subject other-0003")
+            # Now read, it no longer matches the filter that listed it.
+            await self.invoke(client, "list_messages", folder="Archive")
+            again = await self.invoke(client, "read_message", message_id="other-0003")
+            self.assertEqual(
+                (again["subject"], again["unread"]), ("Subject other-0003", False)
+            )
+
+            message = await self.refused(client, "list_inbox", filter="to_me")
+            self.assertIn("did not offer the To me filter", message)
+
+    async def test_a_mailbox_without_tabs_has_no_other_view(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/"): SEARCH}
+        async with self.connect(pages) as client:
+            listing = await self.invoke(client, "list_inbox")
+            self.assertEqual(listing["view"], "inbox")
+            message = await self.refused(client, "list_inbox", view="other")
+            self.assertIn("does not split its Inbox", message)
+
+    async def test_search_covers_every_folder_or_the_one_named(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/"): SEARCH}
+        async with self.connect(pages) as client:
+            ids = lambda listing: [row["message_id"] for row in listing["messages"]]
+            # Outlook was set to search another folder, as it is after one was open.
+            everywhere = await self.invoke(
+                client, "search_messages", query="isread:yes", limit=5
+            )
+            self.assertEqual(ids(everywhere), [f"result-{n}" for n in range(5)])
+            self.assertEqual(
+                (everywhere["view"], everywhere["folder"]), ("search", None)
+            )
+            # Outlook counts only the results it has loaded so far.
+            self.assertEqual(
+                (everywhere["complete"], everywhere["total_in_view"]), (False, None)
+            )
+            rest = await self.invoke(
+                client,
+                "search_messages",
+                query="isread:yes",
+                limit=25,
+                cursor=everywhere["next_cursor"],
+            )
+            self.assertEqual(ids(rest), [f"result-{n}" for n in range(5, 12)])
+            self.assertTrue(rest["complete"])
+
+            inbox = await self.invoke(
+                client, "search_messages", query="isread:yes", folder="Inbox", limit=25
+            )
+            self.assertEqual(ids(inbox), ["result-0", "result-1", "result-2"])
+            self.assertEqual((inbox["folder"], inbox["complete"]), ("Inbox", True))
+
+    async def test_calls_made_together_take_turns_and_keep_their_own_results(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+            await self.invoke(client, "list_messages", folder="Archive")
+            archive, other, thread, sent, inbox, reply = await asyncio.gather(
+                self.invoke(client, "list_messages", folder="Archive"),
+                self.invoke(client, "list_inbox", view="other"),
+                self.invoke(client, "read_message", message_id="archive-0001"),
+                self.invoke(client, "list_messages", folder="Sent Items"),
+                self.invoke(client, "list_inbox", limit=3, filter="unread"),
+                self.invoke(client, "read_message", message_id="inbox-0003"),
+            )
+            ids = lambda listing: [row["message_id"] for row in listing["messages"]]
+            self.assertEqual(
+                (archive["folder"], ids(archive)),
+                ("Archive", ["archive-0001", "archive-0002"]),
+            )
+            self.assertEqual(
+                (other["view"], ids(other)),
+                ("other", ["other-0001", "other-0002", "other-0003"]),
+            )
+            self.assertEqual(
+                (thread["message_id"], thread["subject"], len(thread["messages"])),
+                ("archive-0001", "Subject archive-0001", 6),
+            )
+            self.assertEqual(
+                (sent["folder"], ids(sent)), ("Sent Items", ["sent-0001", "sent-0002"])
+            )
+            self.assertEqual((inbox["filter"], ids(inbox)), ("unread", ["inbox-0002"]))
+            self.assertEqual(
+                (reply["message_id"], reply["subject"], len(reply["messages"])),
+                ("inbox-0003", "Subject inbox-0003", 4),
+            )
 
     async def test_pin_and_unpin_use_the_row_without_opening_it(self):
         pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
@@ -830,8 +1247,11 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
         </div>
         """
         message_id = "fixture1234"
+        empty_inbox = """<button>New mail</button>
+            <div role="treeitem" aria-selected="true" title="Inbox - 0 items">Inbox</div>
+            <span>Nothing in folder</span>"""
         pages = {
-            ("outlook.cloud.microsoft", "/mail/0/"): "<button>New mail</button>",
+            ("outlook.cloud.microsoft", "/mail/0/"): empty_inbox,
             ("outlook.cloud.microsoft", f"/mail/0/inbox/id/{message_id}"): fixture,
         }
         async with self.connect(pages) as client:

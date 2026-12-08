@@ -10,12 +10,13 @@ from typing import TYPE_CHECKING, Literal
 from all_abt_ntu.shared.microsoft.login import _https_host
 
 from ..controls import named, notice, unique_control, visible, wait_visible
-from .inbox import _LIST, _require_mail, message_row, seek_message_row
+from .inbox import _LIST, _require_mail, message_row, row_state, seek_message_row
 from .messages import (
     ATTACHMENT_OPTIONS,
     ATTACHMENT_SIZE,
     NOT_LISTED,
     _MESSAGE,
+    _READER,
     compose_mail,
     fill_recipients,
     open_conversation,
@@ -123,6 +124,42 @@ async def _mark_list_row(row: Locator, state: str, action: str, inverse: str) ->
         label.filter(has_not=page.locator(_row_control(action)))
     )
     return await _use_row_control(row, action, proof)
+
+
+async def settle_read_state(
+    page: Page, message_id: str, was_unread: bool | None, mark_read: bool
+) -> bool | None:
+    """Leave an opened message unread as it was found, or mark it read.
+
+    Returns whether it is unread afterwards, or None when its row is not on screen.
+    Outlook marks an open message as read at once, after a delay, or when another
+    message is selected, as the mailbox is set up. Closing it first keeps a later
+    selection from marking it.
+    """
+    from playwright.async_api import Error as BrowserError
+
+    row = message_row(page, message_id)
+    try:
+        if await row.count() != 1:
+            return None
+        if mark_read:
+            if await _mark_list_row(row, "Read", "Mark as read", "Mark as unread"):
+                return False
+        elif was_unread and not await named(page, "Send", "button").count():
+            reader = visible(page.locator(_READER)).first
+            for _ in range(2):
+                if not await reader.is_visible():
+                    break
+                await page.keyboard.press("Escape")
+                with suppress(BrowserError):
+                    await reader.wait_for(state="hidden", timeout=1500)
+            state = await row_state(page, message_id)
+            if state is not None and state["unread"] is False:
+                await _mark_list_row(row, "Unread", "Mark as unread", "Mark as read")
+        state = await row_state(page, message_id)
+    except (BrowserError, OutlookError):
+        return None
+    return state["unread"] if state is not None else None
 
 
 async def set_pinned(page: Page, message_id: str, pinned: bool) -> OutlookMessageUpdate:

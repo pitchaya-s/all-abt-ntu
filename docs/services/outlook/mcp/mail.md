@@ -4,11 +4,11 @@
 
 | Tool | Inputs | Result |
 | --- | --- | --- |
-| [`outlook_list_inbox`](#outlook_list_inbox) | Optional `limit`, `pinned` | Distinct rows and coverage for the selected inbox view |
+| [`outlook_list_inbox`](#outlook_list_inbox) | Optional `limit`, `pinned`, `filter`, `view`, `cursor` | Distinct rows and coverage for the Focused or Other tab of the Inbox |
 | [`outlook_list_folders`](#outlook_list_folders) | None | Folder names, paths, item and unread counts, and selection state |
-| [`outlook_list_messages`](#outlook_list_messages) | `folder` from `outlook_list_folders`, optional `limit`, `pinned` | Distinct rows and coverage for the named folder |
-| [`outlook_search_messages`](#outlook_search_messages) | `query`, optional `limit` | Distinct search result rows and coverage |
-| [`outlook_read_message`](#outlook_read_message) | `message_id`, optional `message_offset`, `message_limit`, `body_offset`, `body_limit` | Every message of the conversation with its rendered body, the message count, and attachment names, with continuation offsets. Opening a message marks it as read |
+| [`outlook_list_messages`](#outlook_list_messages) | `folder` from `outlook_list_folders`, optional `limit`, `pinned`, `filter`, `cursor` | Distinct rows and coverage for the named folder |
+| [`outlook_search_messages`](#outlook_search_messages) | `query`, optional `limit`, `folder`, `cursor` | Distinct search result rows and coverage |
+| [`outlook_read_message`](#outlook_read_message) | `message_id`, optional `message_offset`, `message_limit`, `body_offset`, `body_limit`, `mark_read` | Every message of the conversation with its rendered body, recipients, attachments and links, the message count, and continuation offsets. An unread message stays unread unless `mark_read` is set |
 | [`outlook_mark_as_read`](#outlook_mark_as_read) | `message_id` | Read status of the selected message or conversation |
 | [`outlook_mark_as_unread`](#outlook_mark_as_unread) | `message_id` | Unread status of the selected message or conversation |
 | [`outlook_pin_message`](#outlook_pin_message) | `message_id` | Pinned status of the selected message or conversation |
@@ -22,9 +22,19 @@
 | [`outlook_download_attachment`](#outlook_download_attachment) | `message_id`, `attachment_name`, `destination` | Saved path for the named Outlook attachment |
 | [`outlook_send_message`](#outlook_send_message) | `to` as a list of email addresses, `subject`, `body` | Recipient list, subject, and outcome of `sent` or `unconfirmed` |
 
-Message lists scroll the current view to collect distinct rows up to `limit`. The range is 1 through 25 and the default is 10. `complete` is true when the reader reaches the end of the view within that limit and false when it returns partial results. A row can represent a conversation of several messages, so a folder's `item_count` can be larger than its number of rows. `inbox_unread_count` is the separate Inbox badge count when Outlook displays it. Send, forward, and draft creation accept 1 through 50 recipients.
+Message lists scroll the current view to collect distinct rows up to `limit`. The range is 1 through 25 and the default is 10. `complete` is true when the list ends with the last row returned. When it is false, call the same tool again with the same arguments and `cursor` set to the result's `next_cursor` to get the rows that follow. A row can represent a conversation of several messages, so a folder's `item_count` can be larger than its number of rows. Send, forward, and draft creation accept 1 through 50 recipients.
 
-Each row carries who it is from or to, its subject, when it arrived, a preview, and whether it is unread, pinned, flagged, or has attachments. Outlook shows a full date and time for most rows and a short date for a pinned row.
+```json
+{"limit": 25, "cursor": "NEXT_CURSOR"}
+```
+
+A cursor names the last row returned. The next call continues from that row when the list is still on screen, and finds the row again from the top of the list when another folder or search was opened in between. Finding it again reads up to 600 rows. If the row has left the list, the tool says to list again without a cursor.
+
+Each row carries who it is from or to, its subject, when it arrived, a preview, and whether it is unread, pinned, flagged, or has attachments. Outlook shows a full date and time for most rows and a short date for a pinned row. `received_at` gives the same moment in ISO 8601 form, such as `2026-12-07T21:42`, in the mailbox's own time zone. Outlook does not state the zone, so the value has no offset. It is `null` when Outlook does not state the full date.
+
+`filter` applies one of the filters in Outlook's own Filter menu: `unread`, `flagged`, `to_me`, `has_files`, or `mentions_me`. `outlook_list_inbox` reads the Focused tab, and `view` set to `other` reads the Other tab. A mailbox that does not split its Inbox has no Other tab, and the tool says so.
+
+`inbox_unread_count` is the Inbox badge. It counts unread messages, and a row can be a conversation that holds several of them, so the badge can be larger than the number of unread rows.
 
 Outlook keeps pinned rows at the top of a folder, above newer mail. Pass `pinned` as `exclude` to list the most recent mail without them, or as `only` to list the pinned rows. Rows left out do not count towards `limit`.
 
@@ -32,7 +42,11 @@ Use an Outlook listing's `message_id` to read a message or target a mail action.
 
 ## Read a full email
 
-Call `outlook_read_message` with the ID from an inbox, folder, or search result. Each entry in `messages` has a rendered plain-text `body` and `body_length` when Outlook displays it. A `null` body means Outlook did not expose it in the reading pane. `message_count` is the number of messages Outlook counts in the conversation, automatic replies included. If it is larger than the messages you receive across all pages, Outlook did not display them all.
+Call `outlook_read_message` with the ID from an inbox, folder, or search result. A row can be a conversation, and the tool returns every message in it, in the order Outlook displays them. Each entry in `messages` has a rendered plain-text `body` and `body_length` when Outlook displays it. A `null` body means Outlook did not expose it in the reading pane. Each entry also names its sender, the people on its To and Cc lines, its attachments with their sizes, and where the links in its body lead.
+
+`message_count` is the number of messages Outlook counts in the conversation, automatic replies included. Outlook can show some messages of a conversation folded to one line, and the tool opens them before it reads. `undisplayed_messages` is the number of messages that Outlook counts but did not display. When it is above 0 the tool has already loaded the mailbox again and read the conversation a second time, and the result is still partial.
+
+Reading leaves an unread message unread. Outlook marks an open message as read on its own, so the tool closes the message after reading it and marks it as unread again if Outlook changed it. Set `mark_read` to `true` to mark the message as read instead. `unread` reports the state after the call.
 
 ```json
 {"message_id": "MESSAGE_ID", "message_limit": 1}
@@ -50,12 +64,12 @@ Use the Outlook workspace for folder management, categories, flags, rules, draft
 
 ### `outlook_list_inbox`
 
-Collect distinct rows in the selected Outlook inbox view. Use a row's `message_id` to open it or apply a mail action. Pinned rows come first unless `pinned` leaves them out.
+Collect distinct rows in the Focused or Other tab of the Inbox. Use a row's `message_id` to open it or apply a mail action. Pinned rows come first unless `pinned` leaves them out.
 
 **Example arguments**
 
 ```json
-{"limit": 5, "pinned": "exclude"}
+{"limit": 5, "pinned": "exclude", "filter": "unread"}
 ```
 
 **Inputs**
@@ -64,17 +78,22 @@ Collect distinct rows in the selected Outlook inbox view. Use a row's `message_i
 | --- | --- | --- | --- |
 | `limit` | `integer` | No | Maximum distinct result rows. Default `10`. 1 through 25. |
 | `pinned` | `"include"`, `"exclude"`, `"only"` | No | Keep pinned rows, leave them out, or list only them. Default `"include"`. |
+| `filter` | `"all"`, `"unread"`, `"flagged"`, `"to_me"`, `"has_files"`, `"mentions_me"` | No | Filter from Outlook's Filter menu to apply to the list. Default `"all"`. |
+| `view` | `"focused"`, `"other"` | No | Inbox tab to list. Default `"focused"`. |
+| `cursor` | `string` or `null` | No | `next_cursor` from the previous result, to get the rows that follow. Default `null`. 1 through 600 characters. |
 
 **Output**
 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
 | `view` | `"focused"`, `"other"`, `"inbox"`, `"folder"`, `"search"` | Yes | Outlook view for this result. |
-| `folder` | `string` or `null` | No | Path of the folder the rows were read from. Null for a search. Default `null`. |
+| `folder` | `string` or `null` | No | Path of the folder the rows were read from. Null for a search of every folder. Default `null`. |
 | `messages` | Array of [`InboxMessage`](types.md#mcp-type-inboxmessage) | Yes | Distinct message or conversation rows. |
-| `total_in_view` | `integer` or `null` | No | Reliable result-row total from Outlook, before any `pinned` filter. Zero for a verified empty view. Default `null`. |
-| `complete` | `boolean` | No | Whether `messages` holds every matching row. False means the list continues past the limit. With `pinned` set to `only`, true once the pinned rows at the top were all read. Default `false`. |
-| `inbox_unread_count` | `integer` or `null` | No | Unread badge count for the Inbox folder. Default `null`. |
+| `filter` | `"all"`, `"unread"`, `"flagged"`, `"to_me"`, `"has_files"`, `"mentions_me"` | No | Filter the rows were read with. Default `"all"`. |
+| `total_in_view` | `integer` or `null` | No | Rows Outlook counts in the whole list, before any `pinned` filter. Zero for a verified empty view. Null when Outlook does not state it, as for search results that continue. Default `null`. |
+| `complete` | `boolean` | No | Whether the list ends with the last row in `messages`. False means it continues. With `pinned` set to `only`, true once the pinned rows at the top were all read. Default `false`. |
+| `next_cursor` | `string` or `null` | No | Pass as `cursor`, with the other arguments unchanged, to get the rows that follow. Null when `complete` is true. Default `null`. |
+| `inbox_unread_count` | `integer` or `null` | No | Unread messages in the Inbox, from its badge. A row can be a conversation that holds several of them. Default `null`. |
 
 [`ntu outlook inbox`](../cli/mail.md#cmd-outlook-inbox)
 
@@ -117,28 +136,32 @@ Select a folder by its `name` or `path` from `outlook_list_folders` and collect 
 | `folder` | `string` | Yes | Outlook folder name or path. |
 | `limit` | `integer` | No | Maximum distinct result rows. Default `10`. 1 through 25. |
 | `pinned` | `"include"`, `"exclude"`, `"only"` | No | Keep pinned rows, leave them out, or list only them. Default `"include"`. |
+| `filter` | `"all"`, `"unread"`, `"flagged"`, `"to_me"`, `"has_files"`, `"mentions_me"` | No | Filter from Outlook's Filter menu to apply to the list. Default `"all"`. |
+| `cursor` | `string` or `null` | No | `next_cursor` from the previous result, to get the rows that follow. Default `null`. 1 through 600 characters. |
 
 **Output**
 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
 | `view` | `"focused"`, `"other"`, `"inbox"`, `"folder"`, `"search"` | Yes | Outlook view for this result. |
-| `folder` | `string` or `null` | No | Path of the folder the rows were read from. Null for a search. Default `null`. |
+| `folder` | `string` or `null` | No | Path of the folder the rows were read from. Null for a search of every folder. Default `null`. |
 | `messages` | Array of [`InboxMessage`](types.md#mcp-type-inboxmessage) | Yes | Distinct message or conversation rows. |
-| `total_in_view` | `integer` or `null` | No | Reliable result-row total from Outlook, before any `pinned` filter. Zero for a verified empty view. Default `null`. |
-| `complete` | `boolean` | No | Whether `messages` holds every matching row. False means the list continues past the limit. With `pinned` set to `only`, true once the pinned rows at the top were all read. Default `false`. |
-| `inbox_unread_count` | `integer` or `null` | No | Unread badge count for the Inbox folder. Default `null`. |
+| `filter` | `"all"`, `"unread"`, `"flagged"`, `"to_me"`, `"has_files"`, `"mentions_me"` | No | Filter the rows were read with. Default `"all"`. |
+| `total_in_view` | `integer` or `null` | No | Rows Outlook counts in the whole list, before any `pinned` filter. Zero for a verified empty view. Null when Outlook does not state it, as for search results that continue. Default `null`. |
+| `complete` | `boolean` | No | Whether the list ends with the last row in `messages`. False means it continues. With `pinned` set to `only`, true once the pinned rows at the top were all read. Default `false`. |
+| `next_cursor` | `string` or `null` | No | Pass as `cursor`, with the other arguments unchanged, to get the rows that follow. Null when `complete` is true. Default `null`. |
+| `inbox_unread_count` | `integer` or `null` | No | Unread messages in the Inbox, from its badge. A row can be a conversation that holds several of them. Default `null`. |
 
 [`ntu outlook messages`](../cli/mail.md#cmd-outlook-messages)
 
 ### `outlook_search_messages`
 
-Run a native Outlook query and wait for its result list or a no-match state. An empty search returns `messages: []`, `complete: true`, and `total_in_view: 0`. Use a returned `message_id` with `outlook_read_message` to retrieve the message body.
+Run a native Outlook query and wait for its result list or a no-match state. The search covers every folder. Pass `folder` to search one folder only. An empty search returns `messages: []`, `complete: true`, and `total_in_view: 0`. Outlook counts only the results it has loaded, so `total_in_view` is `null` until the last page. Use a returned `message_id` with `outlook_read_message` to retrieve the message body.
 
 **Example arguments**
 
 ```json
-{"query": "meeting notes", "limit": 5}
+{"query": "isread:no", "folder": "Inbox", "limit": 25}
 ```
 
 **Inputs**
@@ -147,23 +170,27 @@ Run a native Outlook query and wait for its result list or a no-match state. An 
 | --- | --- | --- | --- |
 | `query` | `string` | Yes | Query submitted to Outlook search. |
 | `limit` | `integer` | No | Maximum distinct result rows. Default `10`. 1 through 25. |
+| `folder` | `string` or `null` | No | Name or path of the one folder to search. Null searches every folder. Default `null`. |
+| `cursor` | `string` or `null` | No | `next_cursor` from the previous result, to get the rows that follow. Default `null`. 1 through 600 characters. |
 
 **Output**
 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
 | `view` | `"focused"`, `"other"`, `"inbox"`, `"folder"`, `"search"` | Yes | Outlook view for this result. |
-| `folder` | `string` or `null` | No | Path of the folder the rows were read from. Null for a search. Default `null`. |
+| `folder` | `string` or `null` | No | Path of the folder the rows were read from. Null for a search of every folder. Default `null`. |
 | `messages` | Array of [`InboxMessage`](types.md#mcp-type-inboxmessage) | Yes | Distinct message or conversation rows. |
-| `total_in_view` | `integer` or `null` | No | Reliable result-row total from Outlook, before any `pinned` filter. Zero for a verified empty view. Default `null`. |
-| `complete` | `boolean` | No | Whether `messages` holds every matching row. False means the list continues past the limit. With `pinned` set to `only`, true once the pinned rows at the top were all read. Default `false`. |
-| `inbox_unread_count` | `integer` or `null` | No | Unread badge count for the Inbox folder. Default `null`. |
+| `filter` | `"all"`, `"unread"`, `"flagged"`, `"to_me"`, `"has_files"`, `"mentions_me"` | No | Filter the rows were read with. Always `"all"` for a search. Default `"all"`. |
+| `total_in_view` | `integer` or `null` | No | Rows Outlook counts in the whole list, before any `pinned` filter. Zero for a verified empty view. Null when Outlook does not state it, as for search results that continue. Default `null`. |
+| `complete` | `boolean` | No | Whether the list ends with the last row in `messages`. False means it continues. Default `false`. |
+| `next_cursor` | `string` or `null` | No | Pass as `cursor`, with the other arguments unchanged, to get the rows that follow. Null when `complete` is true. Default `null`. |
+| `inbox_unread_count` | `integer` or `null` | No | Unread messages in the Inbox, from its badge. A row can be a conversation that holds several of them. Default `null`. |
 
 [`ntu outlook search`](../cli/mail.md#cmd-outlook-search)
 
 ### `outlook_read_message`
 
-Read every message of the conversation with its rendered body, and the attachment names. The tool opens the message from its row in the folder or search that listed it, whichever view Outlook is showing, and waits for Outlook to display the messages it counts. An automatic reply is returned as a message of its own, marked `automatic_reply`. Opening a conversation marks it as read. Use `next_message_offset` for the next page of messages and each message's `next_body_offset` for the rest of that body. A `null` body means Outlook could not expose the body through the reading pane.
+Read every message of the conversation with its rendered body, recipients, attachments, and links. The tool opens the message from its row in the folder or search that listed it, whichever view Outlook is showing, waits for Outlook to display the messages it counts, and opens the ones Outlook shows folded. An automatic reply is returned as a message of its own, marked `automatic_reply`. An unread message stays unread unless `mark_read` is `true`. Use `next_message_offset` for the next page of messages and each message's `next_body_offset` for the rest of that body. A `null` body means Outlook could not expose the body through the reading pane.
 
 **Example arguments**
 
@@ -180,6 +207,7 @@ Read every message of the conversation with its rendered body, and the attachmen
 | `message_limit` | `integer` | No | Maximum messages in the conversation page. Default `10`. 1 through 30. |
 | `body_offset` | `integer` | No | Zero-based character offset applied to each returned body. Default `0`. Minimum 0. |
 | `body_limit` | `integer` | No | Maximum characters per body. Default `30000`. 1 through 30,000. |
+| `mark_read` | `boolean` | No | Mark the conversation as read. When false, an unread conversation is left unread. Default `false`. |
 
 **Output**
 
@@ -189,9 +217,11 @@ Read every message of the conversation with its rendered body, and the attachmen
 | `subject` | `string` or `null` | No | Conversation subject, when exposed. Default `null`. |
 | `message_count` | `integer` or `null` | No | Messages Outlook counts in the conversation, automatic replies included. Default `null`. |
 | `messages` | Array of [`OutlookMessageBody`](types.md#mcp-type-outlookmessagebody) | Yes | Page of rendered message bodies. |
+| `undisplayed_messages` | `integer` | No | Messages Outlook counts in the conversation but did not display, so they are missing from every page. Above 0 means the result is partial. Default `0`. |
 | `attachments` | Array of `string` | No | Unique attachment names exposed for the returned messages. |
 | `message_offset` | `integer` | No | Zero-based position requested for this page. Default `0`. |
 | `next_message_offset` | `integer` or `null` | No | Offset for the next page. Null ends this conversation page sequence. Default `null`. |
+| `unread` | `boolean` or `null` | No | Whether the conversation is unread after this call. Null when Outlook did not show its row. Default `null`. |
 
 [`ntu outlook read`](../cli/mail.md#cmd-outlook-read)
 
