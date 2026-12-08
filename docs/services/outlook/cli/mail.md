@@ -13,7 +13,7 @@
 | [`ntu outlook mark-unread`](#cmd-outlook-mark-unread) | Mark a selected message or conversation as unread |
 | [`ntu outlook pin`](#cmd-outlook-pin) | Pin a selected message or conversation to the top of its folder |
 | [`ntu outlook unpin`](#cmd-outlook-unpin) | Unpin a selected message or conversation |
-| [`ntu outlook move`](#cmd-outlook-move) | Move a selected message or conversation to a named folder in Outlook's Move to menu |
+| [`ntu outlook move`](#cmd-outlook-move) | Move a selected message or conversation to a folder of the mailbox |
 | [`ntu outlook archive`](#cmd-outlook-archive) | Move a selected message or conversation to Archive |
 | [`ntu outlook delete`](#cmd-outlook-delete) | Move a selected message or conversation to Deleted Items |
 | [`ntu outlook reply`](#cmd-outlook-reply) | Review and send a plain-text reply |
@@ -25,7 +25,7 @@
 
 Use `--json` (`-j`) for structured output. The `inbox`, `messages`, and `search` commands scroll the current view to collect distinct rows up to `--limit` (`-l`). The range is 1 through 25 and the default is 10. `complete` indicates whether the list ends with the last row returned. When it does not, the command prints a cursor, and the same command with `--cursor` returns the rows that follow. A row can represent a conversation of several messages. `inbox_unread_count` is the Inbox badge, which counts messages and so can be larger than the number of unread rows. Quote folder names and search queries with spaces.
 
-Outlook keeps pinned rows at the top of a folder, above newer mail. Use `--pinned exclude` with `inbox` or `messages` to list the most recent mail without them, or `--pinned only` to list the pinned rows. Use `--filter` with `inbox` or `messages` to apply one of Outlook's own list filters, and `--view other` with `inbox` to list the Other tab. `search` covers every folder unless `--folder` names one, and returns no rows when that folder holds no match. For a range of dates, search with Outlook's own words, such as `received:2026-12-01..2026-12-07`.
+Outlook keeps pinned rows at the top of a folder, above newer mail. Use `--pinned exclude` with `inbox` or `messages` to list the most recent mail without them, or `--pinned only` to list the pinned rows. Use `--filter` with `inbox` or `messages` to apply one of Outlook's own list filters, and `--view other` with `inbox` to list the Other tab. `search` covers every folder unless `--folder` names one, and returns no rows when that folder holds no match. For a range of dates, search with Outlook's own words, such as `received:2026-12-01..2026-12-07`. Outlook's `has_files` filter also lists messages that only link to a file in SharePoint or OneDrive: search for `hasattachment:yes` to list only messages that carry a file. `time_zone` in the JSON output names the mailbox's time zone, in which `received_at` is stated.
 
 ```sh
 ntu outlook inbox --limit 5 --pinned exclude
@@ -42,7 +42,9 @@ A separate command finds a message by its ID when the message is in the Inbox. T
 
 `read` displays up to 10 messages per call with up to 30,000 characters per body by default. Use `--message-offset` with `next_message_offset` to continue a thread. To continue one message's body, use `--message-limit 1`, select that message with `--message-offset`, and pass its `next_body_offset` as `--body-offset`. You can also use `--body-limit` to request a smaller portion. The result includes each rendered `body`, its `body_length`, the names on its To and Cc lines, its attachments, and where its links lead. `message_count` is the number of messages Outlook counts in the conversation, automatic replies included. `undisplayed_messages` above 0 means Outlook did not display that many of them, so the result is partial. A draft cannot be read: Outlook opens it for editing, and the command says so and leaves the draft as it was.
 
-An unread message stays unread after `read`. Add `--mark-read` to mark it as read.
+An unread message stays unread after `read`, also when the reading fails. Add `--mark-read` to mark it as read.
+
+Each message has an `item_id`, Outlook's own mark for that one message. It stays the same each time the conversation is read and after it is moved, and `download-attachment --item-id` takes a file from the message it names. A message's attachments include the pictures Outlook lists apart from its files.
 
 ```sh
 ntu outlook read MESSAGE_ID --message-limit 1 --json
@@ -288,7 +290,7 @@ The command uses the message's row and does not open the message. It returns `me
 <a id="cmd-outlook-move"></a>
 ### `ntu outlook move`
 
-Move the selected message or conversation to the folder with the exact matching name in Outlook's Move to menu.
+Move the selected message or conversation to a folder of the mailbox, named as `ntu outlook folders` names it. The command finds a folder that Outlook's Move to menu does not list by typing its name there. A folder that does not exist is refused and is not created. An unread message is left unread where it goes, and `unread` in the result says how it was left: `null` means Outlook had not listed the message in the new folder yet.
 
 Confirm the action in an interactive terminal.
 
@@ -301,7 +303,7 @@ ntu outlook move MESSAGE_ID "Projects"
 #### Arguments and options
 
 - `MESSAGE_ID` — **Required.** ID from an Outlook inbox, folder, or search result.
-- `FOLDER` — **Required.** Exact destination name in Outlook's Move to menu. Quote names containing spaces.
+- `FOLDER` — **Required.** Name of the destination folder. Quote names containing spaces.
 - `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
 
 #### Result
@@ -439,7 +441,7 @@ The result includes `recipients`, `subject`, and an `outcome` of `saved` or `unc
 <a id="cmd-outlook-download-attachment"></a>
 ### `ntu outlook download-attachment`
 
-Save one attachment named in the reading pane to a new local path. Supply the filename as Outlook displays it. Choose a destination whose parent directory already exists. When several messages of a conversation carry a file of that name, the command names them and `--message-offset` chooses one. An unread message is still unread afterwards.
+Save one attachment named in the reading pane to a new local path. Supply the filename as Outlook displays it. Choose a destination whose parent directory already exists. When several messages of a conversation carry a file of that name, the command names them, and `--item-id` or `--message-offset` chooses one. Pictures attached to a message are saved the same way. An unread message is still unread afterwards.
 
 Confirm the action in an interactive terminal.
 
@@ -448,6 +450,7 @@ Confirm the action in an interactive terminal.
 ```sh
 ntu outlook download-attachment MESSAGE_ID "notes.pdf" ./notes.pdf
 ntu outlook download-attachment MESSAGE_ID "plan.docx" ./plan-v2.docx --message-offset 4
+ntu outlook download-attachment MESSAGE_ID "plan.docx" ./plan-v2.docx --item-id ITEM_ID
 ```
 
 #### Arguments and options
@@ -456,6 +459,7 @@ ntu outlook download-attachment MESSAGE_ID "plan.docx" ./plan-v2.docx --message-
 - `ATTACHMENT_NAME` — **Required.** Exact filename shown for the attachment in Outlook.
 - `DESTINATION` — **Required.** New local file path in an existing directory.
 - `--message-offset` — Message of the conversation that carries the file, counted from 0 as in `read`. Needed when several messages carry a file of that name.
+- `--item-id` — The `item_id` that `read` gives for the message that carries the file. Use it in place of `--message-offset`.
 - `--json`, `-j` — Write structured JSON to stdout. Prompts and diagnostics use stderr.
 
 #### Result

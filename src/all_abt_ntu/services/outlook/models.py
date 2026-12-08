@@ -9,6 +9,14 @@ InboxLimit = Annotated[int, Field(ge=1, le=25)]
 MessageOffset = Annotated[int, Field(ge=0)]
 ThreadLimit = Annotated[int, Field(ge=1, le=30)]
 BodyLimit = Annotated[int, Field(ge=1, le=30_000)]
+ItemID = Annotated[
+    str, Field(min_length=4, max_length=128, pattern=r"^[A-Za-z0-9_+=/-]+$")
+]
+_TIME_ZONE = (
+    "Outlook's name for the mailbox's time zone, such as Singapore Standard Time. "
+    "received_at is stated in it. It is a Windows zone name, which stays the same "
+    "when the clocks change for summer. Null when Outlook does not state it."
+)
 WorkspaceLimit = Annotated[int, Field(ge=1, le=300)]
 PinnedFilter = Literal["include", "exclude", "only"]
 # The choices in Outlook's own Filter menu above a message list.
@@ -62,7 +70,13 @@ class InboxMessage(BaseModel):
     )
     pinned: bool | None = None
     flagged: bool | None = None
-    has_attachments: bool | None = None
+    has_attachments: bool | None = Field(
+        default=None,
+        description=(
+            "Whether Outlook marks the row as having attachments. A message that only "
+            "links to a file in SharePoint or OneDrive is not marked."
+        ),
+    )
     conversation_collapsed: bool | None = Field(
         default=None,
         description="Set when the row is a conversation, which can hold several messages.",
@@ -100,6 +114,7 @@ class InboxSnapshot(BaseModel):
             "that holds several of them."
         ),
     )
+    time_zone: str | None = Field(default=None, description=_TIME_ZONE)
 
 
 class OutlookFolder(BaseModel):
@@ -130,6 +145,13 @@ class OutlookLink(BaseModel):
 
 
 class OutlookMessageBody(BaseModel):
+    item_id: str | None = Field(
+        default=None,
+        description=(
+            "Outlook's own mark for this one message of the conversation. It stays the "
+            "same when the conversation is read again or moved. Null when Outlook shows none."
+        ),
+    )
     sender: str | None = None
     to: list[str] = Field(
         default_factory=list, description="The names on the To line, as displayed."
@@ -176,6 +198,22 @@ class OutlookConversation(BaseModel):
         default=None,
         description="Whether the conversation is unread after this call. Null when Outlook did not show it.",
     )
+    time_zone: str | None = Field(default=None, description=_TIME_ZONE)
+
+
+class OutlookBatchRead(BaseModel):
+    message_id: str
+    conversation: OutlookConversation | None = None
+    error: str | None = Field(
+        default=None,
+        description="Why this conversation could not be read. The others are not affected.",
+    )
+
+
+class OutlookConversations(BaseModel):
+    results: list[OutlookBatchRead] = Field(
+        description="One entry for each message_id, in the order given."
+    )
 
 
 class OutlookSendResult(BaseModel):
@@ -188,6 +226,10 @@ class OutlookMessageUpdate(BaseModel):
     message_id: str
     outcome: Literal["read", "unread", "pinned", "unpinned", "moved", "unconfirmed"]
     folder: str | None = None
+    unread: bool | None = Field(
+        default=None,
+        description="After a move: whether the message is unread where it went. Null when Outlook had not listed it there yet, and for an action that is not a move.",
+    )
 
 
 class OutlookReplyResult(BaseModel):

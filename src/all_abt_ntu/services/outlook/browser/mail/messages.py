@@ -17,6 +17,7 @@ from .dates import DateOrder, date_order, iso_time
 from .inbox import (
     _LIST,
     FOLDER_TREE,
+    MAILBOX_ZONE,
     list_baseline,
     message_row,
     new_list,
@@ -64,6 +65,9 @@ _FOLDED = (
     f":not({_THREAD} div[aria-expanded] *):not(:has({_MESSAGE}))"
 )
 _ATTACHMENT_SIZE_LINE = r"^\d+(?:[.,]\d+)?\s*(?:bytes?|[KMGT]?B)$"
+# The label of an attachment's card: its name, what a click does, and its size. The
+# card of a picture shows a thumbnail, so the label is the only place that names it.
+ATTACHMENT_CARD = rf"^(.+?)\s+Open({ATTACHMENT_SIZE})\s*$"
 _LINKS = """root => [...root.querySelectorAll('a[href]')].slice(0, 300).map(link => ({
     text: (link.innerText || link.getAttribute('aria-label') ||
         link.querySelector('img[alt]')?.alt || '').replace(/\\s+/g, ' ').trim().slice(0, 200) || null,
@@ -251,9 +255,14 @@ async def _nothing_in_folder(page: Page) -> bool:
     return bool(await visible(notice).count())
 
 
-def _no_rows(folder: str | None) -> InboxSnapshot:
+async def _no_rows(page: Page, folder: str | None) -> InboxSnapshot:
     return InboxSnapshot(
-        view="search", folder=folder, messages=[], total_in_view=0, complete=True
+        view="search",
+        folder=folder,
+        messages=[],
+        total_in_view=0,
+        complete=True,
+        time_zone=await page.evaluate(MAILBOX_ZONE),
     )
 
 
@@ -275,20 +284,23 @@ def _scope_is(label: str, folder: str | None) -> bool:
     return label in (folder.rsplit("/", 1)[-1].casefold(), "current folder")
 
 
-async def _search_scope(page: Page, box: Locator, folder: str | None) -> bool:
+async def _search_scope(
+    page: Page, box: Locator, folder: str | None, *, patient: bool
+) -> bool:
     """Search every folder, or only the open one. False when Outlook did not show the choice.
 
     Outlook searches every folder from the Inbox and only the open folder from
     any other, so the scope is set each time. From an Inbox that has not been
     searched yet it offers no choice until there are results, and the results
-    then say what was searched.
+    then say what was searched. A first search from the Inbox therefore does not
+    wait long for the choice.
     """
     label = None
-    for _ in range(2):
+    for wait in (700, 700) if patient else (400,):
         # A folder that is still loading takes the focus back to its list, which
         # closes the search box again.
         await box.click(timeout=8000)
-        label = await _searched(page, timeout=700)
+        label = await _searched(page, timeout=wait)
         if label is not None:
             break
     if label is None:
@@ -339,7 +351,7 @@ async def search(
             shown = await _searched(page)
             if _scope_is(shown, folder) if shown else folder is None:
                 if folder is not None and await _nothing_in_folder(page):
-                    return _no_rows(folder)
+                    return await _no_rows(page, folder)
                 snapshot = await read_search_results(page, limit, None, after=after)
                 snapshot.folder = folder
                 return snapshot
@@ -349,7 +361,12 @@ async def search(
                 opened = (await messages_in_folder(page, folder, 1)).folder
             if attempt:
                 await box.blur(timeout=8000)
-            await _search_scope(page, box, opened)
+            await _search_scope(
+                page,
+                box,
+                opened,
+                patient=bool(attempt) or not await listed_folder(page, "Inbox"),
+            )
             await box.click(timeout=8000)
             await box.fill(query, timeout=8000)
             previous = await list_baseline(page)
@@ -380,7 +397,7 @@ async def search(
                     else:
                         if opened is not None and await _nothing_in_folder(page):
                             # The rows on screen come from the other folders.
-                            return _no_rows(opened)
+                            return await _no_rows(page, opened)
                         snapshot.folder = opened
                         return snapshot
             finally:
@@ -415,13 +432,18 @@ def require_conversation(page: Page, message_id: str) -> None:
 
 
 async def show_message(
-    page: Page, message_id: str, origin: tuple[str, str] | None
+    page: Page,
+    message_id: str,
+    origin: tuple[str, str] | None,
+    *,
+    arriving: bool = False,
 ) -> bool:
     """Display a list that holds the message, so that its own row can be used.
 
     Outlook opens a link to a message only when the message is near the top of the
     folder named in the link. Any other message is reached through its row, in the
-    folder or search that listed it.
+    folder or search that listed it. A message that was moved a moment ago is
+    arriving: the place it went to can take a few seconds to list it.
     """
     await open_mail(page)
     row = message_row(page, message_id)
@@ -444,25 +466,36 @@ async def show_message(
     if await named(page, "Send", "button").count():
         # Changing the list would close a draft that is being written.
         return False
-    for kind, value in lists:
-        first, _, second = value.partition("\n")
-        try:
-            if kind == "search":
-                await search(page, second, 1, folder=first or None)
-            elif kind == "folder":
-                await messages_in_folder(
-                    page, first, 1, shown=cast(ListFilter, second or "all")
-                )
-            else:
-                tab: InboxTab = "other" if first == "other" else "focused"
-                await exit_search(page)
-                await read_inbox(
-                    page, 1, tab=tab, shown=cast(ListFilter, second or "all")
-                )
-        except OutlookError:
-            continue
-        if await seek_message_row(page, row):
-            return True
+    # A folder is waited in. The Inbox puts an arriving message in either of its tabs,
+    # so both are looked through again.
+    to_inbox = arriving and origin is not None and origin[0] == "inbox"
+    for attempt in range(3 if to_inbox else 1):
+        if attempt:
+            await page.wait_for_timeout(1200)
+        for kind, value in lists:
+            first, _, second = value.partition("\n")
+            try:
+                if kind == "search":
+                    await search(page, second, 1, folder=first or None)
+                elif kind == "folder":
+                    await messages_in_folder(
+                        page, first, 1, shown=cast(ListFilter, second or "all")
+                    )
+                else:
+                    tab: InboxTab = "other" if first == "other" else "focused"
+                    await exit_search(page)
+                    await read_inbox(
+                        page, 1, tab=tab, shown=cast(ListFilter, second or "all")
+                    )
+            except OutlookError:
+                continue
+            if await seek_message_row(page, row):
+                return True
+            if arriving and kind == "folder" and (kind, value) == origin:
+                for _ in range(4):
+                    await page.wait_for_timeout(1000)
+                    if await seek_message_row(page, row):
+                        return True
     return False
 
 
@@ -477,6 +510,7 @@ async def _is_draft(row: Locator) -> bool:
 
 async def open_conversation(page: Page, message_id: str) -> None:
     from playwright.async_api import Error as BrowserError
+    from playwright.async_api import TimeoutError as BrowserTimeout
 
     await open_mail(page)
     host = _https_host(page.url)
@@ -501,7 +535,12 @@ async def open_conversation(page: Page, message_id: str) -> None:
             # A list that is still filling in can swallow a click, so a second is tried.
             for patience in (5000, 6000):
                 try:
-                    await row.click(timeout=3500)
+                    try:
+                        await row.click(timeout=800)
+                    except BrowserTimeout:
+                        # Outlook's notice of the last action lies over the lowest
+                        # rows for some seconds. The row still takes a click of its own.
+                        await row.dispatch_event("click", timeout=2000)
                     ready = await page.wait_for_function(
                         _CONVERSATION_READY,
                         arg={
@@ -735,19 +774,25 @@ async def conversation(
         pane = panes.nth(index)
         body, links = await _message_body(pane, deadline)
         data = await pane.evaluate(
-            """(pane, {attachmentOptions, sizeLine}) => {
+            """(pane, {attachmentOptions, sizeLine, cardLabel}) => {
                 const text = selector => pane.querySelector(selector)?.innerText?.trim().slice(0, 800) || null;
                 const shown = node => node.getClientRects().length > 0;
                 const buttons = [...pane.querySelectorAll('button[aria-label], [role=button][aria-label], button[title]')]
                     .filter(shown)
                     .map(button => button.getAttribute('aria-label') || button.title);
                 const size = new RegExp(sizeLine, 'i');
+                const label = new RegExp(cardLabel, 'i');
                 const options = [...pane.querySelectorAll(attachmentOptions)]
                     .filter(shown)
-                    .map(card => ({
-                        name: card.querySelector('[title]')?.getAttribute('title')?.trim(),
-                        size: card.innerText.split('\\n').map(line => line.trim()).find(line => size.test(line)) || null,
-                    }))
+                    .map(card => {
+                        const stated = (card.getAttribute('aria-label') || '').trim().match(label);
+                        return {
+                            name: card.querySelector('[title]')?.getAttribute('title')?.trim() ||
+                                (stated ? stated[1].trim() : null),
+                            size: card.innerText.split('\\n').map(line => line.trim()).find(line => size.test(line)) ||
+                                (stated ? stated[2].replace(/^[,\\s]+/, '') : '') || null,
+                        };
+                    })
                     .filter(card => card.name);
                 // Each name on an address line is a button that opens that person's card.
                 const line = prefix => {
@@ -760,7 +805,12 @@ async def conversation(
                     return (names.length ? names : stated ? [stated] : []).slice(0, 100);
                 };
                 const from = pane.querySelector('[aria-label^="From: " i]')?.getAttribute('aria-label');
+                // Outlook marks the parts of one message with that message's own token.
+                const marks = new Set([...pane.querySelectorAll('[id^="MSG_"]')]
+                    .map(node => (node.id.match(/^MSG_([A-Za-z0-9_+=/-]{4,128})_[A-Z]+$/) || [])[1])
+                    .filter(Boolean));
                 return {
+                    item_id: marks.size === 1 ? [...marks][0] : null,
                     sender: text('[id$="_FROM"]') || (from ? from.slice(6).trim() : null),
                     to: line('To:'),
                     cc: line('Cc:'),
@@ -773,6 +823,7 @@ async def conversation(
             {
                 "attachmentOptions": ATTACHMENT_OPTIONS,
                 "sizeLine": _ATTACHMENT_SIZE_LINE,
+                "cardLabel": ATTACHMENT_CARD,
             },
         )
         data["automatic_reply"] = bool(await pane.and_(replies).count())
@@ -811,6 +862,7 @@ async def conversation(
         message_offset=message_offset,
         next_message_offset=stop if stop < total else None,
         attachments=list(dict.fromkeys(attachments)),
+        time_zone=await page.evaluate(MAILBOX_ZONE),
     )
 
 

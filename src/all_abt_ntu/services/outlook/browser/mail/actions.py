@@ -51,8 +51,11 @@ def _button(page: Page, name: str) -> Locator:
     return named(page, name, "button")
 
 
-def _menu_item(page: Page, name: str) -> Locator:
+def _menu_item(page: Page, name: str | re.Pattern[str]) -> Locator:
     return named(page, name, "menuitem", "option")
+
+
+_FOLDER_FINDER = 'input[placeholder="Search for a folder" i], input[aria-label="Search for a folder" i]'
 
 
 # The control a row offers to pin it. A pinned row offers "Unpin" in its place.
@@ -191,9 +194,10 @@ async def set_pinned(page: Page, message_id: str, pinned: bool) -> OutlookMessag
                 observed = await wait_visible(is_pinned, timeout=2500)
         else:
             unpinned = row.filter(has=page.locator(_row_control(_PIN)))
-            observed = await _use_row_control(row, "Unpin", unpinned, timeout=1500)
+            # A row that has gone back to its place by date shows no control to wait
+            # for, so the wait for one is short.
+            observed = await _use_row_control(row, "Unpin", unpinned, timeout=250)
             if not observed:
-                # It returns to its place by date, which can be far down the list.
                 await is_pinned.wait_for(state="detached", timeout=3000)
                 observed = True
     except BrowserError:
@@ -269,9 +273,18 @@ async def move_message(
     move = await unique_control(_button(page, "Move to"), "a Move to control")
     require_conversation(page, message_id)
     await move.click(timeout=8000)
+    wanted = re.compile(rf"^\s*{re.escape(folder.strip())}\s*$", re.I)
+    option = _menu_item(page, wanted)
     try:
+        if not await wait_visible(option, timeout=1500):
+            # The menu lists a few folders. Any other is found by typing its name,
+            # which also offers to create a folder of that name, in quotation marks.
+            finder = visible(page.locator(_FOLDER_FINDER))
+            if await finder.count() == 1:
+                with suppress(BrowserError):
+                    await finder.fill(folder.strip(), timeout=4000)
         destination = await unique_control(
-            _menu_item(page, folder), f"the {folder} option in Move to"
+            option, f"the {folder} option in Move to", timeout=2500
         )
     except OutlookError:
         with suppress(BrowserError):
@@ -426,6 +439,7 @@ async def download_attachment(
     attachment_name: str,
     destination: str,
     message_offset: int | None = None,
+    item_id: str | None = None,
 ) -> OutlookAttachmentDownload:
     from playwright.async_api import TimeoutError as BrowserTimeout
 
@@ -435,6 +449,19 @@ async def download_attachment(
     await show_whole(page)
     panes, _ = await message_panes(page)
     shown = await panes.count()
+    if item_id is not None:
+        marked = page.locator(f"[id^={json.dumps('MSG_' + item_id + '_')}]")
+        places = [
+            index
+            for index in range(shown)
+            if await panes.nth(index).locator(marked).count()
+        ]
+        if len(places) != 1:
+            raise OutlookError(
+                "Outlook shows no message with that item_id in this conversation. "
+                "Read the conversation again for its item_id values."
+            )
+        message_offset = places[0]
     if message_offset is not None and message_offset >= shown:
         raise OutlookError(
             f"Outlook shows {shown} messages in this conversation, counted from 0."
@@ -449,9 +476,17 @@ async def download_attachment(
             re.I,
         )
         named_file = page.get_by_title(attachment_name, exact=True)
+        # The card of a picture names it in its label alone.
+        named_card = page.get_by_role(
+            "option",
+            name=re.compile(
+                rf"^{re.escape(attachment_name)}\s+Open{ATTACHMENT_SIZE}\s*$", re.I
+            ),
+        )
 
         def cards(scope: Locator) -> Locator:
-            return visible(scope.locator(ATTACHMENT_OPTIONS).filter(has=named_file))
+            options = scope.locator(ATTACHMENT_OPTIONS)
+            return visible(options.filter(has=named_file).or_(options.and_(named_card)))
 
         labelled = page.get_by_role("button", name=attachment_label)
         if message_offset is not None:

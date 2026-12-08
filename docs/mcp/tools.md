@@ -77,11 +77,12 @@ The local server reads the OS keyring while signing in. Passwords, verification 
 | [`outlook_list_messages`](../services/outlook/mcp/mail.md#outlook_list_messages) | List message rows in an Outlook folder by name or path | Yes |
 | [`outlook_search_messages`](../services/outlook/mcp/mail.md#outlook_search_messages) | Search every Outlook folder, or one folder, using Outlook's search box | Yes |
 | [`outlook_read_message`](../services/outlook/mcp/mail.md#outlook_read_message) | Read every message of a conversation with its body, recipients, attachments and links | Yes |
+| [`outlook_read_messages`](../services/outlook/mcp/mail.md#outlook_read_messages) | Read up to 10 conversations in one call, each with its own result or error | Yes |
 | [`outlook_mark_as_read`](../services/outlook/mcp/mail.md#outlook_mark_as_read) | Mark the selected Outlook message or conversation as read | Yes |
 | [`outlook_mark_as_unread`](../services/outlook/mcp/mail.md#outlook_mark_as_unread) | Mark the selected Outlook message or conversation as unread | Yes |
 | [`outlook_pin_message`](../services/outlook/mcp/mail.md#outlook_pin_message) | Pin the selected Outlook message or conversation to the top of its folder | Yes |
 | [`outlook_unpin_message`](../services/outlook/mcp/mail.md#outlook_unpin_message) | Unpin the selected Outlook message or conversation | Yes |
-| [`outlook_move_message`](../services/outlook/mcp/mail.md#outlook_move_message) | Move the selected Outlook message to a named folder from Outlook's Move to menu | Yes |
+| [`outlook_move_message`](../services/outlook/mcp/mail.md#outlook_move_message) | Move the selected Outlook message to a folder of the mailbox, given by its name | Yes |
 | [`outlook_archive_message`](../services/outlook/mcp/mail.md#outlook_archive_message) | Move the selected Outlook message or conversation to Archive | Yes |
 | [`outlook_delete_message`](../services/outlook/mcp/mail.md#outlook_delete_message) | Move the selected Outlook message or conversation to Deleted Items | Yes |
 | [`outlook_reply_message`](../services/outlook/mcp/mail.md#outlook_reply_message) | Send a plain-text reply | Yes |

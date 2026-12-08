@@ -21,7 +21,7 @@ These types define nested tool inputs and results. The Required column reflects 
 | `draft` | `boolean` or `null` | No | Whether the row is a draft. Outlook opens a draft for editing, so it cannot be read as a message. Default `null`. |
 | `pinned` | `boolean` or `null` | No | Whether the row is pinned to the top of its folder. Default `null`. |
 | `flagged` | `boolean` or `null` | No | Whether the row is flagged. Default `null`. |
-| `has_attachments` | `boolean` or `null` | No | Whether Outlook marks the row as having attachments. Default `null`. |
+| `has_attachments` | `boolean` or `null` | No | Whether Outlook marks the row as having attachments. A message that only links to a file in SharePoint or OneDrive is not marked. Default `null`. |
 | `conversation_collapsed` | `boolean` or `null` | No | `true` for a collapsed conversation, which can hold several messages, and `false` for an expanded one when Outlook exposes the state. Default `null`. |
 | `display_lines` | Array of `string` | No | Visible text lines from the row. |
 | `accessible_label` | `string` or `null` | No | Accessible name of the row. Default `null`. |
@@ -46,6 +46,15 @@ Copy the role and name from the current Outlook page. The workspace reference sh
 | --- | --- | --- | --- |
 | `name` | `string` | Yes | File name, as `outlook_download_attachment` expects it. |
 | `size` | `string` or `null` | No | Size as Outlook states it, such as `345 KB`. Default `null`. |
+
+<a id="mcp-type-outlookbatchread"></a>
+## `OutlookBatchRead`
+
+| Field | Type | Required | Details |
+| --- | --- | --- | --- |
+| `message_id` | `string` | Yes | ID that was asked for. |
+| `conversation` | [Result of `outlook_read_message`](mail.md#outlook_read_message) or `null` | No | The conversation, when it was read. Default `null`. |
+| `error` | `string` or `null` | No | Why the conversation could not be read. Null when it was read. Default `null`. |
 
 <a id="mcp-type-outlookcontact"></a>
 ## `OutlookContact`
@@ -117,6 +126,7 @@ For appointment writes, use the start and end time zones shown by Outlook. [Cale
 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
+| `item_id` | `string` or `null` | No | Outlook's own mark for this one message of the conversation. It stays the same when the conversation is read again or moved. Null when Outlook shows none. Default `null`. |
 | `sender` | `string` or `null` | No | Sender shown in the reading pane. Default `null`. |
 | `to` | Array of `string` | No | Names on the To line, as displayed. Outlook shows names here and not addresses. |
 | `cc` | Array of `string` | No | Names on the Cc line, as displayed. |
@@ -127,5 +137,5 @@ For appointment writes, use the start and end time zones shown by Outlook. [Cale
 | `body_length` | `integer` or `null` | No | Total rendered character count before slicing. Default `null`. |
 | `next_body_offset` | `integer` or `null` | No | Character offset for the next portion. Null ends this body. Default `null`. |
 | `automatic_reply` | `boolean` | No | Whether this entry is an automatic reply, such as an out-of-office notice. Default `false`. |
-| `attachments` | Array of [`OutlookAttachment`](#mcp-type-outlookattachment) | No | Files attached to this message. |
+| `attachments` | Array of [`OutlookAttachment`](#mcp-type-outlookattachment) | No | Files and pictures attached to this message. |
 | `links` | Array of [`OutlookLink`](#mcp-type-outlooklink) | No | Where the body's links lead, up to 40, each listed once. Returned with the first part of a body, when `body_offset` is 0. |

@@ -1,9 +1,12 @@
 """Outlook operations backed by the application's authenticated browser session."""
 
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
+
+from pydantic import Field
 
 from .browser import calendar, people, tasks
 from .browser.calendar import prepare_event, save_prepared_event
@@ -27,6 +30,7 @@ from .models import (
     InboxLimit,
     InboxSnapshot,
     InboxTab,
+    ItemID,
     ListCursor,
     ListFilter,
     MailRecipients,
@@ -37,9 +41,11 @@ from .models import (
     OutlookAction,
     OutlookAttachmentDownload,
     OutlookArea,
+    OutlookBatchRead,
     OutlookContact,
     OutlookContactList,
     OutlookConversation,
+    OutlookConversations,
     OutlookDraftResult,
     OutlookEvent,
     OutlookEventPreview,
@@ -55,11 +61,42 @@ from .models import (
     OutlookWorkspace,
     PinnedFilter,
 )
-from .browser.session import OutlookError, OutlookSession
+from .browser.session import OutlookBrowser, OutlookError, OutlookSession
 from .browser.workspace import interact, open_area, snapshot
 
 if TYPE_CHECKING:
     from playwright.async_api import Page
+
+
+@asynccontextmanager
+async def _unread_if_it_fails(
+    page: "Page", message_id: str
+) -> AsyncIterator[bool | None]:
+    """Yield whether the message is unread, and leave it so when the work on it fails.
+
+    Outlook marks a message as read once it is open, so work that opens one and then
+    fails would otherwise change it for nothing. None is a message whose row is not
+    on screen.
+    """
+    before = await row_state(page, message_id)
+    unread = before["unread"] if before else None
+    try:
+        yield unread
+    except BaseException:
+        if unread:
+            await mail_actions.settle_read_state(page, message_id, True, False)
+        raise
+
+
+async def _show(browser: OutlookBrowser, message_id: str) -> bool:
+    """Display the list that holds a message, wherever it was listed or moved to."""
+    moved = browser.moved.get(message_id)
+    return await show_message(
+        browser.page,
+        message_id,
+        browser.listed.get(message_id),
+        arriving=moved is not None and time.monotonic() - moved < 30,
+    )
 
 
 def _listed_in(place: str, shown: ListFilter) -> str:
@@ -72,12 +109,23 @@ class OutlookClient:
         self.session = session
 
     @asynccontextmanager
-    async def _message(self, message_id: str) -> "AsyncIterator[Page]":
-        """Open the mailbox on the list that holds a message from an earlier listing."""
+    async def _message(
+        self, message_id: str, *, opens: bool = False
+    ) -> "AsyncIterator[Page]":
+        """Open the mailbox on the list that holds a message from an earlier listing.
+
+        An action that opens the message says so. When it fails, an unread message is
+        left unread, as it was found.
+        """
         async with self.session.operation() as browser:
             browser.active_area = "mail"
-            await show_message(browser.page, message_id, browser.listed.get(message_id))
-            yield browser.page
+            page = browser.page
+            await _show(browser, message_id)
+            if not opens:
+                yield page
+                return
+            async with _unread_if_it_fails(page, message_id):
+                yield page
 
     async def list_inbox(
         self,
@@ -152,7 +200,7 @@ class OutlookClient:
             browser.active_area = "mail"
             page = browser.page
             origin = browser.listed.get(message_id)
-            await show_message(page, message_id, origin)
+            await _show(browser, message_id)
             rows = await rows_on_screen(page)
             before = next(
                 (row for row in rows if row["message_id"] == message_id), None
@@ -165,13 +213,47 @@ class OutlookClient:
                 # The list's dates tell whether this mailbox writes the day or the month first.
                 "order": date_order([row["received"] for row in rows], date.today()),
             }
-            result = await conversation(page, message_id, **reading)
-            if result.undisplayed_messages and not await browser.has_open_editor():
-                result = await read_again(page, message_id, origin, result, **reading)
+            unread = before["unread"] if before else None
+            try:
+                result = await conversation(page, message_id, **reading)
+                if result.undisplayed_messages and not await browser.has_open_editor():
+                    result = await read_again(
+                        page, message_id, origin, result, **reading
+                    )
+            except BaseException:
+                # Nothing was read, so the message is not marked as read either.
+                await mail_actions.settle_read_state(page, message_id, unread, False)
+                raise
             result.unread = await mail_actions.settle_read_state(
-                page, message_id, before["unread"] if before else None, mark_read
+                page, message_id, unread, mark_read
             )
             return result
+
+    async def read_messages(
+        self,
+        message_ids: Annotated[list[MessageID], Field(min_length=1, max_length=10)],
+        message_limit: ThreadLimit = 5,
+        body_limit: BodyLimit = 4000,
+    ) -> OutlookConversations:
+        """Read up to 10 conversations in one call, each as outlook_read_message returns it. Bodies are cut at body_limit and conversations at message_limit: follow next_body_offset and next_message_offset with outlook_read_message. Unread messages stay unread. One that cannot be read is reported with its error and does not stop the others."""
+        results = []
+        for message_id in message_ids:
+            try:
+                read = await self.read_message(
+                    message_id, message_limit=message_limit, body_limit=body_limit
+                )
+            except OutlookError as error:
+                if not self.session.signed_in:
+                    # No other message can be read either.
+                    raise
+                results.append(
+                    OutlookBatchRead(message_id=message_id, error=str(error))
+                )
+            else:
+                results.append(
+                    OutlookBatchRead(message_id=message_id, conversation=read)
+                )
+        return OutlookConversations(results=results)
 
     async def send_message(
         self, to: MailRecipients, subject: str, body: str
@@ -204,7 +286,7 @@ class OutlookClient:
     async def move_message(
         self, message_id: MessageID, folder: OutlookName
     ) -> OutlookMessageUpdate:
-        """Move the selected Outlook message to a named folder from Outlook's Move to menu."""
+        """Move the selected Outlook message to a folder of the mailbox, given by its name from outlook_list_folders. An unread message is left unread where it goes, and unread in the result says how it was left. A folder that does not exist is refused and is not created."""
         return await self._move(message_id, folder)
 
     async def archive_message(self, message_id: MessageID) -> OutlookMessageUpdate:
@@ -219,34 +301,54 @@ class OutlookClient:
         async with self.session.operation() as browser:
             browser.active_area = "mail"
             page = browser.page
-            found = await show_message(page, message_id, browser.listed.get(message_id))
+            found = await _show(browser, message_id)
             to_inbox = folder.casefold() == "inbox"
             if found and await listed_folder(page, folder):
                 # Its row is in that folder's list, so there is nothing to move.
+                there = await row_state(page, message_id)
                 return OutlookMessageUpdate(
-                    message_id=message_id, outcome="moved", folder=folder
+                    message_id=message_id,
+                    outcome="moved",
+                    folder=folder,
+                    unread=there["unread"] if there else None,
                 )
-            result = await mail_actions.move_message(page, message_id, folder)
+            async with _unread_if_it_fails(page, message_id) as unread:
+                result = await mail_actions.move_message(page, message_id, folder)
             if result.outcome == "moved":
                 # From now on the message is found in the folder it went to.
+                origin = ("inbox", "focused") if to_inbox else ("folder", folder)
                 browser.listed.pop(message_id, None)
-                browser.listed[message_id] = (
-                    ("inbox", "focused") if to_inbox else ("folder", folder)
-                )
+                browser.listed[message_id] = origin
+                browser.moved.pop(message_id, None)
+                browser.moved[message_id] = time.monotonic()
+                while len(browser.moved) > 200:
+                    del browser.moved[next(iter(browser.moved))]
+                result.unread = unread
+                if unread:
+                    # Outlook can mark the open message as read as it leaves, where
+                    # moving a row by hand leaves it unread. It is made unread again
+                    # where it went, once it is listed there.
+                    result.unread = (
+                        await mail_actions.settle_read_state(
+                            page, message_id, True, False
+                        )
+                        if await _show(browser, message_id)
+                        else None
+                    )
             return result
 
     async def reply_message(
         self, message_id: MessageID, body: str, reply_all: bool = False
     ) -> OutlookReplyResult:
         """Send a plain-text reply. Set reply_all to use Outlook's Reply all action."""
-        async with self._message(message_id) as page:
+        async with self._message(message_id, opens=True) as page:
             return await mail_actions.reply(page, message_id, body, reply_all=reply_all)
 
     async def forward_message(
         self, message_id: MessageID, to: MailRecipients, body: str = ""
     ) -> OutlookForwardResult:
         """Forward the selected Outlook message to the reviewed recipients."""
-        async with self._message(message_id) as page:
+        async with self._message(message_id, opens=True) as page:
             return await mail_actions.forward(page, message_id, to, body)
 
     async def create_draft(
@@ -263,13 +365,21 @@ class OutlookClient:
         attachment_name: str,
         destination: str,
         message_offset: MessageOffset | None = None,
+        item_id: ItemID | None = None,
     ) -> OutlookAttachmentDownload:
-        """Download the named attachment from the selected message to a new local file. When several messages of a conversation carry a file of that name, message_offset chooses the message by its place in read_message's messages."""
+        """Download the named attachment from the selected message to a new local file. When several messages of a conversation carry a file of that name, choose the message by its item_id from read_message, or by message_offset, its place in read_message's messages."""
+        if message_offset is not None and item_id is not None:
+            raise OutlookError("Give message_offset or item_id, not both.")
         async with self._message(message_id) as page:
             before = await row_state(page, message_id)
             try:
                 return await mail_actions.download_attachment(
-                    page, message_id, attachment_name, destination, message_offset
+                    page,
+                    message_id,
+                    attachment_name,
+                    destination,
+                    message_offset,
+                    item_id,
                 )
             finally:
                 # Opening the message for its file leaves an unread one unread.

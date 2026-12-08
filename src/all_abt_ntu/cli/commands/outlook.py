@@ -531,6 +531,14 @@ def download_attachment(
             "Needed when several messages carry a file of that name.",
         ),
     ] = None,
+    item_id: Annotated[
+        str | None,
+        typer.Option(
+            "--item-id",
+            help="The item_id that read gives for the message that carries the file. "
+            "Use it in place of --message-offset.",
+        ),
+    ] = None,
     json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
 ):
     """Download a named attachment from a selected Outlook message."""
@@ -541,6 +549,7 @@ def download_attachment(
             "attachment_name": attachment_name,
             "destination": str(destination),
             "message_offset": message_offset,
+            "item_id": item_id,
         },
         json_output,
         side_effect=True,

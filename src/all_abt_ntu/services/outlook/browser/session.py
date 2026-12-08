@@ -82,6 +82,8 @@ class OutlookBrowser:
     event_draft: tuple[Page, OutlookEventPreview] | None = None
     # The folder or search each listed message came from, newest last.
     listed: dict[str, tuple[str, str]] = field(default_factory=dict)
+    # When each message was last moved. Its new folder lists it a moment later.
+    moved: dict[str, float] = field(default_factory=dict)
 
     def remember(
         self, snapshot: InboxSnapshot, origin: tuple[str, str]
@@ -170,6 +172,11 @@ class OutlookSession:
         self._listed.clear()
         self._revision = None
         self._status = MicrosoftAuthStatus(state="signed_out")
+
+    @property
+    def signed_in(self) -> bool:
+        """Whether the session was signed in when it was last used."""
+        return self._status.state == "signed_in"
 
     async def _credentials(self) -> Credentials:
         if self._closed:

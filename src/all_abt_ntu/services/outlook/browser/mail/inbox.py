@@ -126,9 +126,23 @@ FOLDER_TREE = r"""() => {
     return folders;
 }"""
 
+# Outlook keeps the mailbox's time zone with the session data in the page's storage.
+MAILBOX_ZONE = r"""() => {
+    try {
+        for (let index = 0; index < localStorage.length; index++) {
+            const stated = (localStorage.getItem(localStorage.key(index)) || '')
+                .match(/"TimeZoneStr"\s*:\s*"([^"\\]{1,80})"/);
+            if (stated) return stated[1];
+        }
+    } catch (error) {}
+    return null;
+}"""
+
 _VIEW = (
     "() => {\n    const folders = ("
     + FOLDER_TREE
+    + ")();\n    const zone = ("
+    + MAILBOX_ZONE
     + r""")();
     const tabs = [...document.querySelectorAll('[role=tab][aria-selected=true]')]
         .map(node => (node.getAttribute('aria-label') || node.innerText || '').trim());
@@ -152,6 +166,7 @@ _VIEW = (
         view: folder && !/^inbox$/i.test(folder.name) ? 'folder' : tab,
         folder: folder ? folder.path : null,
         inbox_unread_count: counts.size === 1 ? [...counts][0] : null,
+        time_zone: zone,
     };
 }"""
 )

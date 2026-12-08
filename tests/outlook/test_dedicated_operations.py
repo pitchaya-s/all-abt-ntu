@@ -7,13 +7,20 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 from urllib.parse import urlsplit
 
 from mcp import Client
 
 from all_abt_ntu.server import create_server
-from all_abt_ntu.services.outlook.browser.session import OutlookBrowser
+from all_abt_ntu.services.outlook import client as outlook_client
+from all_abt_ntu.services.outlook.browser.mail.inbox import row_state
+from all_abt_ntu.services.outlook.browser.mail.messages import open_conversation
+from all_abt_ntu.services.outlook.browser.session import (
+    OutlookBrowser,
+    OutlookError,
+    OutlookSession,
+)
 from all_abt_ntu.shared.browser import chromium_installed
 
 
@@ -153,6 +160,9 @@ MAILBOX = r"""
 <div id="notice" role="status"></div>
 <div id="reader"></div>
 <script>
+// Outlook keeps the mailbox's settings, with its time zone, in the page's storage.
+localStorage.setItem('olk-sdmp', JSON.stringify({owaUserConfig: {UserOptions: {
+  TimeZoneStr: 'Singapore Standard Time'}}}));
 const pad = ' \u034f \u200c \u034f \u200c';
 const mail = (id, extra) => Object.assign({id, who: 'Sender ' + id.slice(-2),
   email: 's' + id.slice(-2) + '@example.invalid', subject: 'Subject ' + id, shown: '9:42 PM',
@@ -169,7 +179,7 @@ const boxes = {
     mail('sent-0002', {email: null, who: 'Dr Recipient', messages: 4, folded: [1, 2, 3]})]},
   projects: {title: 'Projects - 0 items', rows: []},
   deleteditems: {title: 'Deleted Items - 3 items (1 unread)', rows: [
-    mail('deleted-0001'), mail('deleted-0002', {messages: 3, stuck: true}),
+    mail('deleted-0001', {pictures: [1], files: [1]}), mail('deleted-0002', {messages: 3, stuck: true}),
     mail('deleted-0003', {messages: 3, folded: [1, 2], jammed: true}),
     mail('deleted-0004', {messages: 2, empty: [2], when: 'Thu 3/12/2026 5:30 PM'}),
     mail('deleted-0005', {messages: 3, files: [1, 3], folded: [1]})]},
@@ -321,30 +331,66 @@ function pane(item, number) {
     '<div role="listbox" aria-label="file attachments"><div role="option" aria-label="notes.pdf Open" ' +
     'oncontextmenu="fileMenu(event, \'' + item.id + '\', ' + number + ')">' +
     '<div title="notes.pdf">notes.pdf</div><div>345 KB</div></div></div>';
+  // A picture has a list of its own. Its card shows a thumbnail, and names it in its label alone.
+  const picture = !(item.pictures || []).includes(number) ? '' :
+    '<div role="listbox" aria-label="image attachments"><div role="option" aria-label="photo (1).png Open 120 KB " ' +
+    'oncontextmenu="fileMenu(event, \'' + item.id + '\', ' + number + ', \'photo (1).png\')">' +
+    '<div style="width:40px;height:40px"></div></div></div>';
   const links = !item.rich ? '' : ' <a href="https://forms.example.invalid/register">Register here</a>' +
     ' <a href="https://apc01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fwww.example.invalid%2Fa%3Fb%3D1&data=x">' +
     '<img alt="Campus map"></a> <a href="javascript:void(0)">Skip</a>' +
     ' <a href="https://forms.example.invalid/register">Register here</a>';
+  // Each message carries a mark of its own in the ids of its parts.
+  const mark = 'MSG_' + ('K' + number + item.id).replace(/[^A-Za-z0-9]/g, '');
   return '<div><div aria-label="Email message">' +
-    '<span id="MSG_' + number + '_FROM">' + (number === item.messages ? item.who : 'Earlier sender ' + number) +
-    '</span> <span id="MSG_' + number + '_DATETIME">' + (item.when || 'Mon 12/7/2026 9:0' + number + ' AM') +
-    '</span>' + rich + file + '<div aria-label="Message body">' +
+    '<span id="' + mark + '_FROM">' + (number === item.messages ? item.who : 'Earlier sender ' + number) +
+    '</span> <span id="' + mark + '_DATETIME">' + (item.when || 'Mon 12/7/2026 9:0' + number + ' AM') +
+    '</span>' + rich + picture + file + '<div aria-label="Message body">' +
     ((item.empty || []).includes(number) ? '' : 'Body ' + number + ' of ' + item.id + links) + '</div></div></div>';
 }
-// Move to offers the other folders. Outlook names two of them in its own words
-// afterwards, and opens the message that follows the one that left.
+// Move to names a few folders. Any other is found by typing its name, which also
+// offers to create a folder of that name, in quotation marks.
 function moveMenu() {
   if (!selected) return;
   const here = boxes[current].title.split(' - ')[0];
-  filterMenu.innerHTML = '<div role="menu">' + ['Inbox', 'Archive', 'Deleted Items']
-    .filter(name => name !== here).map(name => '<div role="menuitem" onclick="moveTo(\'' + name +
-      '\')">' + name + '</div>').join('') + '</div>';
+  filterMenu.innerHTML = '<div role="menu"><input placeholder="Search for a folder"><div></div></div>';
+  const [finder, items] = filterMenu.firstElementChild.children;
+  const option = (name, action) => {
+    const node = document.createElement('div');
+    node.setAttribute('role', 'menuitem');
+    node.innerText = name;
+    node.onclick = action;
+    return node;
+  };
+  const offer = () => {
+    const typed = finder.value.trim();
+    const names = !typed ? ['Inbox', 'Archive', 'Deleted Items'] :
+      Object.values(boxes).filter(box => !box.level).map(box => box.title.split(' - ')[0])
+        .filter(name => name.toLowerCase().includes(typed.toLowerCase()));
+    items.replaceChildren(...names.filter(name => name !== here).map(name => option(name, () => moveTo(name))),
+      ...(typed ? [option('"' + typed + '"', () => createFolder(typed))] : []));
+  };
+  finder.addEventListener('input', offer);
+  offer();
 }
+function createFolder(name) {
+  boxes[name.toLowerCase().replace(' ', '')] = {title: name + ' - 0 items', rows: []};
+  showTree();
+  moveTo(name);
+}
+// Outlook names two of the folders in its own words afterwards, and opens the message
+// that follows the one that left. The message is marked as read as it leaves, and the
+// folder it goes to lists it a moment later.
 function moveTo(name) {
   filterMenu.innerHTML = '';
   const at = ordered().findIndex(row => row.id === selected);
   const [item] = source().splice(source().findIndex(row => row.id === selected), 1);
-  boxes[name.toLowerCase().replace(' ', '')].rows.push(item);
+  const key = name.toLowerCase().replace(' ', '');
+  item.unread = false;
+  setTimeout(() => {
+    boxes[key].rows.push(item);
+    if (current === key && tab === 'focused') showList();
+  }, 1300);
   const notice = document.querySelector('#notice');
   notice.innerText = {Archive: 'Archived', 'Deleted Items': 'Deleted'}[name] || 'Moved to ' + name;
   setTimeout(() => { notice.innerText = ''; }, 1500);
@@ -353,10 +399,10 @@ function moveTo(name) {
   setTimeout(() => next ? openMessage(next.id) : showList(), 200);
 }
 // The menu of a file offers to download it.
-function fileMenu(event, id, number) {
+function fileMenu(event, id, number, name = 'notes.pdf') {
   event.preventDefault();
-  filterMenu.innerHTML = '<div role="menu"><a role="menuitem" download="notes.pdf" href="' +
-    URL.createObjectURL(new Blob(['notes.pdf of message ' + number + ' of ' + id])) +
+  filterMenu.innerHTML = '<div role="menu"><a role="menuitem" download="' + name + '" href="' +
+    URL.createObjectURL(new Blob([name + ' of message ' + number + ' of ' + id])) +
     '" onclick="setTimeout(() => { filterMenu.innerHTML = \'\'; }, 0)">Download</a></div>';
 }
 // A folded message shows a summary line until it is clicked.
@@ -624,7 +670,15 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
                     async with session._lock:
                         yield workspace
 
-                with patch.object(session, "operation", operation):
+                with (
+                    patch.object(session, "operation", operation),
+                    patch.object(
+                        OutlookSession,
+                        "signed_in",
+                        new_callable=PropertyMock,
+                        return_value=True,
+                    ),
+                ):
                     async with Client(application) as client:
                         yield client
             finally:
@@ -646,6 +700,8 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
             inbox = await self.invoke(client, "list_inbox", limit=5)
             self.assertEqual((inbox["view"], inbox["folder"]), ("focused", "Inbox"))
             self.assertEqual((inbox["filter"], inbox["total_in_view"]), ("all", 32))
+            # The dates of the rows are stated in the mailbox's own time zone.
+            self.assertEqual(inbox["time_zone"], "Singapore Standard Time")
             self.assertEqual(inbox["inbox_unread_count"], 1)
             pinned, thread, unread = (inbox["messages"][index] for index in (0, 1, 2))
             # A pinned row displays two lines. Its date and preview are in its label.
@@ -1076,6 +1132,74 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertIn("shows 3 messages", beyond)
 
+                # Each message of the conversation has a mark of its own, which is
+                # the same whenever the conversation is read and chooses the message.
+                read = await self.invoke(
+                    client, "read_message", message_id="deleted-0005"
+                )
+                marks = [message["item_id"] for message in read["messages"]]
+                self.assertEqual(
+                    marks, ["K1deleted0005", "K2deleted0005", "K3deleted0005"]
+                )
+                self.assertEqual(read["time_zone"], "Singapore Standard Time")
+                newest = await self.invoke(
+                    client,
+                    "read_message",
+                    message_id="deleted-0005",
+                    message_offset=2,
+                )
+                self.assertEqual(
+                    [message["item_id"] for message in newest["messages"]], marks[2:]
+                )
+                saved = await self.invoke(
+                    client,
+                    "download_attachment",
+                    **file("deleted-0005", "marked.pdf", item_id=marks[2]),
+                )
+                self.assertEqual(
+                    Path(saved["file_saved"]).read_text(),
+                    "notes.pdf of message 3 of deleted-0005",
+                )
+                unknown = await self.refused(
+                    client,
+                    "download_attachment",
+                    **file("deleted-0005", "none.pdf", item_id="K9deleted0005"),
+                )
+                self.assertIn("no message with that item_id", unknown)
+                both = await self.refused(
+                    client,
+                    "download_attachment",
+                    **file(
+                        "deleted-0005", "none.pdf", item_id=marks[0], message_offset=0
+                    ),
+                )
+                self.assertIn("not both", both)
+
+                # A picture is listed apart from the files, and its card shows a
+                # thumbnail where a file's card shows its name.
+                read = await self.invoke(
+                    client, "read_message", message_id="deleted-0001"
+                )
+                self.assertEqual(
+                    read["messages"][0]["attachments"],
+                    [
+                        {"name": "photo (1).png", "size": "120 KB"},
+                        {"name": "notes.pdf", "size": "345 KB"},
+                    ],
+                )
+                self.assertEqual(read["attachments"], ["photo (1).png", "notes.pdf"])
+                saved = await self.invoke(
+                    client,
+                    "download_attachment",
+                    message_id="deleted-0001",
+                    attachment_name="photo (1).png",
+                    destination=str(Path(local) / "photo.png"),
+                )
+                self.assertEqual(
+                    Path(saved["file_saved"]).read_text(),
+                    "photo (1).png of message 1 of deleted-0001",
+                )
+
                 # A message shown on its own, which Outlook marks as read when opened.
                 await self.invoke(client, "list_messages", folder="Junk Email")
                 saved = await self.invoke(
@@ -1090,7 +1214,8 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
                     [row["unread"] for row in junk["messages"]], [False, False, True]
                 )
                 self.assertEqual(
-                    sorted(os.listdir(local)), ["0.pdf", "2.pdf", "junk.pdf"]
+                    sorted(os.listdir(local)),
+                    ["0.pdf", "2.pdf", "junk.pdf", "marked.pdf", "photo.png"],
                 )
 
     async def test_a_move_is_confirmed_repeatable_and_leaves_the_next_message_unread(
@@ -1114,6 +1239,7 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
                 client, "archive_message", message_id="other-0002"
             )
             self.assertEqual((moved["outcome"], moved["folder"]), ("moved", "Archive"))
+            self.assertIs(moved["unread"], False)
             self.assertEqual(
                 await other(), [("other-0001", True), ("other-0003", True)]
             )
@@ -1121,7 +1247,7 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
             again = await self.invoke(
                 client, "archive_message", message_id="other-0002"
             )
-            self.assertEqual(again["outcome"], "moved")
+            self.assertEqual((again["outcome"], again["unread"]), ("moved", False))
             read = await self.invoke(client, "read_message", message_id="other-0002")
             self.assertEqual(read["messages"][0]["body"], "Body 1 of other-0002")
             archive = await self.invoke(client, "list_messages", folder="Archive")
@@ -1147,6 +1273,8 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
                 "other-0003", [row["message_id"] for row in inbox["messages"]]
             )
 
+            # Outlook offers to create a folder of a name it does not know. The
+            # offer is not taken, and the menu is closed.
             message = await self.refused(
                 client, "move_message", message_id="other-0003", folder="Reports"
             )
@@ -1156,6 +1284,136 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
                 "Archive",
                 [c["name"] for c in workspace["controls"] if c["role"] == "menuitem"],
             )
+            folders = await self.invoke(client, "list_folders")
+            self.assertNotIn("Reports", [row["name"] for row in folders["folders"]])
+
+    async def test_an_unread_message_stays_unread_when_it_is_moved_or_the_work_fails(
+        self,
+    ):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+
+            async def unread(folder=None):
+                listing = (
+                    await self.invoke(client, "list_messages", folder=folder)
+                    if folder
+                    else await self.invoke(client, "list_inbox", view="other")
+                )
+                return [
+                    row["message_id"] for row in listing["messages"] if row["unread"]
+                ]
+
+            # This mailbox marks other-0001 as read as soon as it is opened.
+            self.assertEqual(await unread(), ["other-0001", "other-0003"])
+            opened = []
+
+            async def unreadable(page, message_id, **reading):
+                await open_conversation(page, message_id)
+                opened.append(await row_state(page, message_id))
+                raise OutlookError("Outlook did not show the messages.")
+
+            with patch.object(outlook_client, "conversation", unreadable):
+                message = await self.refused(
+                    client, "read_message", message_id="other-0001"
+                )
+            self.assertIn("did not show the messages", message)
+            self.assertEqual([state["unread"] for state in opened], [False])
+            self.assertEqual(await unread(), ["other-0001", "other-0003"])
+
+            # A reply opens the message before it finds that it cannot be written.
+            message = await self.refused(
+                client, "reply_message", message_id="other-0001", body="Thank you."
+            )
+            self.assertIn("Reply control", message)
+            self.assertEqual(await unread(), ["other-0001", "other-0003"])
+
+            message = await self.refused(
+                client, "move_message", message_id="other-0001", folder="Reports"
+            )
+            self.assertIn("Reports option in Move to", message)
+            self.assertEqual(await unread(), ["other-0001", "other-0003"])
+
+            # Outlook marks the message as read as it leaves, and lists it in the
+            # other folder a moment later. It is unread there.
+            moved = await self.invoke(
+                client, "archive_message", message_id="other-0001"
+            )
+            self.assertEqual((moved["outcome"], moved["unread"]), ("moved", True))
+            self.assertEqual(await unread("Archive"), ["other-0001"])
+            self.assertEqual(await unread(), ["other-0003"])
+
+            # Move to names Archive and Deleted Items. Another folder is found by
+            # typing its name, beside an offer to create one.
+            moved = await self.invoke(
+                client, "move_message", message_id="other-0001", folder="junk email"
+            )
+            self.assertEqual((moved["outcome"], moved["unread"]), ("moved", True))
+            self.assertEqual(await unread("Junk Email"), ["junk-0003", "other-0001"])
+            self.assertEqual(await unread("Archive"), [])
+            folders = await self.invoke(client, "list_folders")
+            self.assertEqual(
+                [row["name"] for row in folders["folders"]].count("Junk Email"), 1
+            )
+
+            # The Inbox lists it again in one of its tabs.
+            moved = await self.invoke(
+                client, "move_message", message_id="other-0001", folder="Inbox"
+            )
+            self.assertEqual((moved["outcome"], moved["unread"]), ("moved", True))
+            inbox = await self.invoke(client, "list_inbox", limit=25, filter="unread")
+            self.assertEqual(
+                [row["message_id"] for row in inbox["messages"]],
+                ["inbox-0002", "other-0001"],
+            )
+
+    async def test_several_conversations_are_read_in_one_call(self):
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
+        async with self.connect(pages) as client:
+            await self.invoke(client, "list_inbox", limit=10)
+            await self.invoke(client, "list_messages", folder="Drafts")
+            batch = await self.invoke(
+                client,
+                "read_messages",
+                message_ids=["inbox-0002", "draft-0001", "missing-0001", "inbox-0005"],
+                body_limit=500,
+            )
+            results = batch["results"]
+            self.assertEqual(
+                [result["message_id"] for result in results],
+                ["inbox-0002", "draft-0001", "missing-0001", "inbox-0005"],
+            )
+            # One that cannot be read says why, and the others are read all the same.
+            self.assertEqual(
+                [result["conversation"] is None for result in results],
+                [False, True, True, False],
+            )
+            self.assertIn("draft", results[1]["error"])
+            self.assertIn("could not find that message", results[2]["error"])
+            self.assertEqual(
+                [
+                    result["conversation"]["messages"][0]["body"]
+                    for result in (results[0], results[3])
+                ],
+                ["Body 1 of inbox-0002", "Body 1 of inbox-0005"],
+            )
+            self.assertEqual(
+                [result["error"] for result in (results[0], results[3])], [None, None]
+            )
+            self.assertTrue(results[0]["conversation"]["unread"])
+            inbox = await self.invoke(client, "list_inbox", limit=10)
+            self.assertEqual(
+                [row["message_id"] for row in inbox["messages"] if row["unread"]],
+                ["inbox-0002"],
+            )
+
+            message = await self.refused(
+                client,
+                "read_messages",
+                message_ids=[f"inbox-{n:04}" for n in range(11)],
+            )
+            self.assertIn("message_ids", message)
+            message = await self.refused(client, "read_messages", message_ids=[])
+            self.assertIn("message_ids", message)
 
     async def test_reading_leaves_an_unread_message_unread(self):
         pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
@@ -1377,13 +1635,32 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_search_is_not_left_in_the_folder_that_was_open(self):
         ids = lambda listing: [row["message_id"] for row in listing["messages"]]
         everything = [f"result-{n}" for n in range(12)]
-        # The list takes the focus back from the first click on the search box, so
-        # Outlook does not show where it searches until the box is clicked again.
+        # The list of a folder takes the focus back from the first click on the
+        # search box, so Outlook does not show where it searches until the box is
+        # clicked again.
+        archive = SEARCH.replace(
+            'aria-label="Inbox folder, 17 unread messages" aria-selected="true">Inbox<',
+            'aria-label="Archive folder" aria-selected="true">Archive<',
+        )
+        self.assertNotEqual(archive, SEARCH)
         pages = {
-            ("outlook.cloud.microsoft", "/mail/0/"): SEARCH.replace(
+            ("outlook.cloud.microsoft", "/mail/0/"): archive.replace(
                 "let shy = 0;", "let shy = 1;"
             )
         }
+        async with self.connect(pages) as client:
+            found = await self.invoke(
+                client, "search_messages", query="isread:yes", limit=25
+            )
+            self.assertEqual((ids(found), found["folder"]), (everything, None))
+
+        # An Inbox that has not been searched shows no choice before the results,
+        # which then say that every folder was searched.
+        unasked = SEARCH.replace("let shy = 0;", "let shy = 99;").replace(
+            ">Archive</button>", ">All folders</button>"
+        )
+        self.assertEqual(unasked.count("All folders</button>"), 1)
+        pages = {("outlook.cloud.microsoft", "/mail/0/"): unasked}
         async with self.connect(pages) as client:
             found = await self.invoke(
                 client, "search_messages", query="isread:yes", limit=25
@@ -1459,7 +1736,13 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
             for target in (unread, deep, deep):
                 update = await self.invoke(client, "pin_message", message_id=target)
                 self.assertEqual(
-                    update, {"message_id": target, "outcome": "pinned", "folder": None}
+                    update,
+                    {
+                        "message_id": target,
+                        "outcome": "pinned",
+                        "folder": None,
+                        "unread": None,
+                    },
                 )
             rows = (await pinned())["messages"]
             self.assertEqual(
