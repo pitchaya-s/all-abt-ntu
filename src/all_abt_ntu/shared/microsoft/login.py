@@ -24,7 +24,14 @@ _TIMEOUT_MS = 30_000
 # Seconds for the flow to reach the service or a challenge, and then for the
 # person to answer that challenge.
 _REACH_SECONDS = 60
+# How long a saved sign-in has to reach the service without anyone signing in.
+_RESUME_SECONDS = 15
 _CHALLENGE_SECONDS = 180
+# The address and password fields of Microsoft and of NTU, and the account picker.
+_ASKS = (
+    'input[name="loginfmt"]:visible, input[name="passwd"]:visible, '
+    "#userNameInput:visible, #passwordInput:visible, #otherTile:visible"
+)
 _MICROSOFT = "login.microsoftonline.com"
 _FEDERATION = "loginfs.ntu.edu.sg"
 _IDENTITY_HOSTS = {_MICROSOFT, _FEDERATION}
@@ -226,8 +233,9 @@ async def sign_in(
     if _https_host(entry_url) not in service_hosts:
         raise MicrosoftLoginError("The sign-in entry URL has an unexpected host.")
     await page.goto(entry_url, wait_until="domcontentloaded", timeout=_TIMEOUT_MS)
-    deadline = time.monotonic() + (15 if resume_only else _REACH_SECONDS)
+    deadline = time.monotonic() + (_RESUME_SECONDS if resume_only else _REACH_SECONDS)
     username_sent = password_sent = challenged = False
+    asked = 0
 
     while time.monotonic() < deadline:
         host = _https_host(page.url)
@@ -265,6 +273,11 @@ async def sign_in(
             await page.wait_for_timeout(500)
             continue
         if resume_only:
+            # A page that asks for the account or its password goes no further by
+            # itself, so the rest of the wait would change nothing.
+            asked = asked + 1 if await page.locator(_ASKS).count() else 0
+            if asked >= 3:
+                break
             await page.wait_for_timeout(500)
             continue
         if (username_sent or password_sent) and _REJECTED.search(body):

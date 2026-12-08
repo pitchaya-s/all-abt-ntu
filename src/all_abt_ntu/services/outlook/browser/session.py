@@ -187,7 +187,11 @@ class OutlookSession:
             or self._workspace.page.is_closed()
             or _https_host(self._workspace.page.url) not in _WORKSPACE_HOSTS
         ):
+            # The sign-in ran out or the page was lost. The account is the same,
+            # so the messages it listed are still found where they were.
+            listed = dict(self._listed)
             await self._reset()
+            self._listed.update(listed)
         return credentials
 
     def _challenge(self, method: str, number: str | None) -> None:

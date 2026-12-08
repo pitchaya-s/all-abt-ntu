@@ -309,6 +309,82 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("timed out", status.error)
         self.assertIsNone(status.next_step)
 
+    async def test_a_sign_in_that_runs_out_resumes_or_asks_to_be_renewed(self):
+        with self.profile.own():
+            self.profile.prepare()
+            self.profile.mark_remembered()
+        server = create_server("personal")
+        self.addAsyncCleanup(server.ntu_application.close)
+        session = server.ntu_application.outlook_session
+        signing_in = [
+            ("login.microsoftonline.com", "/identifier"),
+            ("login.microsoftonline.com", "/password"),
+        ]
+
+        async def inbox(client):
+            return await client.call_tool("outlook_list_inbox", {"limit": 1})
+
+        async with Client(server) as client:
+            pending = await client.call_tool("microsoft_auth_start", {})
+            self.assertEqual(pending.structured_content["state"], "approval_required")
+            self.approved = True
+            status = await client.call_tool("microsoft_auth_status", {})
+            self.assertEqual(status.structured_content["state"], "signed_in")
+            self.assertFalse((await inbox(client)).is_error)
+            self.assertEqual(self.posts, signing_in)
+
+            # Outlook sends a session that has run out to Microsoft's sign-in page.
+            # The saved sign-in is still good, so the next call opens the mailbox
+            # again without the password or an approval.
+            first = session._workspace
+            first.listed["message-0001"] = ("folder", "Archive")
+            await first.page.goto("https://login.microsoftonline.com/authorize")
+            resumed = await inbox(client)
+            self.assertFalse(resumed.is_error, resumed.content)
+            self.assertEqual(
+                resumed.structured_content["messages"][0]["subject"], "Sample subject"
+            )
+            self.assertIsNot(session._workspace, first)
+            self.assertTrue(first.page.is_closed())
+            # The messages listed before are still found in the folder that listed them.
+            self.assertEqual(
+                session._workspace.listed["message-0001"], ("folder", "Archive")
+            )
+            self.assertEqual(self.posts, signing_in)
+
+            # The saved sign-in has run out as well. Nothing is typed for the person:
+            # the call says that the sign-in must be renewed.
+            self.approved = False
+            await session._workspace.page.context.clear_cookies()
+            await session._workspace.page.goto(
+                "https://login.microsoftonline.com/authorize"
+            )
+            # The page asks who is signing in, so the call does not wait out the
+            # time a saved sign-in is given.
+            with patch("all_abt_ntu.shared.microsoft.login._RESUME_SECONDS", 300):
+                expired = await asyncio.wait_for(inbox(client), 60)
+                self.assertTrue(expired.is_error)
+                self.assertIn("needs to be renewed", str(expired.content))
+                self.assertIn("microsoft_auth_start", str(expired.content))
+                status = await client.call_tool("microsoft_auth_status", {})
+                self.assertEqual(status.structured_content["state"], "signed_out")
+                self.assertTrue(status.structured_content["remembered"])
+                # A second call finds the same thing and still sends nothing.
+                again = await asyncio.wait_for(inbox(client), 60)
+                self.assertTrue(again.is_error)
+            self.assertEqual(self.posts, signing_in)
+
+            # Signing in again, with a new approval, brings the mailbox back.
+            renewing = await client.call_tool("microsoft_auth_start", {})
+            self.assertEqual(renewing.structured_content["state"], "approval_required")
+            self.assertTrue((await inbox(client)).is_error)
+            self.approved = True
+            status = await client.call_tool("microsoft_auth_status", {})
+            self.assertEqual(status.structured_content["state"], "signed_in")
+            recovered = await inbox(client)
+            self.assertFalse(recovered.is_error, recovered.content)
+            self.assertEqual(self.posts, signing_in * 2)
+
     async def test_cli_prompts_in_the_terminal_and_mcp_reuses_the_renewed_profile(self):
         with self.profile.own():
             self.profile.prepare()
