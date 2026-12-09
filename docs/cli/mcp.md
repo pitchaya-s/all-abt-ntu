@@ -130,6 +130,6 @@ ntu update --no-upgrade
 
 #### Notes
 
-The upgrade runs `uv tool upgrade all-abt-ntu` for a copy installed with `uv tool install`. A copy started through `uvx ...@latest` already runs the latest release, and a copy installed another way is left for you to upgrade; in both cases the command goes straight to the review.
+For a copy installed with `uv tool install`, the command compares the installed version with the latest release on PyPI and runs `uv tool upgrade all-abt-ntu` only when a newer release exists. `uv tool upgrade` keeps a copy installed from Git, a local directory or a pinned version on that source, so for such a copy the command prints the `uv tool install --force` command that installs the release instead. A copy started through `uvx ...@latest` already runs the latest release, and a copy installed another way is left for you to upgrade; in both cases the command goes straight to the review.
 
 The review applies to the personal profile, whose tools can read and change your account. It lists each tool added since your last review or setup, all unchecked, and marks the ones that can change data or save files. Tools you leave unchecked stay off and are not offered again; enable one later with `ntu mcp tools enable NAME`. Without an interactive terminal the command lists the new tools and changes nothing. Restart the MCP server to apply your choices.

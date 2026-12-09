@@ -247,25 +247,134 @@ class UpgradeTests(unittest.TestCase):
         run.assert_not_called()
         other.assert_not_called()
 
+    def installed(self, requirement, *, version="0.1.0-beta.5", latest="0.1.0b6"):
+        """Run upgrade() for a uv tool copy installed with the given receipt entry."""
+        from packaging.version import Version
+
+        from all_abt_ntu.cli import update
+
+        prefix = tempfile.TemporaryDirectory()
+        self.addCleanup(prefix.cleanup)
+        Path(prefix.name, "uv-receipt.toml").write_text(
+            '[tool]\nrequirements = [{ name = "all-abt-ntu", ' + requirement + " }]\n"
+        )
+        out = StringIO()
+        with (
+            patch.object(update, "runs_from_uvx_cache", return_value=False),
+            patch.object(update.sys, "prefix", prefix.name),
+            patch.object(update.metadata, "version", return_value=version),
+            patch.object(
+                update,
+                "latest_release",
+                return_value=latest and Version(latest),
+            ),
+            patch.object(update.shutil, "which", return_value="/usr/bin/uv"),
+            patch.object(update.subprocess, "run") as run,
+            redirect_stdout(out),
+        ):
+            run.return_value.returncode = 0
+            upgraded = update.upgrade()
+        return upgraded, run, out.getvalue()
+
     def test_uv_tool_installation_is_upgraded_and_failures_stop_the_update(self):
         from all_abt_ntu.cli import update
 
+        extras = 'extras = ["cli", "mcp", "personal"]'
+        upgraded, run, output = self.installed(extras)
+        self.assertTrue(upgraded)
+        run.assert_called_once_with(
+            ["/usr/bin/uv", "tool", "upgrade", "all-abt-ntu"], check=False
+        )
+        self.assertIn("Upgrading all-abt-ntu 0.1.0b5 to 0.1.0b6", output)
+        # A range that admits the release, and PyPI out of reach, still go to uv.
+        self.assertTrue(self.installed('specifier = ">=0.1.0b1"')[0])
+        self.assertTrue(self.installed(extras, latest=None)[0])
         with (
             tempfile.TemporaryDirectory() as prefix,
             patch.object(update, "runs_from_uvx_cache", return_value=False),
             patch.object(update.sys, "prefix", prefix),
+            patch.object(update, "latest_release", return_value=None),
             patch.object(update.shutil, "which", return_value="/usr/bin/uv"),
-            patch.object(update.subprocess, "run") as run,
+            patch.object(update.subprocess, "run") as failing,
+            redirect_stdout(StringIO()),
         ):
             (Path(prefix) / "uv-receipt.toml").write_text("[tool]\n")
-            run.return_value.returncode = 0
-            self.assertTrue(update.upgrade())
-            run.assert_called_once_with(
-                ["/usr/bin/uv", "tool", "upgrade", "all-abt-ntu"], check=False
-            )
-            run.return_value.returncode = 2
+            failing.return_value.returncode = 2
             with self.assertRaisesRegex(ConfigError, "could not upgrade"):
                 update.upgrade()
+
+    def test_an_installed_latest_release_is_not_resolved_again(self):
+        upgraded, run, output = self.installed("", latest="0.1.0b5")
+        self.assertFalse(upgraded)
+        run.assert_not_called()
+        self.assertIn("all-abt-ntu 0.1.0b5 is up to date", output)
+        upgraded, run, output = self.installed(
+            'git = "https://example.invalid/all-abt-ntu.git"', latest="0.1.0b4"
+        )
+        self.assertFalse(upgraded)
+        run.assert_not_called()
+        self.assertIn("newer than the latest release, 0.1.0b4", output)
+
+    def test_a_git_or_pinned_copy_is_told_how_to_install_the_release(self):
+        for requirement, source in (
+            (
+                'extras = ["cli", "mcp", "personal"], '
+                'git = "https://example.invalid/all-abt-ntu.git?rev=87f90f3"',
+                "from Git",
+            ),
+            ('extras = ["cli"], specifier = "==0.1.0b5"', "pinned version ==0.1.0b5"),
+            ('directory = "/home/me/all-abt-ntu", editable = true', "local directory"),
+        ):
+            with self.subTest(source):
+                upgraded, run, output = self.installed(requirement)
+                self.assertFalse(upgraded)
+                run.assert_not_called()
+                self.assertIn("Release 0.1.0b6 is available", output)
+                self.assertIn(source, output)
+                self.assertIn("uv tool install --force", output)
+        output = self.installed(
+            'extras = ["cli", "mcp", "personal"], git = "https://example.invalid/x.git"'
+        )[2]
+        self.assertIn(
+            "`uv tool install --force 'all-abt-ntu[cli,mcp,personal]@latest'`", output
+        )
+        output = self.installed('git = "https://example.invalid/x.git"', latest=None)[2]
+        self.assertIn("Could not check PyPI", output)
+        self.assertIn("`uv tool install --force all-abt-ntu@latest`", output)
+
+    def test_latest_release_prefers_final_releases_and_skips_yanked_files(self):
+        from all_abt_ntu.cli import update
+
+        def latest(releases):
+            response = Mock()
+            response.json.return_value = {"releases": releases}
+            with patch("httpx.get", return_value=response) as get:
+                found = update.latest_release()
+            self.assertEqual(get.call_args.args, (update.RELEASES,))
+            return found and str(found)
+
+        upload = {"yanked": False}
+        self.assertEqual(
+            latest(
+                {
+                    "0.1.0b4": [upload],
+                    "0.1.0b5": [{"yanked": True}],
+                    "0.1.0b6": [],
+                    "not a version": [upload],
+                }
+            ),
+            "0.1.0b4",
+        )
+        self.assertEqual(
+            latest({"0.1.0": [upload], "0.2.0b1": [upload], "0.1.0b9": [upload]}),
+            "0.1.0",
+        )
+        self.assertIsNone(latest({}))
+        self.assertIsNone(latest({"0.1.0": "unexpected"}))
+        import httpx
+
+        with patch("httpx.get", side_effect=httpx.ConnectError("offline")):
+            self.assertIsNone(update.latest_release())
 
     def test_review_runs_in_the_upgraded_installation(self):
         from all_abt_ntu.cli import update

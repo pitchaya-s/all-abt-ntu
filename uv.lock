@@ -26,6 +26,7 @@ dependencies = [
 cli = [
     { name = "click" },
     { name = "json-five" },
+    { name = "packaging" },
     { name = "questionary" },
     { name = "rich" },
     { name = "tomlkit" },
@@ -67,6 +68,7 @@ requires-dist = [
     { name = "json-five", marker = "extra == 'cli'", specifier = ">=1.1.2,<2" },
     { name = "keyring", marker = "extra == 'personal'", specifier = ">=25.6,<27" },
     { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2,<3" },
+    { name = "packaging", marker = "extra == 'cli'", specifier = ">=23" },
     { name = "playwright", marker = "extra == 'personal'", specifier = ">=1.50,<2" },
     { name = "pydantic", specifier = ">=2.11,<3" },
     { name = "pypdf", marker = "extra == 'personal'", specifier = ">=6.21.4,<7" },
