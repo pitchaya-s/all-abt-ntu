@@ -4,51 +4,51 @@ Connect a cloud AI client to the [hosted endpoint](hosted-endpoint.md), or run y
 
 ## Local setup
 
-Run MCP setup on demand with `uvx`.
-
-```sh
-uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup
-```
-
-Choose a profile, tools, and clients. Setup registers `uvx` for on-demand runs or the absolute path to `ntu` for installed runs.
-
-To start the public stdio server directly, run the following command.
-
-```sh
-uvx --from 'all-abt-ntu[mcp]@latest' ntu mcp --profile public
-```
-
-### Use an installed ntu
-
-Install `ntu` with MCP support if you prefer to run the executable directly.
+Install `ntu` with MCP support, then run setup.
 
 ```sh
 uv tool install 'all-abt-ntu[cli,mcp,personal]@latest'
 ntu mcp setup
 ```
 
-If you previously installed `ntu` with fewer extras, add `--force` to the install command. To launch the installed executable from an MCP client, use the alternate command in its configuration example below. If a client cannot find `ntu` on its `PATH`, use the absolute path to the executable.
+Choose a profile, tools, and clients. Setup registers the absolute path to the installed `ntu`, so clients find it without relying on their `PATH`. When you configure a client by hand, use the absolute path if the client cannot find `ntu`.
 
-To start the installed public server directly, run the following command.
+To start the public stdio server directly, run the following command.
 
 ```sh
 ntu mcp --profile public
 ```
 
-## Choose tools
+Run [`ntu update`](../cli/mcp.md#cmd-update) to upgrade the installed copy and choose which tools added by a new release to enable.
 
-Use `uvx` to list tool families or change which tools are enabled.
+### Run without installing
+
+`uvx` runs the latest release without installing it.
 
 ```sh
-uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp tools list
-uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp tools list --all
-uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp tools disable ntulearn
-uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp tools enable mazemap_get_directions
+uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup
+```
+
+Setup run this way registers `uvx` with your clients, so they start the newest release each time. To start the public stdio server directly, run the following command.
+
+```sh
+uvx --from 'all-abt-ntu[mcp]@latest' ntu mcp --profile public
+```
+
+Prefix the other `ntu` commands on this page the same way, such as `uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp tools list`. Each client section below shows its `uvx` configuration.
+
+## Choose tools
+
+List tool families or change which tools are enabled.
+
+```sh
+ntu mcp tools list
+ntu mcp tools list --all
+ntu mcp tools disable ntulearn
+ntu mcp tools enable mazemap_get_directions
 ```
 
 Run `setup` again to change your profile or family selection; press → on a family there to choose its individual tools. `tools list` shows families, and `--all` shows individual tools. `[~]` means a family is partially enabled. Commands manage tools available in the active profile. Disabling a family also disables tools added to it later. Explicitly enabling a family enables all its tools in the active profile, including actions and downloads. You can disable individual tools afterward. Restart the MCP server after changes. Settings do not affect the hosted server.
-
-With the installed executable, run the same subcommands directly, such as `ntu mcp tools list --all`.
 
 Without saved settings, the server uses the public profile. See [Configuration file](configuration.md#configuration-file) for the file format and service settings.
 
@@ -67,17 +67,17 @@ Add this block to `~/.codex/config.toml`.
 
 ```toml
 [mcp_servers.all-abt-ntu-mcp]
-command = "uvx"
-args = ["--from", "all-abt-ntu[mcp,personal]@latest", "ntu", "mcp"]
+command = "ntu"
+args = ["mcp"]
 startup_timeout_sec = 120
 tool_timeout_sec = 240
 ```
 
-To launch an installed `ntu`, use these values in the same block.
+To launch through `uvx` without installing, use these values in the same block.
 
 ```toml
-command = "ntu"
-args = ["mcp"]
+command = "uvx"
+args = ["--from", "all-abt-ntu[mcp,personal]@latest", "ntu", "mcp"]
 ```
 
 On Linux, add this line to the same server block if it needs access to your desktop keyring.
@@ -95,14 +95,14 @@ Remove any fixed D-Bus address from the server block so `env_vars` can forward t
 Register the server for your user.
 
 ```sh
-claude mcp add --scope user all-abt-ntu-mcp \
-  -- uvx --from 'all-abt-ntu[mcp,personal]@latest' ntu mcp
+claude mcp add --scope user all-abt-ntu-mcp -- ntu mcp
 ```
 
-To use an installed `ntu`, register this command.
+To launch through `uvx` without installing, register this command.
 
 ```sh
-claude mcp add --scope user all-abt-ntu-mcp -- ntu mcp
+claude mcp add --scope user all-abt-ntu-mcp \
+  -- uvx --from 'all-abt-ntu[mcp,personal]@latest' ntu mcp
 ```
 
 Check `claude mcp list` or `/mcp` inside Claude Code. See [Claude Code's MCP guide](https://code.claude.com/docs/en/mcp) for details.
@@ -117,7 +117,7 @@ Add this configuration to `~/.config/opencode/opencode.json` or `opencode.jsonc`
   "mcp": {
     "all-abt-ntu-mcp": {
       "type": "local",
-      "command": ["uvx", "--from", "all-abt-ntu[mcp,personal]@latest", "ntu", "mcp"],
+      "command": ["ntu", "mcp"],
       "enabled": true,
       "timeout": 240000
     }
@@ -125,10 +125,10 @@ Add this configuration to `~/.config/opencode/opencode.json` or `opencode.jsonc`
 }
 ```
 
-To launch an installed `ntu`, use this `command` array.
+To launch through `uvx` without installing, use this `command` array.
 
 ```json
-["ntu", "mcp"]
+["uvx", "--from", "all-abt-ntu[mcp,personal]@latest", "ntu", "mcp"]
 ```
 
 Check `opencode mcp list`. See [OpenCode's MCP guide](https://docs.opencode.ai/docs/mcp-servers/) for details.
@@ -150,13 +150,13 @@ The process uses MCP stdio, so it stays open while its MCP client is connected. 
 
 ## Chromium
 
-Browser-based services need Playwright and its matching Chromium build. You can list personal MCP tools and use public tools before installing Chromium. If your client launches the server through `uvx`, install Chromium through the same package selection.
+Browser-based services need Playwright and its matching Chromium build. You can list personal MCP tools and use public tools before installing Chromium. With an installed `ntu`, run `ntu mcp setup` and select Chromium installation.
+
+If your client launches the server through `uvx`, install Chromium through the same package selection.
 
 ```sh
 uvx --from 'all-abt-ntu[mcp,personal]@latest' playwright install chromium
 ```
-
-If you installed `ntu` from PyPI, run setup and select Chromium installation.
 
 ```sh
 ntu cli setup

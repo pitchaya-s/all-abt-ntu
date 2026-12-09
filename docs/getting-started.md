@@ -9,13 +9,14 @@ uv tool install 'all-abt-ntu[cli,personal]@latest'
 ntu cli setup
 ```
 
-Or configure the MCP server:
+Or install it with MCP support and configure the MCP server:
 
 ```sh
-uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup
+uv tool install 'all-abt-ntu[cli,mcp,personal]@latest'
+ntu mcp setup
 ```
 
-See [CLI](cli/index.md) and [MCP](mcp/index.md) for installation and usage. The MCP guide also shows how to [run with an installed ntu](mcp/index.md#use-an-installed-ntu).
+See [CLI](cli/index.md) and [MCP](mcp/index.md) for installation and usage. The MCP guide also shows how to [run without installing](mcp/index.md#run-without-installing).
 
 For a public first command, try `ntu map search "LT1"` or `ntu bus routes`. Run `ntu --help` to explore services and append `--help` to a command for its arguments. Most data commands accept `--json` for scripting.
 
@@ -41,7 +42,7 @@ If you run MCP through `uvx`, use `uvx --from 'all-abt-ntu[cli,personal]@latest'
 
 Your password is hidden while typing and stored encrypted locally in your OS keyring. The server never includes it in MCP responses sent to the LLM.
 
-The prompts save one account for STARS, NTULearn, LibFacilities, One Stop and CareerAxis and enable automatic login/session recovery. Run `ntu auth save` again to update it, `ntu auth status` to check storage without revealing credentials, or `ntu auth delete` to remove it. MCP setup can also offer to save credentials when you enable personal tools.
+The prompts save one account for STARS, NTULearn, Outlook, LibFacilities, One Stop and CareerAxis and enable automatic login/session recovery. Run `ntu auth save` again to update it, `ntu auth status` to check storage without revealing credentials, or `ntu auth delete` to remove it. MCP setup can also offer to save credentials when you enable personal tools.
 
 The keyring must be available and unlocked: Secret Service or KWallet on Linux, Keychain on macOS, Credential Manager on Windows. There is no plaintext fallback. Passwords are not accepted through MCP, command arguments, environment variables, `.env`, or client configuration. Remove any credentials left in your old configuration; the server no longer reads them. More details: [shared credential storage](architecture/credentials.md#credential-storage).
 

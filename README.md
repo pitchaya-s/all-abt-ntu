@@ -1,6 +1,6 @@
 # All About NTU
 
-Explore NTU services from your terminal or connect them to an AI assistant. Search courses and library resources, navigate campus, check shuttle arrivals, and access your own learning materials and student services through a single application.
+Explore NTU services from your terminal or connect them to an AI assistant. Search courses and library resources, navigate campus, check shuttle arrivals, and access your own learning materials, NTU mail and student services through a single application.
 
 [Documentation](https://pitchaya-s.github.io/all-abt-ntu/) · [CLI guide](https://pitchaya-s.github.io/all-abt-ntu/cli/) · [MCP setup](https://pitchaya-s.github.io/all-abt-ntu/mcp/) · [Service reference](https://pitchaya-s.github.io/all-abt-ntu/services/) · [Report an issue](https://github.com/pitchaya-s/all-abt-ntu/issues)
 
@@ -24,12 +24,13 @@ ntu --help
 **Connect an MCP client**
 
 ```sh
-uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup
+uv tool install 'all-abt-ntu[cli,mcp,personal]@latest'
+ntu mcp setup
 ```
 
-Setup lets you choose a profile, enable tools, and configure Codex, Claude Code, or OpenCode. You can also [connect to the hosted endpoint](#hosted-endpoint) without installing anything locally.
+Setup lets you choose a profile and tools, and configures Codex, Claude Code, or OpenCode to start the installed `ntu`. To try it without installing, run `uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup` instead. You can also [connect to the hosted endpoint](#hosted-endpoint) without installing anything locally.
 
-For personal services such as NTULearn and One Stop, use CLI setup to save your credentials and install Chromium. You can skip these steps if you only use public services; no NTU account is needed for those.
+For personal services such as NTULearn, Outlook and One Stop, use CLI setup to save your credentials and install Chromium. You can skip these steps if you only use public services; no NTU account is needed for those.
 
 **Your password stays in your OS keyring.** It is entered through a hidden prompt, stored locally with no plaintext fallback, and sent only to NTU or its Microsoft sign-in service when needed. It is never returned through MCP or shared with your AI client.
 
@@ -39,6 +40,7 @@ For personal services such as NTULearn and One Stop, use CLI setup to save your 
 | --- | --- | --- | --- |
 | **STARS** | Search courses, explore prerequisites and indexes, view schedules and manage plans | `ntu stars` | [STARS](https://pitchaya-s.github.io/all-abt-ntu/services/stars/) |
 | **NTULearn** | Browse enrolled courses, learning materials, announcements, grades and calendars | `ntu learn` | [NTULearn](https://pitchaya-s.github.io/all-abt-ntu/services/ntulearn/) |
+| **Outlook** | Read, search and organize your NTU mail, and manage calendar events, contacts and To Do tasks | `ntu outlook` | [Outlook](https://pitchaya-s.github.io/all-abt-ntu/services/outlook/) |
 | **CareerAxis** | Find opportunities, employers, career events and resources | `ntu career` | [CareerAxis](https://pitchaya-s.github.io/all-abt-ntu/services/careeraxis/) |
 | **MazeMap** | Search campus places and get walking directions | `ntu map` | [MazeMap](https://pitchaya-s.github.io/all-abt-ntu/services/mazemap/) |
 | **DR-NTU** | Discover research publications, repository collections and datasets | `ntu research` | [DR-NTU](https://pitchaya-s.github.io/all-abt-ntu/services/drntu/) |
@@ -68,6 +70,8 @@ If you run MCP through `uvx`, save credentials with the following command.
 ```sh
 uvx --from 'all-abt-ntu[cli,personal]@latest' ntu auth save
 ```
+
+Outlook also keeps a Microsoft sign-in in a local browser profile. Run `ntu auth microsoft login` once and approve the Authenticator prompt on your phone; later commands and the MCP server reuse it. When it needs renewing over MCP, your AI client shows you the prompt and number to approve.
 
 See [credentials and platform setup](https://pitchaya-s.github.io/all-abt-ntu/getting-started/#credentials) for more details.
 
@@ -151,42 +155,43 @@ MCP connects NTU tools to compatible AI clients. The local server offers a **pub
 ### Local setup
 
 ```sh
-uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup
+uv tool install 'all-abt-ntu[cli,mcp,personal]@latest'
+ntu mcp setup
 ```
 
-To review or change tools later:
+Setup registers the installed `ntu` with the clients you choose. In its family list, press → on a family to choose its individual tools. To review or change tools later:
 
 ```sh
-uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp tools list
-uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp tools list --all
-uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp tools disable news
-uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp tools enable stars
+ntu mcp tools list
+ntu mcp tools list --all
+ntu mcp tools disable news
+ntu mcp tools enable stars
 ```
 
 To run a public stdio server directly:
 
 ```sh
-uvx --from 'all-abt-ntu[mcp]@latest' ntu mcp --profile public
+ntu mcp --profile public
 ```
 
-You can also install `ntu` and use `ntu mcp` directly.
-
-```sh
-uv tool install 'all-abt-ntu[cli,mcp,personal]@latest'
-ntu mcp setup
-```
-
-Start the installed public server directly with `ntu mcp --profile public`.
-
-To upgrade an installed copy and choose which newly added tools to enable:
+To upgrade and choose which newly added tools to enable:
 
 ```sh
 ntu update
 ```
 
-Clients registered through `uvx` already run the latest release each time they start. Run `uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu update` to review its new tools.
+#### Without installing
 
-The [MCP setup guide](https://pitchaya-s.github.io/all-abt-ntu/mcp/) covers client configuration, profiles, Chromium, and the [installed launcher](https://pitchaya-s.github.io/all-abt-ntu/mcp/#use-an-installed-ntu). See the [tool reference](https://pitchaya-s.github.io/all-abt-ntu/mcp/tools/) for available tools.
+`uvx` runs the latest release without installing it. Setup run this way registers `uvx` with your clients, so they start the newest release each time.
+
+```sh
+uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup
+uvx --from 'all-abt-ntu[mcp]@latest' ntu mcp --profile public
+```
+
+Prefix the other commands the same way, such as `uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu update` to review new tools.
+
+The [MCP setup guide](https://pitchaya-s.github.io/all-abt-ntu/mcp/) covers client configuration, profiles, Chromium, and [running without installing](https://pitchaya-s.github.io/all-abt-ntu/mcp/#run-without-installing). See the [tool reference](https://pitchaya-s.github.io/all-abt-ntu/mcp/tools/) for available tools.
 
 ### Manual MCP installation
 

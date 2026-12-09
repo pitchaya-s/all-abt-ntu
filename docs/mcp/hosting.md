@@ -8,17 +8,20 @@ One installation with the `mcp` and `personal` extras supports both stdio profil
 
 ### On the same computer
 
-Use MCP setup with the **personal** profile to select tools and register a client.
+Install `ntu`, then use MCP setup with the **personal** profile to select tools and register a client.
 
 ```sh
-uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup
+uv tool install 'all-abt-ntu[cli,mcp,personal]@latest'
+ntu mcp setup
 ```
 
 For clients that accept a stdio command, configure this launcher directly.
 
 ```sh
-uvx --from 'all-abt-ntu[mcp,personal]@latest' ntu mcp --profile personal
+ntu mcp --profile personal
 ```
+
+To run without installing, use `uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup` and the launcher `uvx --from 'all-abt-ntu[mcp,personal]@latest' ntu mcp --profile personal`.
 
 ### On another computer over SSH
 
