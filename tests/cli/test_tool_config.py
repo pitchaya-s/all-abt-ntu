@@ -13,6 +13,14 @@ from all_abt_ntu.cli.cli import main
 from all_abt_ntu.cli.config import config_path, load_config, save_config
 
 
+def catalogue(names):
+    """Stand in for the server's tool list, given the names for each profile."""
+    return lambda profile: [
+        SimpleNamespace(name=name, description="", annotations=None)
+        for name in names(profile)
+    ]
+
+
 class ToolConfigTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -107,8 +115,10 @@ class ToolConfigTests(unittest.TestCase):
             patch("questionary.select", radio),
             patch("questionary.checkbox", checkbox),
             patch(
-                "all_abt_ntu.cli.tools.commands.tool_names",
-                return_value=["news_search", "mazemap_list_campuses"],
+                "all_abt_ntu.cli.tools.commands.registered_tools",
+                side_effect=catalogue(
+                    lambda profile: ["news_search", "mazemap_list_campuses"]
+                ),
             ),
         ):
             self.call("setup")
@@ -142,13 +152,144 @@ class ToolConfigTests(unittest.TestCase):
             self.assertEqual(
                 load_config()["tools"]["families"]["disabled"], ["mazemap"]
             )
-            self.assertEqual(load_config()["tools"]["disabled"], ["news_search"])
+            # Checking a family whose tools were all off turns them on.
+            self.assertEqual(load_config()["tools"]["disabled"], [])
             checkbox.return_value.unsafe_ask.return_value = None
             with self.assertRaises(SystemExit):
                 self.call("setup")
             self.assertEqual(
                 load_config()["tools"]["families"]["disabled"], ["mazemap"]
             )
+
+    def setup_with(self, *answers):
+        """Run setup for the personal profile, answering each checkbox in turn."""
+        from unittest.mock import Mock
+
+        radio, checkbox = Mock(), Mock()
+        radio.return_value.unsafe_ask.return_value = "personal"
+        checkbox.return_value.unsafe_ask.side_effect = answers
+        names = [
+            "news_search",
+            "outlook_list_inbox",
+            "outlook_read_message",
+            "outlook_send_message",
+            "microsoft_auth_start",
+        ]
+        with (
+            patch("sys.stdin.isatty", return_value=True),
+            patch("questionary.select", radio),
+            patch("questionary.checkbox", checkbox),
+            patch(
+                "all_abt_ntu.cli.tools.commands.registered_tools",
+                side_effect=catalogue(
+                    lambda profile: names if profile == "personal" else names[:1]
+                ),
+            ),
+            patch("all_abt_ntu.cli.tools.commands.ensure_chromium"),
+            patch(
+                "all_abt_ntu.shared.credentials.credential_status",
+                return_value={"credential_error": None, "credentials_configured": True},
+            ),
+        ):
+            self.call("setup")
+        return [call.kwargs for call in checkbox.call_args_list]
+
+    def test_right_arrow_on_a_family_chooses_its_tools(self):
+        from all_abt_ntu.cli.tools.commands import _Opened, effective_disabled
+
+        prompts = self.setup_with(
+            _Opened("outlook", ["news", "outlook"]),
+            ["outlook_list_inbox", "outlook_read_message"],
+            ["news", "outlook"],
+        )
+        families, tools, again = prompts
+        # Sign-in is not a family to choose.
+        self.assertEqual([c.value for c in families["choices"]], ["news", "outlook"])
+        self.assertIn("→ to pick tools", families["instruction"])
+        self.assertEqual(
+            [(c.value, c.checked) for c in tools["choices"]],
+            [
+                ("outlook_list_inbox", True),
+                ("outlook_read_message", True),
+                ("outlook_send_message", True),
+            ],
+        )
+        self.assertEqual(again["initial_choice"], "outlook")
+        self.assertEqual(
+            {c.value: c.title for c in again["choices"]},
+            {"news": "NTU News", "outlook": "Outlook (2 of 3 tools)"},
+        )
+        config = load_config()
+        self.assertEqual(config["tools"]["disabled"], ["outlook_send_message"])
+        self.assertEqual(config["tools"]["families"]["enabled"], ["news", "outlook"])
+        self.assertEqual(
+            effective_disabled(
+                config,
+                "personal",
+                catalogue(
+                    lambda _: [
+                        "news_search",
+                        "outlook_list_inbox",
+                        "outlook_send_message",
+                        "microsoft_auth_start",
+                    ]
+                )("personal"),
+            ),
+            {"outlook_send_message"},
+        )
+        # The next setup starts from the saved choice.
+        prompts = self.setup_with(_Opened("outlook", ["news", "outlook"]), [], ["news"])
+        self.assertEqual(
+            [(c.value, c.checked) for c in prompts[1]["choices"]],
+            [
+                ("outlook_list_inbox", True),
+                ("outlook_read_message", True),
+                ("outlook_send_message", False),
+            ],
+        )
+        # Unchecking every tool unchecks the family; its tools start on again.
+        self.assertEqual(
+            {c.value: (c.title, c.checked) for c in prompts[2]["choices"]},
+            {"news": ("NTU News", True), "outlook": ("Outlook", False)},
+        )
+        config = load_config()
+        self.assertEqual(config["tools"]["families"]["disabled"], ["outlook"])
+        self.assertEqual(config["tools"]["disabled"], [])
+
+    def test_arrow_keys_end_the_family_and_tool_prompts(self):
+        import questionary
+        from prompt_toolkit.input import create_pipe_input
+        from prompt_toolkit.keys import Keys
+        from prompt_toolkit.output import DummyOutput
+
+        from all_abt_ntu.cli.tools.commands import _end_on_key, _Opened
+
+        def ask(keys, key, answer):
+            with create_pipe_input() as source:
+                source.send_text(keys)
+                question = questionary.checkbox(
+                    "Choose",
+                    choices=[
+                        questionary.Choice("A", value="a", checked=True),
+                        questionary.Choice("B", value="b"),
+                        questionary.Choice("C", value="c"),
+                    ],
+                    input=source,
+                    output=DummyOutput(),
+                )
+                return _end_on_key(question, key, answer).unsafe_ask()
+
+        opened = lambda control: _Opened(
+            control.get_pointed_at().value, list(control.selected_options)
+        )
+        # Down, space, right: open B with A and B checked.
+        self.assertEqual(
+            ask("\x1b[B \x1b[C", Keys.Right, opened), _Opened("b", ["a", "b"])
+        )
+        picked = lambda control: list(control.selected_options)
+        self.assertEqual(ask(" \x1b[D", Keys.Left, picked), [])
+        # Enter still answers with the checked values.
+        self.assertEqual(ask("\x1b[B\x1b[B \r", Keys.Left, picked), ["a", "c"])
 
     def test_disabled_tool_cannot_be_listed_or_called(self):
         from all_abt_ntu import server
@@ -186,8 +327,10 @@ class ToolConfigTests(unittest.TestCase):
             patch("questionary.select", radio),
             patch("questionary.checkbox", checkbox),
             patch(
-                "all_abt_ntu.cli.tools.commands.tool_names",
-                return_value=["news_search", "mazemap_get_place"],
+                "all_abt_ntu.cli.tools.commands.registered_tools",
+                side_effect=catalogue(
+                    lambda profile: ["news_search", "mazemap_get_place"]
+                ),
             ),
         ):
             self.call("setup")
@@ -233,7 +376,10 @@ class ToolConfigTests(unittest.TestCase):
             patch("questionary.select", radio),
             patch("questionary.checkbox", checkbox),
             patch("questionary.confirm", auth_dialog),
-            patch("all_abt_ntu.cli.tools.commands.tool_names", side_effect=names),
+            patch(
+                "all_abt_ntu.cli.tools.commands.registered_tools",
+                side_effect=catalogue(names),
+            ),
             patch("all_abt_ntu.cli.tools.commands.ensure_chromium"),
             patch(
                 "all_abt_ntu.shared.credentials.credential_status",
@@ -269,7 +415,10 @@ class ToolConfigTests(unittest.TestCase):
             patch("questionary.select", radio),
             patch("questionary.checkbox", checkbox),
             patch("questionary.confirm") as auth_dialog,
-            patch("all_abt_ntu.cli.tools.commands.tool_names", side_effect=names),
+            patch(
+                "all_abt_ntu.cli.tools.commands.registered_tools",
+                side_effect=catalogue(names),
+            ),
             patch("all_abt_ntu.cli.tools.commands.ensure_chromium"),
             patch("all_abt_ntu.shared.credentials.credential_status") as status,
         ):
@@ -303,7 +452,10 @@ class ToolConfigTests(unittest.TestCase):
             patch("questionary.select", radio),
             patch("questionary.checkbox", checkbox),
             patch("questionary.confirm") as auth_dialog,
-            patch("all_abt_ntu.cli.tools.commands.tool_names", side_effect=names),
+            patch(
+                "all_abt_ntu.cli.tools.commands.registered_tools",
+                side_effect=catalogue(names),
+            ),
             patch("all_abt_ntu.cli.tools.commands.ensure_chromium"),
         ):
             self.call("setup")
@@ -324,9 +476,11 @@ class ToolConfigTests(unittest.TestCase):
             patch("questionary.checkbox", checkbox),
             patch("questionary.confirm", auth),
             patch(
-                "all_abt_ntu.cli.tools.commands.tool_names",
-                side_effect=lambda profile: (
-                    [] if profile == "public" else ["onestop_upload_attachment"]
+                "all_abt_ntu.cli.tools.commands.registered_tools",
+                side_effect=catalogue(
+                    lambda profile: (
+                        [] if profile == "public" else ["onestop_upload_attachment"]
+                    )
                 ),
             ),
             patch("all_abt_ntu.cli.tools.commands.ensure_chromium"),

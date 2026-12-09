@@ -48,6 +48,8 @@ ntu mcp setup
 
 #### Notes
 
+In the family list, press → on a family to choose its tools one by one: all start on, space turns one off, and enter or ← goes back. A family whose tools you all turn off is unchecked, and the list shows how many tools a partly chosen family has on. The Microsoft sign-in tools are not in the list; they are on whenever any Outlook tool is on.
+
 Setup requires an interactive terminal. It may offer Chromium installation and keyring authentication for personal tools. Existing client configuration is handled as described in [MCP setup](../mcp/index.md).
 
 <a id="cmd-mcp-tools-list"></a>

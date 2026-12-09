@@ -3,6 +3,7 @@
 import asyncio
 import subprocess
 import sys
+from typing import NamedTuple
 
 from all_abt_ntu.shared.browser import chromium_installed
 
@@ -195,6 +196,132 @@ def prepare_upload_directory() -> None:
     print(f"One Stop upload directory: {directory}")
 
 
+def tool_label(tool, new: bool = False) -> str:
+    summary = (tool.description or "").split(". ")[0].strip().rstrip(".")
+    changes = not tool.annotations or tool.annotations.read_only_hint is not True
+    return (
+        tool.name
+        + (" (new)" if new else "")
+        + (" [can change data or save files]" if changes else "")
+        + (f": {summary[:90]}" if summary else "")
+    )
+
+
+class _Opened(NamedTuple):
+    """The family that → was pressed on, and the families checked at that moment."""
+
+    family: str
+    checked: list[str]
+
+
+def _end_on_key(question, key, answer):
+    """Let `key` end a checkbox prompt, returning answer(control) and clearing it."""
+    from prompt_toolkit.key_binding import KeyBindings, merge_key_bindings
+    from questionary.prompts.common import InquirerControl
+
+    bindings = KeyBindings()
+
+    @bindings.add(key, eager=True)
+    def _(event):
+        control = next(
+            window.content
+            for window in event.app.layout.find_all_windows()
+            if isinstance(window.content, InquirerControl)
+        )
+        event.app.erase_when_done = True
+        event.app.exit(result=answer(control))
+
+    application = question.application
+    application.key_bindings = merge_key_bindings([application.key_bindings, bindings])
+    return question
+
+
+def choose_tools(families, catalogue, tools, unreviewed, style):
+    """Ask which families to enable, where → on a family chooses its tools.
+
+    Returns the checked families, or None if cancelled, and for every family
+    the tools to turn on when it is checked.
+    """
+    import questionary
+    from prompt_toolkit.keys import Keys
+
+    enabled = set(tools["enabled"])
+    disabled = set(tools["disabled"])
+    off_families = set(tools["families"]["disabled"])
+    checked: set[str] = set()
+    chosen: dict[str, set[str]] = {}
+    for family, members in families.items():
+        on = {
+            name
+            for name in members
+            if name in enabled or family not in off_families and name not in disabled
+        }
+        # A family made only of new tools starts unchecked. A family's tools
+        # all start on when it has none on.
+        if on and not members <= unreviewed:
+            checked.add(family)
+        chosen[family] = on if family in checked else set(members)
+
+    def title(family):
+        members = families[family]
+        label = FAMILY_LABELS.get(family, family)
+        if chosen[family] < members:
+            return f"{label} ({len(chosen[family])} of {len(members)} tools)"
+        return label + (" (new)" if members <= unreviewed else "")
+
+    described = {tool.name: tool for tool in catalogue}
+    pointer = None
+    while True:
+        answer = _end_on_key(
+            questionary.checkbox(
+                "Choose tool families",
+                instruction="(space to toggle, → to pick tools, enter to confirm)",
+                choices=[
+                    questionary.Choice(
+                        title(family), value=family, checked=family in checked
+                    )
+                    for family in sorted(families)
+                ],
+                initial_choice=pointer,
+                style=style,
+            ),
+            Keys.Right,
+            lambda control: _Opened(
+                control.get_pointed_at().value, list(control.selected_options)
+            ),
+        ).unsafe_ask()
+        if not isinstance(answer, _Opened):
+            return answer, chosen
+        family = pointer = answer.family
+        checked = set(answer.checked)
+        question = questionary.checkbox(
+            f"{FAMILY_LABELS.get(family, family)} tools",
+            instruction="(space to toggle, enter or ← to go back)",
+            choices=[
+                questionary.Choice(
+                    tool_label(described[name], name in unreviewed),
+                    value=name,
+                    checked=name in chosen[family],
+                )
+                for name in sorted(families[family])
+            ],
+            style=style,
+        )
+        question.application.erase_when_done = True
+        picked = _end_on_key(
+            question, Keys.Left, lambda control: list(control.selected_options)
+        ).unsafe_ask()
+        if picked is None:
+            return None, chosen
+        # Unchecking every tool unchecks the family, which keeps its tools on
+        # for when it is checked again.
+        chosen[family] = set(picked) or set(families[family])
+        if picked:
+            checked.add(family)
+        else:
+            checked.discard(family)
+
+
 def setup(profile_override: str | None = None) -> bool:
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise ConfigError(
@@ -238,43 +365,39 @@ def setup(profile_override: str | None = None) -> bool:
     ).unsafe_ask()
     if profile is None:
         raise ConfigError("Setup cancelled; configuration was not changed.")
-    names = tool_names(profile)
+    catalogue = registered_tools(profile)
+    names = sorted(tool.name for tool in catalogue)
     families = tool_families(names)
     tools = config["tools"]
-    disabled_families = set(tools["families"]["disabled"])
-    previously_disabled = set(disabled_families)
     unreviewed = unreviewed_tools(config, profile, names)
-    selected = questionary.checkbox(
-        "Choose tool families",
-        instruction="(arrows to move, space to toggle, enter to confirm)",
-        choices=[
-            questionary.Choice(
-                FAMILY_LABELS.get(name, name)
-                + (" (new)" if families[name] <= unreviewed else ""),
-                value=name,
-                # A family made only of new tools starts unchecked.
-                checked=name not in disabled_families
-                and not families[name] <= unreviewed,
-            )
-            for name in sorted(families)
-        ],
-        style=family_style,
-    ).unsafe_ask()
+    selected, chosen = choose_tools(
+        families, catalogue, tools, unreviewed, family_style
+    )
     if selected is None:
         raise ConfigError("Setup cancelled; configuration was not changed.")
-    disabled_families.difference_update(families)
-    disabled_families.update(set(families) - set(selected))
-    enabled_families = set(tools["families"]["enabled"])
-    enabled_families.difference_update(families)
-    enabled_families.update(selected)
     enabled_tools = set(tools["enabled"])
     disabled_tools = set(tools["disabled"])
-    for family in set(selected) & previously_disabled:
-        disabled_tools.difference_update(families[family])
-    for family in set(families) - set(selected):
-        enabled_tools.difference_update(families[family])
-    tools["enabled"] = sorted(enabled_tools)
-    tools["disabled"] = sorted(disabled_tools)
+    enabled_families = set(tools["families"]["enabled"])
+    disabled_families = set(tools["families"]["disabled"])
+    for family, members in families.items():
+        enabled_tools -= members
+        disabled_tools -= members
+        if family in selected:
+            enabled_families.add(family)
+            disabled_families.discard(family)
+            disabled_tools |= members - chosen[family]
+        else:
+            disabled_families.add(family)
+            enabled_families.discard(family)
+    # Sign-in tools follow their services; drop choices earlier versions saved.
+    enabled_families -= set(SIGN_IN_FAMILIES)
+    disabled_families -= set(SIGN_IN_FAMILIES)
+    tools["enabled"] = sorted(
+        name for name in enabled_tools if family_of(name) not in SIGN_IN_FAMILIES
+    )
+    tools["disabled"] = sorted(
+        name for name in disabled_tools if family_of(name) not in SIGN_IN_FAMILIES
+    )
     tools["families"] = {
         "enabled": sorted(enabled_families),
         "disabled": sorted(disabled_families),
@@ -287,7 +410,7 @@ def setup(profile_override: str | None = None) -> bool:
     print(
         f"Saved {len(selected)} enabled families for {profile} to {path}. Restart the server to apply."
     )
-    enabled = set(names) - effective_disabled(config, profile)
+    enabled = set(names) - effective_disabled(config, profile, catalogue)
     if "onestop_upload_attachment" in enabled:
         prepare_upload_directory()
     if profile != "public":
@@ -429,22 +552,13 @@ def review_new_tools(profile_override: str | None = None) -> None:
 
         descriptions = {tool.name: tool for tool in registered}
 
-        def label(name: str) -> str:
-            tool = descriptions[name]
-            summary = (tool.description or "").split(". ")[0].strip().rstrip(".")
-            changes = (
-                not tool.annotations or tool.annotations.read_only_hint is not True
-            )
-            return (
-                name
-                + (" [can change data or save files]" if changes else "")
-                + (f": {summary[:90]}" if summary else "")
-            )
-
         accepted = questionary.checkbox(
             "This version adds new tools. Choose the ones to enable",
             instruction="(space to toggle, enter to confirm; unchecked tools stay off)",
-            choices=[questionary.Choice(label(name), value=name) for name in offered],
+            choices=[
+                questionary.Choice(tool_label(descriptions[name]), value=name)
+                for name in offered
+            ],
         ).unsafe_ask()
         if accepted is None:
             raise ConfigError("Review cancelled; new tools stay off.")
