@@ -2,7 +2,7 @@
 
 [Service overview](../index.md) · [CLI reference](../cli/index.md) · [Data types](types.md)
 
-Outlook tools run in the local personal MCP profile and can reuse the shared Microsoft browser profile. Manage that sign-in with the separate `microsoft_auth_*` tools. Outlook mail and workspace content returned by these tools is visible to the MCP client. [Microsoft sign-in tools](../../../mcp/tools.md#microsoft-sign-in)
+Outlook tools run in the local personal MCP profile and can reuse the shared Microsoft browser profile. Manage that sign-in with the `microsoft_auth_*` tools, which are on whenever any Outlook tool is on. Outlook mail and workspace content returned by these tools is visible to the MCP client. [Microsoft sign-in tools](../../../mcp/tools.md#microsoft-sign-in)
 
 All Outlook tools are enabled by default in the personal profile. Set `tools.write` to `false` to hide tools with side effects, including opening a message. Use `ntu mcp --profile personal tools disable TOOL_NAME` to hide an individual tool. Restart the local server to apply the selection. [MCP tool configuration](../../../mcp/configuration.md)
 

@@ -393,19 +393,52 @@ class ToolConfigTests(unittest.TestCase):
         self.call("tools", "enable", "news")
         self.assertIn("[x] news_search", self.call("tools", "list", "--all"))
 
-    def test_microsoft_tool_rename_preserves_saved_selections(self):
+    def test_microsoft_sign_in_follows_outlook(self):
+        sign_in = (
+            "microsoft_auth_start",
+            "microsoft_auth_status",
+            "microsoft_auth_logout",
+        )
+
+        def states():
+            listing = self.call("tools", "list", "--all")
+            return {
+                name: f"[x] {name}" in listing
+                for name in sign_in
+                if f"[x] {name}" in listing or f"[ ] {name}" in listing
+            }
+
+        # Choices that earlier versions saved for sign-in tools no longer apply.
         self.seed(
             "personal",
-            {"outlook_auth_status", "microsoft_auth_logout"},
-            enabled={"outlook_auth_start", "outlook_auth_logout"},
+            {"microsoft_auth_logout"},
+            enabled={"outlook_auth_start", "microsoft_auth_status"},
         )
-        output = self.call("tools", "list", "--all")
-        self.assertIn("[x] microsoft_auth_start", output)
-        self.assertIn("[ ] microsoft_auth_status", output)
-        self.assertIn("[ ] microsoft_auth_logout", output)
-        self.assertNotIn("outlook_auth_", output)
-        self.call("tools", "disable", "microsoft_auth_start")
-        self.assertIn("[ ] microsoft_auth_start", self.call("tools", "list", "--all"))
+        listing = self.call("tools", "list")
+        self.assertNotIn("microsoft (", listing)
+        self.assertIn(
+            "Microsoft sign-in tools are on whenever any Outlook tool is on.", listing
+        )
+        self.assertEqual(states(), dict.fromkeys(sign_in, True))
+        self.call("tools", "disable", "outlook")
+        self.assertEqual(states(), dict.fromkeys(sign_in, False))
+        self.call("tools", "enable", "outlook_list_inbox")
+        self.assertEqual(states(), dict.fromkeys(sign_in, True))
+        before = config_path().read_text()
+        for name in ("microsoft", "microsoft_auth_logout"):
+            with self.subTest(name), self.assertRaises(SystemExit):
+                self.call("tools", "disable", name)
+        self.assertEqual(config_path().read_text(), before)
+        # A read-only server keeps only the sign-in tool that reads.
+        self.call("config", "set", "tools.write", "false")
+        self.assertEqual(
+            states(),
+            {
+                "microsoft_auth_start": False,
+                "microsoft_auth_status": True,
+                "microsoft_auth_logout": False,
+            },
+        )
 
     def test_explicitly_enabling_personal_family_includes_its_actions(self):
         with patch(

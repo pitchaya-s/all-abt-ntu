@@ -25,7 +25,7 @@ Local settings are stored in `$XDG_CONFIG_HOME/all-abt-ntu/tools.json` (normally
 }
 ```
 
-The server enables every tool in the selected profile when you first set it up. In the personal profile, a tool added by a later release stays off until you review it with [`ntu update`](../cli/mcp.md#cmd-update) or enable it by name; `tools.known` records the tools you have reviewed, and setup and `ntu update` maintain it. Family settings apply to tools added later. An individually enabled tool can be used within a disabled family, and an individually disabled tool stays off within an enabled family. `tools enable` and `tools disable` accept families or individual names and update the file.
+The server enables every tool in the selected profile when you first set it up. In the personal profile, a tool added by a later release stays off until you review it with [`ntu update`](../cli/mcp.md#cmd-update) or enable it by name; `tools.known` records the tools you have reviewed, and setup and `ntu update` maintain it. Family settings apply to tools added later. The Microsoft sign-in tools are not a family you choose: they are on whenever any Outlook tool is on. An individually enabled tool can be used within a disabled family, and an individually disabled tool stays off within an enabled family. `tools enable` and `tools disable` accept families or individual names and update the file.
 
 Set `tools.write` to `false` to advertise only read-only tools in the personal profile. The setting covers actions and downloads, including individually enabled actions. Restart the local MCP server or its tunnel to apply the change.
 

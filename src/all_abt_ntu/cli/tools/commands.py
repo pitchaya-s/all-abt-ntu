@@ -46,10 +46,28 @@ _ORIGINAL_FAMILIES = frozenset(
 )
 
 
+# Sign-in tools are not chosen on their own. They are on while a service that
+# signs in through them has a tool on.
+SIGN_IN_FAMILIES = {"microsoft": frozenset({"outlook"})}
+
+
+def family_of(name: str) -> str:
+    return name.split("_", 1)[0]
+
+
+def sign_in_note(family: str) -> str:
+    services = " or ".join(
+        FAMILY_LABELS.get(name, name) for name in sorted(SIGN_IN_FAMILIES[family])
+    )
+    return f"{FAMILY_LABELS.get(family, family)} tools are on whenever any {services} tool is on."
+
+
 def tool_families(names: list[str]) -> dict[str, set[str]]:
+    """The families a person chooses from; sign-in tools are left out."""
     families: dict[str, set[str]] = {}
     for name in names:
-        families.setdefault(name.split("_", 1)[0], set()).add(name)
+        if family_of(name) not in SIGN_IN_FAMILIES:
+            families.setdefault(family_of(name), set()).add(name)
     return families
 
 
@@ -119,10 +137,11 @@ def unreviewed_tools(config: dict, profile: str, names) -> set[str]:
         name
         for name in names
         if name not in decided
+        and family_of(name) not in SIGN_IN_FAMILIES
         and (
             name not in known
             if known is not None
-            else name.split("_", 1)[0] not in _ORIGINAL_FAMILIES
+            else family_of(name) not in _ORIGINAL_FAMILIES
         )
     }
 
@@ -132,25 +151,34 @@ def effective_disabled(config: dict, profile: str, registered=None) -> set[str]:
     enabled = set(tools["enabled"])
     disabled = set(tools["disabled"])
     disabled_families = set(tools["families"]["disabled"])
-    if disabled_families or profile == "personal":
-        names = (
-            tool_names(profile)
-            if registered is None
-            else [tool.name for tool in registered]
-        )
-        disabled.update(
-            name
-            for name in names
-            if name.split("_", 1)[0] in disabled_families and name not in enabled
-        )
-        disabled.update(unreviewed_tools(config, profile, names))
+    if not disabled_families and profile != "personal":
+        return disabled
+    names = (
+        tool_names(profile)
+        if registered is None
+        else [tool.name for tool in registered]
+    )
+    disabled.update(
+        name
+        for name in names
+        if family_of(name) in disabled_families and name not in enabled
+    )
+    disabled.update(unreviewed_tools(config, profile, names))
+    writes = set()
     if profile == "personal" and not tools.get("write", True):
         available = registered_tools(profile) if registered is None else registered
-        disabled.update(
+        writes = {
             tool.name
             for tool in available
             if not tool.annotations or tool.annotations.read_only_hint is not True
-        )
+        }
+    disabled |= writes
+    for family, services in SIGN_IN_FAMILIES.items():
+        members = {name for name in names if family_of(name) == family}
+        # Saved choices never apply to them; tools.write still does.
+        disabled -= members - writes
+        if all(name in disabled for name in names if family_of(name) in services):
+            disabled |= members
     return disabled
 
 
@@ -317,11 +345,19 @@ def tools_command(
                     + (f"; {new} new" if new else "")
                     + ")"
                 )
+        for family in SIGN_IN_FAMILIES:
+            if any(family_of(name) == family for name in available):
+                print(sign_in_note(family))
         if unreviewed:
             print(
                 f"{len(unreviewed)} new tool(s) are off until you review them. Run `ntu update`."
             )
         return
+    for name in names:
+        if family_of(name) in SIGN_IN_FAMILIES:
+            raise ConfigError(
+                f"{name} is not chosen separately. {sign_in_note(family_of(name))}"
+            )
     unknown = sorted(set(names) - set(available) - set(families))
     if unknown:
         raise ConfigError(

@@ -88,7 +88,7 @@ ntu mcp tools enable stars
 
 #### Notes
 
-Enabling an entire family can enable its actions and downloads. Use `ntu mcp tools list --all` to inspect individual tools.
+Enabling an entire family can enable its actions and downloads. Use `ntu mcp tools list --all` to inspect individual tools. The Microsoft sign-in tools cannot be named here: they are on whenever any Outlook tool is on.
 
 <a id="cmd-mcp-tools-disable"></a>
 ### `ntu mcp tools disable`
