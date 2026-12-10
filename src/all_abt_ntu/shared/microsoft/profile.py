@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from hashlib import sha256
 import os
 from pathlib import Path
+import re
 import shutil
 import sqlite3
 
@@ -13,6 +14,14 @@ from ..paths import state_dir
 
 class MicrosoftProfileError(OperationError):
     """A failure accessing the machine-local Microsoft browser profile."""
+
+
+# A profile directory, or the marker that says its sign-in was remembered.
+_SAVED = re.compile(r"[0-9a-f]{64}(?:\.remembered)?")
+
+
+def _root() -> Path:
+    return state_dir() / "microsoft"
 
 
 def _private_directory(path: Path) -> None:
@@ -29,9 +38,37 @@ def _private_directory(path: Path) -> None:
             )
 
 
+@contextmanager
+def _own(root: Path):
+    """Serialize browser ownership and profile removal across local processes."""
+    try:
+        _private_directory(root)
+        lock = root / "profile-lock.sqlite3"
+        if lock.is_symlink():
+            raise MicrosoftProfileError(
+                "Microsoft profile storage has an invalid lock path."
+            )
+        connection = sqlite3.connect(lock, timeout=0)
+    except (OSError, sqlite3.Error):
+        raise MicrosoftProfileError(
+            "Could not open private Microsoft profile storage."
+        ) from None
+    try:
+        try:
+            connection.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError:
+            raise MicrosoftProfileError(
+                "The Microsoft browser profile is already in use by another "
+                "local process, such as a running MCP server or Outlook shell."
+            ) from None
+        yield
+    finally:
+        connection.close()
+
+
 class MicrosoftProfile:
     def __init__(self, revision: str) -> None:
-        self.root = state_dir() / "microsoft"
+        self.root = _root()
         name = sha256(revision.encode()).hexdigest()
         self.directory = self.root / name
         self.marker = self.root / (name + ".remembered")
@@ -45,31 +82,8 @@ class MicrosoftProfile:
             and self.marker.is_file()
         )
 
-    @contextmanager
     def own(self):
-        """Serialize browser ownership and profile removal across local processes."""
-        try:
-            _private_directory(self.root)
-            lock = self.root / "profile-lock.sqlite3"
-            if lock.is_symlink():
-                raise MicrosoftProfileError(
-                    "Microsoft profile storage has an invalid lock path."
-                )
-            connection = sqlite3.connect(lock, timeout=0)
-        except (OSError, sqlite3.Error):
-            raise MicrosoftProfileError(
-                "Could not open private Microsoft profile storage."
-            ) from None
-        try:
-            try:
-                connection.execute("BEGIN EXCLUSIVE")
-            except sqlite3.OperationalError:
-                raise MicrosoftProfileError(
-                    "The Microsoft browser profile is already in use by another local process."
-                ) from None
-            yield
-        finally:
-            connection.close()
+        return _own(self.root)
 
     def prepare(self) -> None:
         _private_directory(self.directory)
@@ -81,17 +95,29 @@ class MicrosoftProfile:
             )
         self.marker.touch(mode=0o600, exist_ok=True)
 
-    def forget(self) -> None:
-        with self.own():
-            try:
-                if self.directory.is_symlink():
-                    raise MicrosoftProfileError(
-                        "Microsoft profile storage has an invalid profile path."
-                    )
-                if self.directory.is_dir():
-                    shutil.rmtree(self.directory)
-                self.marker.unlink(missing_ok=True)
-            except OSError:
-                raise MicrosoftProfileError(
-                    "Could not remove the saved Microsoft profile."
-                ) from None
+
+def forget_saved_profiles() -> bool:
+    """Remove every account's saved Microsoft profile and say whether one existed.
+
+    Only one NTU account is saved at a time, and a profile is bound to the
+    revision of the account that signed in, so a profile for any other revision
+    is a leftover that still holds that account's Microsoft cookies.
+    """
+    root = _root()
+    if not os.path.lexists(root):
+        return False
+    with _own(root):
+        try:
+            saved = [entry for entry in root.iterdir() if _SAVED.fullmatch(entry.name)]
+            # Markers go first: a profile whose removal fails is not remembered.
+            saved.sort(key=lambda entry: not entry.name.endswith(".remembered"))
+            for entry in saved:
+                if entry.is_dir() and not entry.is_symlink():
+                    shutil.rmtree(entry)
+                else:
+                    entry.unlink()
+        except OSError:
+            raise MicrosoftProfileError(
+                "Could not remove the saved Microsoft profile."
+            ) from None
+    return bool(saved)

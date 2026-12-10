@@ -31,7 +31,11 @@ from all_abt_ntu.shared.microsoft.login import (
     microsoft_browser,
     sign_in,
 )
-from all_abt_ntu.shared.microsoft.profile import MicrosoftProfile, MicrosoftProfileError
+from all_abt_ntu.shared.microsoft.profile import (
+    MicrosoftProfile,
+    MicrosoftProfileError,
+    forget_saved_profiles,
+)
 
 from ..models import InboxSnapshot, OutlookArea, OutlookEventPreview
 
@@ -355,11 +359,12 @@ class OutlookSession:
             yield self._workspace
 
     async def forget_microsoft_login(self) -> MicrosoftAuthStatus:
-        """Close Outlook and remove this account's saved Microsoft browser profile."""
+        """Close Outlook and remove the saved Microsoft browser profiles."""
         async with self._lock:
-            credentials = await self._credentials()
             await self._reset()
-            MicrosoftProfile(credentials.revision).forget()
+            # Profiles of an earlier or deleted saved account go too. No saved
+            # account can use them again, but they still hold its cookies.
+            forget_saved_profiles()
             return self._status
 
     async def close(self) -> None:

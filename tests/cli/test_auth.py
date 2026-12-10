@@ -10,15 +10,22 @@ import warnings
 
 from all_abt_ntu.cli.cli import main
 from all_abt_ntu.shared.credentials import credential_status, read_credentials
-from tests.shared.credential_fixtures import stored_credentials
+from all_abt_ntu.shared.microsoft.profile import MicrosoftProfile
+from tests.shared.credential_fixtures import MemoryKeyring, stored_credentials
+from tests.shared.microsoft.test_profile import saved_profile
 
 
 class CredentialCLITests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
+        # The state directory holds the saved Microsoft profiles these commands remove.
         environment = patch.dict(
-            os.environ, {"XDG_CONFIG_HOME": directory.name, "APPDATA": directory.name}
+            os.environ,
+            dict.fromkeys(
+                ("XDG_CONFIG_HOME", "APPDATA", "XDG_STATE_HOME", "LOCALAPPDATA"),
+                directory.name,
+            ),
         )
         environment.start()
         self.addCleanup(environment.stop)
@@ -57,6 +64,69 @@ class CredentialCLITests(unittest.TestCase):
             self.assertFalse(credential_status()["credentials_configured"])
             self.assertNotIn("hidden-test-secret", output)
             self.assertNotIn("student001", output)
+
+    def failure(self, *arguments):
+        errors = StringIO()
+        with (
+            patch("sys.argv", ["ntu", *arguments]),
+            redirect_stdout(StringIO()),
+            redirect_stderr(errors),
+            self.assertRaises(SystemExit),
+        ):
+            main()
+        return " ".join(errors.getvalue().split())
+
+    def test_saved_microsoft_sign_in_goes_with_the_saved_account(self):
+        with (
+            stored_credentials(),
+            patch("sys.stdin.isatty", return_value=True),
+            patch("builtins.input", return_value="student001"),
+            patch("all_abt_ntu.cli.manage.getpass", return_value="new-test-secret"),
+            patch("typer.confirm", return_value=True),
+        ):
+            previous = saved_profile(read_credentials().revision)
+            output = self.call("auth", "save")
+            self.assertIn(
+                "Removed the Microsoft sign-in saved for the previous", output
+            )
+            self.assertFalse(previous.directory.exists())
+            self.assertFalse(MicrosoftProfile(read_credentials().revision).remembered())
+
+            # A profile in use stays, but the new account is saved anyway.
+            busy = saved_profile(read_credentials().revision)
+            with busy.own():
+                output = " ".join(self.call("auth", "save").split())
+                revision = read_credentials().revision
+                self.assertIn("Credentials saved in the OS keyring.", output)
+                self.assertIn("was not removed: The Microsoft browser profile", output)
+                self.assertIn("Run `ntu auth microsoft logout` to retry.", output)
+                self.assertTrue(busy.remembered())
+                # Deleting keeps the account while its sign-in cannot be removed.
+                error = self.failure("auth", "delete")
+                self.assertIn("already in use", error)
+                self.assertIn("The credentials were not deleted.", error)
+                self.assertEqual(read_credentials().revision, revision)
+
+            output = self.call("auth", "delete")
+            self.assertIn("Credentials deleted from the OS keyring.", output)
+            self.assertIn("Saved Microsoft sign-in removed.", output)
+            self.assertFalse(busy.directory.exists())
+            self.assertFalse(credential_status()["credentials_configured"])
+            output = self.call("auth", "delete")
+            self.assertNotIn("Microsoft", output)
+
+    def test_microsoft_logout_removes_leftovers_without_saved_credentials(self):
+        leftover = saved_profile("deleted-account")
+        with (
+            patch(
+                "all_abt_ntu.shared.credentials._backend", return_value=MemoryKeyring()
+            ),
+            patch("sys.stdin.isatty", return_value=True),
+            patch("typer.confirm", return_value=True),
+        ):
+            output = self.call("auth", "microsoft", "logout")
+        self.assertIn("Saved Microsoft browser profile removed.", output)
+        self.assertFalse(leftover.directory.exists())
 
     def test_piped_setup_is_refused_without_prompting(self):
         with (

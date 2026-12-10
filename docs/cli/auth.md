@@ -27,7 +27,7 @@ ntu auth save
 
 #### Notes
 
-Use an interactive local terminal. The password is hidden while typing and is not accepted as a command argument. Running this again replaces the saved account.
+Use an interactive local terminal. The password is hidden while typing and is not accepted as a command argument. Running this again replaces the saved account and removes the Microsoft sign-in saved for the previous one, so sign in again with `ntu auth microsoft login`. If a running MCP server or Outlook shell is using that sign-in, the command saves the account, leaves the sign-in, and tells you to run `ntu auth microsoft logout` later.
 
 <a id="cmd-auth-status"></a>
 ### `ntu auth status`
@@ -63,14 +63,14 @@ The headless browser stops at the first interactive verification prompt and repo
 
 ### Remember Microsoft sign-in
 
-Run `ntu auth microsoft login` to sign in through Outlook and save browser sign-in in the shared local Microsoft profile. `ntu auth microsoft status` reports whether a profile was saved. `ntu auth microsoft logout` removes the current account's saved profile. See the [Outlook guide](../services/outlook/index.md#reusable-microsoft-sign-in) for profile reuse and browser ownership.
+Run `ntu auth microsoft login` to sign in through Outlook and save browser sign-in in the shared local Microsoft profile. `ntu auth microsoft status` reports whether a profile was saved. `ntu auth microsoft logout` removes the saved profile, including one left by an earlier account, and works without saved credentials. See the [Outlook guide](../services/outlook/index.md#reusable-microsoft-sign-in) for profile reuse and browser ownership.
 
 If the saved sign-in expires, a command such as `ntu outlook inbox` starts renewal and prompts for Authenticator approval in your terminal. After you approve, the command continues. Over MCP, `microsoft_auth_start` returns the same prompt and number for the AI client to show you. [Microsoft sign-in tools](../mcp/tools.md#microsoft-sign-in)
 
 <a id="cmd-auth-delete"></a>
 ### `ntu auth delete`
 
-Remove the saved NTU credentials from the native keyring.
+Remove the saved NTU credentials from the native keyring, together with the saved Microsoft sign-in.
 
 #### Usage
 
@@ -84,4 +84,4 @@ ntu auth delete
 
 #### Notes
 
-The command requires local confirmation.
+The command requires local confirmation. It removes the saved Microsoft browser profile first. If a running MCP server or Outlook shell is using it, nothing is deleted: stop that process and run the command again.

@@ -60,5 +60,5 @@ def register_tools(registrar: ToolRegistrar) -> None:
         ),
     )
     async def logout() -> MicrosoftAuthStatus:
-        """Close the local session and remove this account's saved Microsoft profile."""
+        """Close the local session and remove the saved Microsoft browser profile."""
         return await session.forget_microsoft_login()

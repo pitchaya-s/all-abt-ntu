@@ -18,6 +18,10 @@ from all_abt_ntu.shared.credentials import (
     require_keyring,
     save_credentials,
 )
+from all_abt_ntu.shared.microsoft.profile import (
+    MicrosoftProfileError,
+    forget_saved_profiles,
+)
 from .common import fail
 from .config import (
     SETTINGS,
@@ -238,6 +242,16 @@ def save_auth():
             password = getpass("NTU password: ")
         save_credentials(username, password)
         print("Credentials saved in the OS keyring.")
+        # The new account cannot use a profile saved for the previous one.
+        try:
+            if forget_saved_profiles():
+                print("Removed the Microsoft sign-in saved for the previous account.")
+        except MicrosoftProfileError as error:
+            print(
+                f"The previous account's Microsoft sign-in was not removed: {error} "
+                "Run `ntu auth microsoft logout` to retry.",
+                file=sys.stderr,
+            )
     except GetPassWarning:
         fail(CredentialError("Cannot hide password input; no credentials were saved."))
     except (CredentialError, EOFError, KeyboardInterrupt) as error:
@@ -288,14 +302,21 @@ def auth_login(
 
 @auth.command("delete")
 def auth_delete():
-    """Confirm and delete the saved NTU account credentials."""
+    """Confirm and delete the saved NTU account and its Microsoft sign-in."""
     if not sys.stdin.isatty() or not typer.confirm("Delete stored NTU credentials?"):
         fail(CredentialError("Credential deletion was not confirmed."))
+    try:
+        # First, so a failure keeps the credentials and the command can be retried.
+        forgot = forget_saved_profiles()
+    except MicrosoftProfileError as error:
+        fail(MicrosoftProfileError(f"{error} The credentials were not deleted."))
     try:
         delete_credentials()
         print("Credentials deleted from the OS keyring.")
     except CredentialError as error:
         fail(error)
+    if forgot:
+        print("Saved Microsoft sign-in removed.")
 
 
 @microsoft_auth.command("login")

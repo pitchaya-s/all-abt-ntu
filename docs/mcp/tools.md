@@ -58,7 +58,7 @@ See the [NTULearn guide](../services/ntulearn/mcp/index.md) for details, paramet
 | --- | --- | --- |
 | `microsoft_auth_start` | Open Microsoft sign-in through Outlook. When Microsoft asks for Authenticator approval, return the prompt and number to show the user. Accepts optional `remember` (default `false`) | Yes |
 | `microsoft_auth_status` | Report the local sign-in state, any pending approval prompt, and whether an account has a saved profile | Yes |
-| `microsoft_auth_logout` | Remove the current account's saved Microsoft profile | Yes |
+| `microsoft_auth_logout` | Remove the saved Microsoft profile | Yes |
 
 These tools are not chosen separately: they are on whenever any Outlook tool is on, and off when every Outlook tool is off. With `tools.write` set to `false`, only `microsoft_auth_status` stays on. A response can contain `state`, `method`, `approval_number`, `prompt`, `next_step`, `remembered`, and an `error` message. `remembered` describes the saved profile. Microsoft can require a fresh sign-in before that profile can be used again.
 
