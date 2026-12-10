@@ -56,15 +56,35 @@ See the [NTULearn guide](../services/ntulearn/mcp/index.md) for details, paramet
 
 | Tool | Purpose | Credentials |
 | --- | --- | --- |
-| `microsoft_auth_start` | Open Microsoft sign-in through Outlook. When Microsoft asks for Authenticator approval, return the prompt and number to show the user. Accepts optional `remember` (default `false`) | Yes |
+| `microsoft_auth_start` | Open Microsoft sign-in through Outlook, which the Student Intranet reuses. When Microsoft asks for Authenticator approval, return the prompt and number to show the user. Accepts optional `remember` (default `false`) | Yes |
 | `microsoft_auth_status` | Report the local sign-in state, any pending approval prompt, and whether an account has a saved profile | Yes |
 | `microsoft_auth_logout` | Remove the saved Microsoft profile | Yes |
 
-These tools are not chosen separately: they are on whenever any Outlook tool is on, and off when every Outlook tool is off. With `tools.write` set to `false`, only `microsoft_auth_status` stays on. A response can contain `state`, `method`, `approval_number`, `prompt`, `next_step`, `remembered`, and an `error` message. `remembered` describes the saved profile. Microsoft can require a fresh sign-in before that profile can be used again.
+These tools are not chosen separately: they are on whenever any Student Intranet or Outlook tool is on, and off when every one of them is off. With `tools.write` set to `false`, only `microsoft_auth_status` stays on. A response can contain `state`, `method`, `approval_number`, `prompt`, `next_step`, `remembered`, and an `error` message. `remembered` describes the saved profile. Microsoft can require a fresh sign-in before that profile can be used again.
 
 When the state is `approval_required`, the client shows the user `prompt`, which includes the number to enter in Microsoft Authenticator when Microsoft displays one. `next_step` tells the AI client to show the prompt and end its turn, because many clients display nothing while tools are still being called. The sign-in keeps waiting for three minutes from when the prompt appears. After the user says they approved, the client calls `microsoft_auth_status`, which waits up to 20 seconds for the sign-in to finish and then reports the result. The number is useful only together with the user's phone. Other verification methods, such as a code or CAPTCHA, cannot be completed through MCP and are reported with their `method` and an `error`.
 
 The local server reads the OS keyring while signing in. Passwords, verification codes, and cookies stay local and are never accepted as tool arguments. [Shared Microsoft sign-in](../cli/auth.md#remember-microsoft-sign-in)
+
+## Student Intranet
+
+[Student Intranet MCP guide](../services/intranet/mcp/index.md)
+
+| Tool | Purpose | Credentials |
+| --- | --- | --- |
+| [`intranet_search`](../services/intranet/mcp/index.md) | Search the Student Intranet's pages, documents, events and sites by words, kind, site, file type and date | Yes |
+| [`intranet_list_filters`](../services/intranet/mcp/index.md) | List the site paths, kinds, file types and E-Services values the other intranet tools accept | Yes |
+| [`intranet_list_sites`](../services/intranet/mcp/index.md) | List the office, school and programme sites under the Student Intranet | Yes |
+| [`intranet_list_eservices`](../services/intranet/mcp/index.md) | List the E-Services catalogue of student applications and systems, filtered by words, category, school or office | Yes |
+| [`intranet_get_navigation`](../services/intranet/mcp/index.md) | Read the Student Intranet's top and side menus with their addresses | Yes |
+| [`intranet_list_pages`](../services/intranet/mcp/index.md) | List the pages of the intranet or of one site, newest change first | Yes |
+| [`intranet_list_documents`](../services/intranet/mcp/index.md) | List the folders and files of one document folder | Yes |
+| [`intranet_read_page`](../services/intranet/mcp/index.md) | Read an intranet page's text and links | Yes |
+| [`intranet_read_document`](../services/intranet/mcp/index.md) | Read the text of a PDF, Word, PowerPoint, Excel or text document | Yes |
+| [`intranet_list_events`](../services/intranet/mcp/index.md) | List events that offices and schools publish, earliest first, in Singapore time | Yes |
+| [`intranet_download_file`](../services/intranet/mcp/index.md) | Save an intranet file to a new local file inside the download directory | Yes |
+
+These tools are new to the personal profile and stay off until you review them with [`ntu update`](../cli/index.md). They use the shared [Microsoft sign-in](#microsoft-sign-in).
 
 ## Outlook
 

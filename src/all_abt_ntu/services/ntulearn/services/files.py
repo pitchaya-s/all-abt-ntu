@@ -10,12 +10,12 @@ import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from all_abt_ntu.shared.documents import SUPPORTED_EXTENSIONS, DocumentError, extract
 from all_abt_ntu.shared.local_files import download_path
 
 from ..client.client import identifier, model
 from ..client.embedded_files import DOCUMENT, EMBEDDED_ID
 from ..models import CourseDownload, CourseDownloadFile, FileContent, LearnError
-from ..parser.documents import SUPPORTED_EXTENSIONS, extract
 from .content import bounds, walk
 from .scan import LimitReached, Scan, pages, resolve_course_ids
 
@@ -66,6 +66,12 @@ async def read_file_content(
             except asyncio.CancelledError:
                 await extraction
                 raise
+            except DocumentError as error:
+                raise LearnError(
+                    str(error).replace(
+                        "download the file instead", "use ntulearn_download_file"
+                    )
+                ) from None
         return model(
             FileContent,
             course_id=course_id,

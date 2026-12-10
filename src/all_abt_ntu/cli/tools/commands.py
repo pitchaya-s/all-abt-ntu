@@ -13,6 +13,7 @@ FAMILY_LABELS = {
     "careeraxis": "CareerAxis",
     "drntu": "DR-NTU",
     "faculty": "Faculty",
+    "intranet": "Student Intranet",
     "library": "Library",
     "mazemap": "MazeMap",
     "microsoft": "Microsoft sign-in",
@@ -49,7 +50,7 @@ _ORIGINAL_FAMILIES = frozenset(
 
 # Sign-in tools are not chosen on their own. They are on while a service that
 # signs in through them has a tool on.
-SIGN_IN_FAMILIES = {"microsoft": frozenset({"outlook"})}
+SIGN_IN_FAMILIES = {"microsoft": frozenset({"intranet", "outlook"})}
 
 
 def family_of(name: str) -> str:

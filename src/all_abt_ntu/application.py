@@ -161,6 +161,17 @@ class Application:
         return self._get("outlook", lambda: OutlookClient(self.outlook_session))
 
     @property
+    def intranet(self):
+        from all_abt_ntu.services.intranet.client import IntranetClient
+
+        return self._get(
+            "intranet",
+            lambda: IntranetClient(self.outlook_session),
+            lambda client: client.close(),
+            asynchronous=True,
+        )
+
+    @property
     def onestop_session(self):
         from all_abt_ntu.services.onestop.session import OneStopSession
 

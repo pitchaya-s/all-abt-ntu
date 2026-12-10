@@ -10,8 +10,8 @@ from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from all_abt_ntu.services.ntulearn.client.client import LearnClient
 from all_abt_ntu.services.ntulearn.models import Download, LearnError
-from all_abt_ntu.services.ntulearn.parser.documents import _extract, extract
 from all_abt_ntu.services.ntulearn.services import files
+from all_abt_ntu.shared.documents import DocumentError, _extract, extract
 
 from .fixtures import COURSE, NOW, PREFIX, RESPONSES, FixtureSession
 
@@ -33,7 +33,7 @@ class FileTests(unittest.IsolatedAsyncioTestCase):
                     self.assertRaisesRegex(ValueError, "unsupported XML"),
                 ):
                     _extract(office, 100, 1)
-                with self.assertRaises(LearnError):
+                with self.assertRaises(DocumentError):
                     extract(office)
 
     async def test_inline_text_and_pdf_extraction_bounds_and_office(self):
@@ -86,19 +86,19 @@ class FileTests(unittest.IsolatedAsyncioTestCase):
                 with ZipFile(office, "w") as archive:
                     archive.writestr(name, xml)
                 self.assertTrue(extract(office)["text"])
-            with self.assertRaises(LearnError):
+            with self.assertRaises(DocumentError):
                 extract(Path(directory) / "unknown.zip")
             path.write_bytes(b"\x00not text")
-            with self.assertRaises(LearnError):
+            with self.assertRaises(DocumentError):
                 extract(path)
 
     async def test_pdf_without_the_personal_extra_names_it(self):
-        module = "all_abt_ntu.services.ntulearn.parser.documents"
+        module = "all_abt_ntu.shared.documents"
         with (
             patch(f"{module}.find_spec", return_value=None),
             patch(f"{module}.subprocess.run") as run,
         ):
-            with self.assertRaisesRegex(LearnError, "personal extra"):
+            with self.assertRaisesRegex(DocumentError, "personal extra"):
                 extract(Path("notes.pdf"))
             run.assert_not_called()
 

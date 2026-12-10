@@ -1,15 +1,19 @@
-"""Extract text in a short-lived worker with time and memory limits."""
+"""Extract text from documents in a short-lived worker with time and memory limits."""
 
-from importlib.util import find_spec
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
-from zipfile import ZipFile
+from importlib.util import find_spec
+from pathlib import Path
 from xml.etree import ElementTree
+from zipfile import ZipFile
 
-from ..models import LearnError
+from .errors import OperationError
+
+
+class DocumentError(OperationError):
+    """A document that cannot be read, with a message safe to show."""
 
 
 TEXT_EXTENSIONS = {
@@ -139,8 +143,8 @@ def _extract(path, max_chars, max_pages):
 
 def extract(path, max_chars=20000, max_pages=20):
     if path.suffix.lower() not in SUPPORTED_EXTENSIONS:
-        raise LearnError(
-            "Unsupported inline format. Use PDF, DOCX, PPTX, XLSX, or a UTF-8/UTF-16 text file; otherwise use ntulearn_download_file."
+        raise DocumentError(
+            "Unsupported inline format. Use PDF, DOCX, PPTX, XLSX, or a UTF-8/UTF-16 text file; otherwise download the file."
         )
     if (
         type(max_chars) is not int
@@ -148,17 +152,17 @@ def extract(path, max_chars=20000, max_pages=20):
         or type(max_pages) is not int
         or not 1 <= max_pages <= 50
     ):
-        raise LearnError("max_chars must be 1–100000 and max_pages must be 1–50.")
+        raise DocumentError("max_chars must be 1–100000 and max_pages must be 1–50.")
     if path.suffix.lower() == ".pdf" and find_spec("pypdf") is None:
-        raise LearnError(
-            "Reading PDFs needs the personal extra. Install 'all-abt-ntu[cli,personal]', or 'all-abt-ntu[mcp,personal]' for the MCP server, or use ntulearn_download_file."
+        raise DocumentError(
+            "Reading PDFs needs the personal extra. Install 'all-abt-ntu[cli,personal]', or 'all-abt-ntu[mcp,personal]' for the MCP server, or download the file instead."
         )
     try:
         result = subprocess.run(
             [
                 sys.executable,
                 "-m",
-                "all_abt_ntu.services.ntulearn.parser.documents",
+                "all_abt_ntu.shared.documents",
                 str(path),
                 str(max_chars),
                 str(max_pages),
@@ -169,7 +173,7 @@ def extract(path, max_chars=20000, max_pages=20):
         )
         return json.loads(result.stdout)
     except (subprocess.SubprocessError, ValueError):
-        raise LearnError(
+        raise DocumentError(
             "The document could not be extracted within the format, memory, or 30-second time limit. Download it to read locally."
         ) from None
 

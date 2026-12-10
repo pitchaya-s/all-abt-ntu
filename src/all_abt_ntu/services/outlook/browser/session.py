@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from dataclasses import dataclass, field
 import logging
@@ -357,6 +357,40 @@ class OutlookSession:
             self._loop = asyncio.get_running_loop()
             self._idle.touch()
             yield self._workspace
+
+    async def site_cookies(
+        self,
+        entry_url: str,
+        *,
+        hosts: Collection[str],
+        ready: Callable[[Page], Awaitable[bool]],
+        names: Collection[str],
+    ) -> dict[str, str]:
+        """Sign another Microsoft-backed site in through this browser and return its cookies.
+
+        The site opens in a page of the signed-in browser, so it reuses that sign-in
+        and the profile stays owned by one browser. Only the named cookies leave it.
+        """
+        async with self.operation() as browser:
+            credentials = await asyncio.to_thread(read_credentials)
+            page = await browser.page.context.new_page()
+            try:
+                await sign_in(
+                    page,
+                    credentials,
+                    entry_url=entry_url,
+                    service_hosts=hosts,
+                    signed_in=ready,
+                    resume_only=True,
+                    remember=self._profile is not None,
+                )
+                cookies = await page.context.cookies(entry_url)
+            finally:
+                await page.close()
+        found = {c["name"]: c["value"] for c in cookies if c["name"] in names}
+        if len(found) < len(names):
+            raise OutlookError("The site did not complete its Microsoft sign-in.")
+        return found
 
     async def forget_microsoft_login(self) -> MicrosoftAuthStatus:
         """Close Outlook and remove the saved Microsoft browser profiles."""

@@ -49,6 +49,7 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
                     "stars_save_stars_plan",
                     "microsoft_auth_start",
                     "microsoft_auth_logout",
+                    "intranet_download_file",
                     "outlook_read_message",
                     "outlook_send_message",
                     "outlook_mark_as_read",

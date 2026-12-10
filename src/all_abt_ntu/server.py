@@ -29,6 +29,7 @@ def create_server(profile: str = "public", *, application=None) -> MCPServer:
     instructions = public_server.INSTRUCTIONS
     if profile != "public":
         from all_abt_ntu.services.careeraxis import mcp as careeraxis_mcp
+        from all_abt_ntu.services.intranet import mcp as intranet_mcp
         from all_abt_ntu.services.library import (
             personal_tools as library_personal_tools,
         )
@@ -46,6 +47,7 @@ def create_server(profile: str = "public", *, application=None) -> MCPServer:
                 careeraxis_mcp.INSTRUCTIONS,
                 microsoft_mcp.INSTRUCTIONS,
                 outlook_mcp.INSTRUCTIONS,
+                intranet_mcp.INSTRUCTIONS,
             )
         )
     server = NTUMCPServer(

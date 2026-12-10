@@ -86,6 +86,10 @@ nav:
               - Settings: services/outlook/mcp/settings.md
               - Workspace actions: services/outlook/mcp/workspace.md
               - Data types: services/outlook/mcp/types.md
+      - Student Intranet:
+          - Overview: services/intranet/index.md
+          - CLI: services/intranet/cli/index.md
+          - MCP: services/intranet/mcp/index.md
       - CareerAxis:
           - Overview: services/careeraxis/index.md
           - CLI:

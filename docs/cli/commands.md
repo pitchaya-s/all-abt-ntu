@@ -100,6 +100,24 @@ One Stop request applications, appointment bookings and cart checkout run as sta
 | [`ntu learn search course`](../services/ntulearn/cli/courses.md#cmd-learn-search-course) | Recursively search one course's content titles, body and description for a case-insensitive substring. |
 | [`ntu learn videos download`](../services/ntulearn/cli/files.md#cmd-learn-videos-download) | Download a Kaltura video embedded in an NTULearn content item to a new local file. |
 
+## intranet
+
+[Student Intranet CLI guide](../services/intranet/cli/index.md)
+
+| Command | What it does |
+| --- | --- |
+| [`ntu intranet search`](../services/intranet/cli/index.md#cmd-intranet-search) | Search the Student Intranet's pages, documents, events and sites. |
+| [`ntu intranet sites`](../services/intranet/cli/index.md#cmd-intranet-browse) | List the office, school and programme sites. |
+| [`ntu intranet filters`](../services/intranet/cli/index.md#cmd-intranet-browse) | List the site paths, file types and catalogue values the other commands accept. |
+| [`ntu intranet navigation`](../services/intranet/cli/index.md#cmd-intranet-browse) | Show the top and side menus. |
+| [`ntu intranet eservices`](../services/intranet/cli/index.md#cmd-intranet-browse) | List the E-Services catalogue of student applications and systems. |
+| [`ntu intranet pages`](../services/intranet/cli/index.md#cmd-intranet-browse) | List the pages of the intranet or one site, newest change first. |
+| [`ntu intranet documents`](../services/intranet/cli/index.md#cmd-intranet-browse) | List the folders and files in one document folder. |
+| [`ntu intranet page`](../services/intranet/cli/index.md#cmd-intranet-read) | Read an intranet page's text and links. |
+| [`ntu intranet read`](../services/intranet/cli/index.md#cmd-intranet-read) | Read the text of a PDF, Word, PowerPoint or Excel document. |
+| [`ntu intranet events`](../services/intranet/cli/index.md#cmd-intranet-read) | List events that offices and schools publish, in Singapore time. |
+| [`ntu intranet download`](../services/intranet/cli/index.md#cmd-intranet-download) | Save an intranet file to a new local file. |
+
 ## outlook
 
 [Outlook CLI guide](../services/outlook/cli/index.md)
