@@ -116,24 +116,57 @@ class ToolReviewTests(unittest.TestCase):
             "[ ] canvas (canvas; 0/2 tools; 2 new)", self.call("mcp", "tools", "list")
         )
 
-    def test_update_enables_only_the_tools_the_person_accepts(self):
+    def review(self, *answers, catalogue=CATALOGUE):
+        """Run `ntu update`, answering each checkbox in turn; return the prompts."""
         checkbox = Mock()
-        checkbox.return_value.unsafe_ask.return_value = ["canvas_list_courses"]
-        with patch("questionary.checkbox", checkbox):
+        checkbox.return_value.unsafe_ask.side_effect = answers
+        with (
+            patch("questionary.checkbox", checkbox),
+            patch(
+                "all_abt_ntu.cli.tools.commands.registered_tools",
+                return_value=catalogue,
+            ),
+        ):
             output = self.call("update", "--no-upgrade")
-        choices = checkbox.call_args.kwargs["choices"]
-        self.assertEqual(
-            [choice.value for choice in choices],
-            ["canvas_list_courses", "canvas_submit"],
+        return output, [call.kwargs for call in checkbox.call_args_list]
+
+    def test_update_chooses_new_tools_in_the_setup_family_and_tool_lists(self):
+        from all_abt_ntu.cli.tools.commands import _Opened
+
+        output, prompts = self.review(
+            _Opened("canvas", []), ["canvas_list_courses"], ["canvas"]
         )
-        self.assertFalse(any(choice.checked for choice in choices))
+        families, tools, again = prompts
+        # Only families with new tools are offered, in the same list as setup.
         self.assertEqual(
-            [choice.title for choice in choices],
+            [(c.value, c.title, c.checked) for c in families["choices"]],
+            [("canvas", "canvas (new)", False)],
+        )
+        self.assertIn("→ to pick tools", families["instruction"])
+        self.assertEqual(
+            families["style"].get_attrs_for_style_str("class:selected").color,
+            "ansigreen",
+        )
+        self.assertEqual(
+            [(c.value, c.title, c.checked) for c in tools["choices"]],
             [
-                "canvas_list_courses: List Canvas courses",
-                "canvas_submit [can change data or save files]: Fixture tool",
+                (
+                    "canvas_list_courses",
+                    "canvas_list_courses (new): List Canvas courses",
+                    True,
+                ),
+                (
+                    "canvas_submit",
+                    "canvas_submit (new) [can change data or save files]: Fixture tool",
+                    True,
+                ),
             ],
         )
+        self.assertEqual(
+            {c.value: c.title for c in again["choices"]},
+            {"canvas": "canvas (1 of 2 tools, new)"},
+        )
+        self.assertIn("This version adds 2 new tool(s)", output)
         self.assertIn("Enabled 1 of 2 new tool(s)", output)
         config = load_config()
         self.assertEqual(config["tools"]["known"], NAMES)
@@ -141,13 +174,38 @@ class ToolReviewTests(unittest.TestCase):
         self.assertEqual(
             effective_disabled(config, "personal", CATALOGUE), {"canvas_submit"}
         )
-        with patch("questionary.checkbox", checkbox):
-            self.assertIn("No new tools", self.call("update", "--no-upgrade"))
-        checkbox.assert_called_once()
+        output, prompts = self.review()
+        self.assertIn("No new tools", output)
+        self.assertEqual(prompts, [])
         # A declined tool can still be enabled by name later.
         self.call("mcp", "tools", "enable", "canvas_submit")
         self.assertEqual(
             effective_disabled(load_config(), "personal", CATALOGUE), set()
+        )
+
+    def test_checking_a_new_family_enables_all_its_tools(self):
+        output, _ = self.review(["canvas"])
+        self.assertIn("Enabled 2 of 2 new tool(s)", output)
+        config = load_config()
+        self.assertIn("canvas", config["tools"]["families"]["enabled"])
+        self.assertEqual(effective_disabled(config, "personal", CATALOGUE), set())
+
+    def test_a_new_tool_in_a_family_already_on_starts_off(self):
+        config = load_config()
+        config["tools"]["known"] = NAMES
+        save_config(config)
+        catalogue = [*CATALOGUE, tool("outlook_send_mail", read_only=False)]
+        output, prompts = self.review(["outlook"], catalogue=catalogue)
+        self.assertEqual(
+            [(c.value, c.title, c.checked) for c in prompts[0]["choices"]],
+            [("outlook", "Outlook (1 of 2 tools, 1 new)", True)],
+        )
+        # Confirming without opening the family leaves the new tool off.
+        self.assertIn("Enabled 0 of 1 new tool(s)", output)
+        config = load_config()
+        self.assertEqual(config["tools"]["disabled"], ["outlook_send_mail"])
+        self.assertEqual(
+            effective_disabled(config, "personal", catalogue), {"outlook_send_mail"}
         )
 
     def test_update_without_a_terminal_lists_new_tools_and_changes_nothing(self):
@@ -215,6 +273,32 @@ class ToolReviewTests(unittest.TestCase):
             effective_disabled(config, "personal", CATALOGUE),
             {"canvas_list_courses", "canvas_submit"},
         )
+
+    def test_setup_also_starts_a_new_tool_in_an_existing_family_off(self):
+        config = load_config()
+        config["tools"]["known"] = NAMES
+        save_config(config)
+        catalogue = [*CATALOGUE, tool("outlook_send_mail", read_only=False)]
+        radio, checkbox = Mock(), Mock()
+        radio.return_value.unsafe_ask.return_value = "personal"
+        checkbox.return_value.unsafe_ask.return_value = ["news", "outlook"]
+        with (
+            patch("questionary.select", radio),
+            patch("questionary.checkbox", checkbox),
+            patch(
+                "all_abt_ntu.cli.tools.commands.registered_tools",
+                return_value=catalogue,
+            ),
+            patch("all_abt_ntu.cli.tools.commands.ensure_chromium"),
+            patch(
+                "all_abt_ntu.shared.credentials.credential_status",
+                return_value={"credential_error": None, "credentials_configured": True},
+            ),
+        ):
+            self.call("mcp", "setup")
+        titles = {c.value: c.title for c in checkbox.call_args.kwargs["choices"]}
+        self.assertEqual(titles["outlook"], "Outlook (1 of 2 tools, 1 new)")
+        self.assertEqual(load_config()["tools"]["disabled"], ["outlook_send_mail"])
 
     def test_known_must_be_a_list_of_names(self):
         config = load_config()

@@ -208,6 +208,20 @@ def tool_label(tool, new: bool = False) -> str:
     )
 
 
+def family_style():
+    """The look of the family and tool lists in setup and the update review."""
+    import questionary
+
+    return questionary.Style(
+        [
+            ("selected", "noreverse fg:ansigreen bold"),
+            ("text", "fg:#a0a0a0"),
+            ("highlighted", "noreverse fg:#a0a0a0"),
+            ("pointer", "fg:ansicyan"),
+        ]
+    )
+
+
 class _Opened(NamedTuple):
     """The family that → was pressed on, and the families checked at that moment."""
 
@@ -252,23 +266,28 @@ def choose_tools(families, catalogue, tools, unreviewed, style):
     checked: set[str] = set()
     chosen: dict[str, set[str]] = {}
     for family, members in families.items():
+        # New tools start off until chosen, so a family made only of new tools
+        # starts unchecked. Checking a family with none on turns all of them on.
         on = {
             name
             for name in members
-            if name in enabled or family not in off_families and name not in disabled
+            if name not in unreviewed
+            and (name in enabled or family not in off_families and name not in disabled)
         }
-        # A family made only of new tools starts unchecked. A family's tools
-        # all start on when it has none on.
-        if on and not members <= unreviewed:
+        if on:
             checked.add(family)
-        chosen[family] = on if family in checked else set(members)
+        chosen[family] = on if on else set(members)
 
     def title(family):
         members = families[family]
-        label = FAMILY_LABELS.get(family, family)
+        notes = []
         if chosen[family] < members:
-            return f"{label} ({len(chosen[family])} of {len(members)} tools)"
-        return label + (" (new)" if members <= unreviewed else "")
+            notes.append(f"{len(chosen[family])} of {len(members)} tools")
+        new = members & unreviewed
+        if new:
+            notes.append("new" if new == members else f"{len(new)} new")
+        label = FAMILY_LABELS.get(family, family)
+        return label + (f" ({', '.join(notes)})" if notes else "")
 
     described = {tool.name: tool for tool in catalogue}
     pointer = None
@@ -323,59 +342,8 @@ def choose_tools(families, catalogue, tools, unreviewed, style):
             checked.discard(family)
 
 
-def setup(profile_override: str | None = None) -> bool:
-    if not sys.stdin.isatty() or not sys.stdout.isatty():
-        raise ConfigError(
-            "Setup requires an interactive terminal. Use tools enable/disable for scripts."
-        )
-    import questionary
-
-    config = load_config()
-    neutral_style = questionary.Style(
-        [
-            (name, "fg:default noreverse")
-            for name in (
-                "qmark",
-                "answer",
-                "pointer",
-                "selected",
-                "highlighted",
-                "text",
-            )
-        ]
-    )
-    family_style = questionary.Style(
-        [
-            ("selected", "noreverse fg:ansigreen bold"),
-            ("text", "fg:#a0a0a0"),
-            ("highlighted", "noreverse fg:#a0a0a0"),
-            ("pointer", "fg:ansicyan"),
-        ]
-    )
-    print("All About NTU setup")
-    profile = questionary.select(
-        "Which tools would you like to use?",
-        choices=[
-            questionary.Choice("Public information", value="public"),
-            questionary.Choice("Public and personal tools", value="personal"),
-        ],
-        default="public"
-        if (profile_override or config["profile"]) == "public"
-        else "personal",
-        style=neutral_style,
-    ).unsafe_ask()
-    if profile is None:
-        raise ConfigError("Setup cancelled; configuration was not changed.")
-    catalogue = registered_tools(profile)
-    names = sorted(tool.name for tool in catalogue)
-    families = tool_families(names)
-    tools = config["tools"]
-    unreviewed = unreviewed_tools(config, profile, names)
-    selected, chosen = choose_tools(
-        families, catalogue, tools, unreviewed, family_style
-    )
-    if selected is None:
-        raise ConfigError("Setup cancelled; configuration was not changed.")
+def apply_choices(tools, families, selected, chosen) -> None:
+    """Save exactly what the family and tool lists showed, for those families."""
     enabled_tools = set(tools["enabled"])
     disabled_tools = set(tools["disabled"])
     enabled_families = set(tools["families"]["enabled"])
@@ -403,6 +371,54 @@ def setup(profile_override: str | None = None) -> bool:
         "enabled": sorted(enabled_families),
         "disabled": sorted(disabled_families),
     }
+
+
+def setup(profile_override: str | None = None) -> bool:
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        raise ConfigError(
+            "Setup requires an interactive terminal. Use tools enable/disable for scripts."
+        )
+    import questionary
+
+    config = load_config()
+    neutral_style = questionary.Style(
+        [
+            (name, "fg:default noreverse")
+            for name in (
+                "qmark",
+                "answer",
+                "pointer",
+                "selected",
+                "highlighted",
+                "text",
+            )
+        ]
+    )
+    print("All About NTU setup")
+    profile = questionary.select(
+        "Which tools would you like to use?",
+        choices=[
+            questionary.Choice("Public information", value="public"),
+            questionary.Choice("Public and personal tools", value="personal"),
+        ],
+        default="public"
+        if (profile_override or config["profile"]) == "public"
+        else "personal",
+        style=neutral_style,
+    ).unsafe_ask()
+    if profile is None:
+        raise ConfigError("Setup cancelled; configuration was not changed.")
+    catalogue = registered_tools(profile)
+    names = sorted(tool.name for tool in catalogue)
+    families = tool_families(names)
+    tools = config["tools"]
+    unreviewed = unreviewed_tools(config, profile, names)
+    selected, chosen = choose_tools(
+        families, catalogue, tools, unreviewed, family_style()
+    )
+    if selected is None:
+        raise ConfigError("Setup cancelled; configuration was not changed.")
+    apply_choices(tools, families, selected, chosen)
     if profile == "personal":
         # Choosing families here reviews every tool in the current catalogue.
         tools["known"] = names
@@ -536,7 +552,7 @@ def review_new_tools(profile_override: str | None = None) -> None:
     disabled_families = set(tools["families"]["disabled"])
     unreviewed = unreviewed_tools(config, profile, names)
     offered = sorted(
-        name for name in unreviewed if name.split("_", 1)[0] not in disabled_families
+        name for name in unreviewed if family_of(name) not in disabled_families
     )
     if not offered:
         print("No new tools to review.")
@@ -549,25 +565,30 @@ def review_new_tools(profile_override: str | None = None) -> None:
         )
         return
     else:
-        import questionary
-
-        descriptions = {tool.name: tool for tool in registered}
-
-        accepted = questionary.checkbox(
-            "This version adds new tools. Choose the ones to enable",
-            instruction="(space to toggle, enter to confirm; unchecked tools stay off)",
-            choices=[
-                questionary.Choice(tool_label(descriptions[name]), value=name)
-                for name in offered
-            ],
-        ).unsafe_ask()
-        if accepted is None:
+        # The families that have new tools, in the same lists as setup.
+        families = {
+            family: members
+            for family, members in tool_families(names).items()
+            if members & set(offered)
+        }
+        print(
+            f"This version adds {len(offered)} new tool(s). They stay off unless "
+            "you turn them on; press → on a family to choose its tools."
+        )
+        selected, chosen = choose_tools(
+            families, registered, tools, unreviewed, family_style()
+        )
+        if selected is None:
             raise ConfigError("Review cancelled; new tools stay off.")
-        declined = set(offered) - set(accepted)
-        tools["disabled"] = sorted(set(tools["disabled"]) | declined)
+        apply_choices(tools, families, selected, chosen)
+        accepted = [
+            name
+            for name in offered
+            if family_of(name) in selected and name in chosen[family_of(name)]
+        ]
         print(
             f"Enabled {len(accepted)} of {len(offered)} new tool(s). "
-            "Change this later with `ntu mcp tools enable` or `disable`."
+            "Change this later with `ntu mcp setup` or `ntu mcp tools enable`."
         )
     skipped = len(unreviewed) - len(offered)
     if skipped:
