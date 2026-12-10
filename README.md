@@ -42,6 +42,7 @@ For personal services such as NTULearn, Outlook and One Stop, use CLI setup to s
 | **NTULearn** | Browse enrolled courses, learning materials, announcements, grades and calendars | `ntu learn` | [NTULearn](https://pitchaya-s.github.io/all-abt-ntu/services/ntulearn/) |
 | **Outlook** | Read, search and organize your NTU mail, and manage calendar events, contacts and To Do tasks | `ntu outlook` | [Outlook](https://pitchaya-s.github.io/all-abt-ntu/services/outlook/) |
 | **Student Intranet** | Search and read the Student Intranet's pages, documents, events and E-Services catalogue | `ntu intranet` | [Student Intranet](https://pitchaya-s.github.io/all-abt-ntu/services/intranet/) |
+| **InPlace** | Find and shortlist placement and volunteering opportunities, and read hour requirements, confirmed placements and shared documents such as placement letters | `ntu inplace` | [InPlace](https://pitchaya-s.github.io/all-abt-ntu/services/inplace/) |
 | **CareerAxis** | Find opportunities, employers, career events and resources | `ntu career` | [CareerAxis](https://pitchaya-s.github.io/all-abt-ntu/services/careeraxis/) |
 | **MazeMap** | Search campus places and get walking directions | `ntu map` | [MazeMap](https://pitchaya-s.github.io/all-abt-ntu/services/mazemap/) |
 | **DR-NTU** | Discover research publications, repository collections and datasets | `ntu research` | [DR-NTU](https://pitchaya-s.github.io/all-abt-ntu/services/drntu/) |
@@ -72,7 +73,7 @@ If you run MCP through `uvx`, save credentials with the following command.
 uvx --from 'all-abt-ntu[cli,personal]@latest' ntu auth save
 ```
 
-Outlook and the Student Intranet share a Microsoft sign-in in a local browser profile. Run `ntu auth microsoft login` once and approve the Authenticator prompt on your phone; later commands and the MCP server reuse it. When it needs renewing over MCP, your AI client shows you the prompt and number to approve.
+Outlook, the Student Intranet and InPlace share a Microsoft sign-in in a local browser profile. Run `ntu auth microsoft login` once and approve the Authenticator prompt on your phone; later commands and the MCP server reuse it. When it needs renewing over MCP, your AI client shows you the prompt and number to approve.
 
 See [credentials and platform setup](https://pitchaya-s.github.io/all-abt-ntu/getting-started/#credentials) for more details.
 

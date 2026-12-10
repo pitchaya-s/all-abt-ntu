@@ -80,6 +80,7 @@ src/all_abt_ntu/            The one importable package; the wheel installs nothi
     │   ├── services/           Catalog, form, ticket, cart, knowledge, and portal workflows
     │   └── attachments/        Verified attachment actions and safe local-file handling
     ├── intranet/               Student Intranet search, pages, documents and events over SharePoint
+    ├── inplace/                InPlace opportunities, requirements, placements and shared documents
     └── outlook/                Outlook on the web through a signed-in browser
         ├── client.py           Mail, calendar, people, task and workspace operations
         └── browser/            Session, page controls and per-area automation

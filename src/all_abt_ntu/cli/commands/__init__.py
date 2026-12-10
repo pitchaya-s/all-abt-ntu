@@ -4,6 +4,7 @@ from . import (
     bus,
     career,
     faculty,
+    inplace,
     intranet,
     learn,
     library,
@@ -32,5 +33,6 @@ def register(app):
         ("onestop", onestop),
         ("outlook", outlook),
         ("intranet", intranet),
+        ("inplace", inplace),
     ):
         app.add_typer(module.app, name=name)

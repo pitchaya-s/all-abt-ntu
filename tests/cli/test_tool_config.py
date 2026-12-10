@@ -571,7 +571,7 @@ class ToolConfigTests(unittest.TestCase):
         listing = self.call("tools", "list")
         self.assertNotIn("microsoft (", listing)
         self.assertIn(
-            "Microsoft sign-in tools are on whenever any Student Intranet or Outlook tool is on.",
+            "Microsoft sign-in tools are on whenever any InPlace, Student Intranet or Outlook tool is on.",
             listing,
         )
         self.assertEqual(states(), dict.fromkeys(sign_in, True))

@@ -13,6 +13,7 @@ FAMILY_LABELS = {
     "careeraxis": "CareerAxis",
     "drntu": "DR-NTU",
     "faculty": "Faculty",
+    "inplace": "InPlace",
     "intranet": "Student Intranet",
     "library": "Library",
     "mazemap": "MazeMap",
@@ -50,7 +51,7 @@ _ORIGINAL_FAMILIES = frozenset(
 
 # Sign-in tools are not chosen on their own. They are on while a service that
 # signs in through them has a tool on.
-SIGN_IN_FAMILIES = {"microsoft": frozenset({"intranet", "outlook"})}
+SIGN_IN_FAMILIES = {"microsoft": frozenset({"inplace", "intranet", "outlook"})}
 
 
 def family_of(name: str) -> str:
@@ -58,9 +59,10 @@ def family_of(name: str) -> str:
 
 
 def sign_in_note(family: str) -> str:
-    services = " or ".join(
+    *others, last = [
         FAMILY_LABELS.get(name, name) for name in sorted(SIGN_IN_FAMILIES[family])
-    )
+    ]
+    services = f"{', '.join(others)} or {last}" if others else last
     return f"{FAMILY_LABELS.get(family, family)} tools are on whenever any {services} tool is on."
 
 

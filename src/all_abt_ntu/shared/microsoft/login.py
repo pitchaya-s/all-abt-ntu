@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager, nullcontext
 import logging
 import re
 import time
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, NamedTuple
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
@@ -35,6 +35,15 @@ _ASKS = (
 _MICROSOFT = "login.microsoftonline.com"
 _FEDERATION = "loginfs.ntu.edu.sg"
 _IDENTITY_HOSTS = {_MICROSOFT, _FEDERATION}
+
+
+class AccountChoice(NamedTuple):
+    """A service's own sign-in page, on its own host, with a button that leads to Microsoft."""
+
+    host: str
+    button: str
+
+
 AUTHENTICATOR_APPROVAL = "Microsoft Authenticator approval"
 SIGN_IN_HINT = (
     "Start sign-in with microsoft_auth_start over MCP, "
@@ -228,13 +237,18 @@ async def sign_in(
     on_challenge: Callable[[str, str | None], None] | None = None,
     remember: bool = False,
     resume_only: bool = False,
+    choice: AccountChoice | None = None,
 ) -> None:
-    """Follow a service's sign-in flow in the supplied browser page."""
+    """Follow a service's sign-in flow in the supplied browser page.
+
+    With a choice, the service's own sign-in page is also expected; its button is
+    pressed once, and nothing else on that page is touched.
+    """
     if _https_host(entry_url) not in service_hosts:
         raise MicrosoftLoginError("The sign-in entry URL has an unexpected host.")
     await page.goto(entry_url, wait_until="domcontentloaded", timeout=_TIMEOUT_MS)
     deadline = time.monotonic() + (_RESUME_SECONDS if resume_only else _REACH_SECONDS)
-    username_sent = password_sent = challenged = False
+    username_sent = password_sent = challenged = chosen = False
     asked = 0
 
     while time.monotonic() < deadline:
@@ -244,6 +258,14 @@ async def sign_in(
                 return
             # The service is loading. Every call of a new session waits here.
             await page.wait_for_timeout(100)
+            continue
+        if choice is not None and host == choice.host:
+            button = page.get_by_role("button", name=choice.button, exact=True)
+            if not chosen and await button.count() and _https_host(page.url) == host:
+                await button.first.click()
+                chosen = True
+            # The page passes the browser on to Microsoft, or back to the service.
+            await page.wait_for_timeout(250)
             continue
         if host is None or host not in _IDENTITY_HOSTS:
             raise MicrosoftLoginError("The login reached an unexpected host.")

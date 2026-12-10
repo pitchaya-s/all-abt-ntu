@@ -118,6 +118,24 @@ One Stop request applications, appointment bookings and cart checkout run as sta
 | [`ntu intranet events`](../services/intranet/cli/index.md#cmd-intranet-read) | List events that offices and schools publish, in Singapore time. |
 | [`ntu intranet download`](../services/intranet/cli/index.md#cmd-intranet-download) | Save an intranet file to a new local file. |
 
+## inplace
+
+[InPlace CLI guide](../services/inplace/cli/index.md)
+
+| Command | What it does |
+| --- | --- |
+| [`ntu inplace overview`](../services/inplace/cli/index.md#cmd-inplace-overview) | Show your to-do items, notifications and counts. |
+| [`ntu inplace requirements`](../services/inplace/cli/index.md#cmd-inplace-overview) | Show the placement and volunteering hours your programme requires. |
+| [`ntu inplace placements`](../services/inplace/cli/index.md#cmd-inplace-overview) | List your confirmed placements and applications. |
+| [`ntu inplace calendar`](../services/inplace/cli/index.md#cmd-inplace-overview) | List placement days, engagements and appointments in Singapore time. |
+| [`ntu inplace filters`](../services/inplace/cli/index.md#cmd-inplace-opportunities) | List the opportunity types and tags to filter by. |
+| [`ntu inplace opportunities`](../services/inplace/cli/index.md#cmd-inplace-opportunities) | List the opportunities InPlace offers you, such as Care Serve Learn volunteering. |
+| [`ntu inplace opportunity`](../services/inplace/cli/index.md#cmd-inplace-opportunities) | Open one opportunity. InPlace then shows it as Viewed, as the portal does. |
+| [`ntu inplace shortlist`](../services/inplace/cli/index.md#cmd-inplace-opportunities) | Add an opportunity to your InPlace shortlist or take it off. |
+| [`ntu inplace documents`](../services/inplace/cli/index.md#cmd-inplace-documents) | List the documents InPlace shares with you, such as placement letters. |
+| [`ntu inplace read`](../services/inplace/cli/index.md#cmd-inplace-documents) | Read the text of a shared document or an opportunity's attachment. |
+| [`ntu inplace download`](../services/inplace/cli/index.md#cmd-inplace-documents) | Save a shared document or an opportunity's attachment to a new local file. |
+
 ## outlook
 
 [Outlook CLI guide](../services/outlook/cli/index.md)

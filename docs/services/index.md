@@ -6,6 +6,7 @@ Choose a service for an overview, CLI commands, and MCP tool schemas.
 - [NTULearn](ntulearn/index.md) — [CLI](ntulearn/cli/index.md) · [MCP](ntulearn/mcp/index.md)
 - [Outlook](outlook/index.md) — [CLI](outlook/cli/index.md) · [MCP](outlook/mcp/index.md)
 - [Student Intranet](intranet/index.md) — [CLI](intranet/cli/index.md) · [MCP](intranet/mcp/index.md)
+- [InPlace](inplace/index.md) — [CLI](inplace/cli/index.md) · [MCP](inplace/mcp/index.md)
 - [CareerAxis](careeraxis/index.md) — [CLI](careeraxis/cli/index.md) · [MCP](careeraxis/mcp/index.md)
 - [MazeMap](mazemap/index.md) — [CLI](mazemap/cli/index.md) · [MCP](mazemap/mcp/index.md)
 - [DR-NTU](drntu/index.md) — [CLI](drntu/cli/index.md) · [MCP](drntu/mcp/index.md)

@@ -172,6 +172,17 @@ class Application:
         )
 
     @property
+    def inplace(self):
+        from all_abt_ntu.services.inplace.client import InPlaceClient
+
+        return self._get(
+            "inplace",
+            lambda: InPlaceClient(self.outlook_session),
+            lambda client: client.close(),
+            asynchronous=True,
+        )
+
+    @property
     def onestop_session(self):
         from all_abt_ntu.services.onestop.session import OneStopSession
 

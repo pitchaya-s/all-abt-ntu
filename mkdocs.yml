@@ -90,6 +90,10 @@ nav:
           - Overview: services/intranet/index.md
           - CLI: services/intranet/cli/index.md
           - MCP: services/intranet/mcp/index.md
+      - InPlace:
+          - Overview: services/inplace/index.md
+          - CLI: services/inplace/cli/index.md
+          - MCP: services/inplace/mcp/index.md
       - CareerAxis:
           - Overview: services/careeraxis/index.md
           - CLI:

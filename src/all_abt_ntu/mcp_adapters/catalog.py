@@ -45,6 +45,7 @@ def register_public(registrar):
 def register_personal(registrar):
     """Register personal operations only when explicitly requested."""
     from all_abt_ntu.services.careeraxis import mcp as careeraxis_mcp
+    from all_abt_ntu.services.inplace import mcp as inplace_mcp
     from all_abt_ntu.services.intranet import mcp as intranet_mcp
     from all_abt_ntu.services.library import personal_tools as library_personal_tools
     from all_abt_ntu.services.ntulearn import mcp as ntulearn_mcp
@@ -61,5 +62,6 @@ def register_personal(registrar):
         microsoft_mcp.register_tools,
         outlook_mcp.register_tools,
         intranet_mcp.register_tools,
+        inplace_mcp.register_tools,
     ):
         _register(registrar, register)

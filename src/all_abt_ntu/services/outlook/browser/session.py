@@ -23,6 +23,7 @@ from all_abt_ntu.shared.microsoft.login import (
     APPROVAL_NEXT_STEP,
     AUTHENTICATOR_APPROVAL,
     SIGN_IN_HINT,
+    AccountChoice,
     MicrosoftAuthStatus,
     MicrosoftInteractionRequired,
     MicrosoftLoginError,
@@ -40,7 +41,7 @@ from all_abt_ntu.shared.microsoft.profile import (
 from ..models import InboxSnapshot, OutlookArea, OutlookEventPreview
 
 if TYPE_CHECKING:
-    from playwright.async_api import Page
+    from playwright.async_api import Page, Request
 
 
 _ENTRY_URL = "https://outlook.office.com/mail/"
@@ -358,23 +359,27 @@ class OutlookSession:
             self._idle.touch()
             yield self._workspace
 
-    async def site_cookies(
+    @asynccontextmanager
+    async def _site_page(
         self,
         entry_url: str,
         *,
         hosts: Collection[str],
         ready: Callable[[Page], Awaitable[bool]],
-        names: Collection[str],
-    ) -> dict[str, str]:
-        """Sign another Microsoft-backed site in through this browser and return its cookies.
+        choice: AccountChoice | None = None,
+        prepare: Callable[[Page], None] | None = None,
+    ) -> AsyncIterator[Page]:
+        """Sign another Microsoft-backed site in, in a new page of this browser.
 
-        The site opens in a page of the signed-in browser, so it reuses that sign-in
-        and the profile stays owned by one browser. Only the named cookies leave it.
+        The page reuses this browser's sign-in, so the profile stays owned by one
+        browser, and it is closed when the caller is done with it.
         """
         async with self.operation() as browser:
             credentials = await asyncio.to_thread(read_credentials)
             page = await browser.page.context.new_page()
             try:
+                if prepare is not None:
+                    prepare(page)
                 await sign_in(
                     page,
                     credentials,
@@ -383,14 +388,67 @@ class OutlookSession:
                     signed_in=ready,
                     resume_only=True,
                     remember=self._profile is not None,
+                    choice=choice,
                 )
-                cookies = await page.context.cookies(entry_url)
+                yield page
             finally:
                 await page.close()
+
+    async def site_cookies(
+        self,
+        entry_url: str,
+        *,
+        hosts: Collection[str],
+        ready: Callable[[Page], Awaitable[bool]],
+        names: Collection[str],
+    ) -> dict[str, str]:
+        """Sign another Microsoft-backed site in and return its named cookies; no other cookie leaves the browser."""
+        async with self._site_page(entry_url, hosts=hosts, ready=ready) as page:
+            cookies = await page.context.cookies(entry_url)
         found = {c["name"]: c["value"] for c in cookies if c["name"] in names}
         if len(found) < len(names):
             raise OutlookError("The site did not complete its Microsoft sign-in.")
         return found
+
+    async def site_bearer(
+        self,
+        entry_url: str,
+        *,
+        hosts: Collection[str],
+        api_hosts: Collection[str],
+        choice: AccountChoice | None = None,
+    ) -> str:
+        """Sign another Microsoft-backed site in and return the bearer token its page sends to its APIs.
+
+        The site is signed in once its page has sent the token to one of the API
+        hosts. Only that header value leaves the browser.
+        """
+        found: list[str] = []
+
+        def seen(request: Request) -> None:
+            value = request.headers.get("authorization", "")
+            token = value.removeprefix("Bearer ").strip()
+            if (
+                not found
+                and value.startswith("Bearer ")
+                and token
+                and _https_host(request.url) in api_hosts
+            ):
+                found.append(token)
+
+        async def ready(_: Page) -> bool:
+            return bool(found)
+
+        def prepare(page: Page) -> None:
+            page.on("request", seen)
+
+        async with self._site_page(
+            entry_url, hosts=hosts, ready=ready, choice=choice, prepare=prepare
+        ):
+            pass
+        if not found:
+            raise OutlookError("The site did not complete its Microsoft sign-in.")
+        return found[0]
 
     async def forget_microsoft_login(self) -> MicrosoftAuthStatus:
         """Close Outlook and remove the saved Microsoft browser profiles."""
