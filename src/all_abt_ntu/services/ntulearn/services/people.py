@@ -8,17 +8,27 @@ from ..models import CourseGroups, CourseUsers, Group, Person
 from ..parser.response import required, text
 
 
+def _name(value):
+    if isinstance(value, str):
+        value = value.strip()
+        if value and value.casefold() not in {"givenname", "familyname"}:
+            return value
+    return None
+
+
 def person(user, user_id=None, role=None):
     name = mapping(user, "name")
+    # The class register displays given and family together when the REST
+    # profile's preferred display name contains a placeholder such as GivenName.
     display = (
-        user.get("preferredDisplayName")
-        or name.get("preferredDisplayName")
-        or user.get("displayName")
+        _name(user.get("preferredDisplayName"))
+        or _name(name.get("preferredDisplayName"))
+        or _name(user.get("displayName"))
         or " ".join(
             part
             for part in (
-                name.get("given") or user.get("givenName"),
-                name.get("family") or user.get("familyName"),
+                _name(name.get("given")) or _name(user.get("givenName")),
+                _name(name.get("family")) or _name(user.get("familyName")),
             )
             if part
         )

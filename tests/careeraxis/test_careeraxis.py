@@ -13,6 +13,8 @@ from all_abt_ntu.services.careeraxis.client import CareerAxisClient
 from all_abt_ntu.services.careeraxis.models import CareerAxisError
 from all_abt_ntu.services.careeraxis.browser.session import CareerAxisSession
 from all_abt_ntu.services.careeraxis.browser.snapshots import (
+    _DETAIL_READY_STATE,
+    _DETAIL_SNAPSHOT,
     _PORTAL_SNAPSHOT,
     _SEARCH_SNAPSHOT,
 )
@@ -245,6 +247,42 @@ class BrowserTests(unittest.TestCase):
                 [r.url.rsplit("/", 1)[-1] for r in result.opportunities], ["3", "4"]
             )
             self.assertTrue(result.has_next_page)
+
+    def test_job_cards_do_not_share_text_and_url_aliases_are_deduplicated(self):
+        self.page.set_content(
+            """<main class="job-search-results-list-items">
+            <a class="job-search-results-list-item" href="/students/jobs/1?tracking=one">
+              <div class="job-title">Engineer</div><div>First employer</div>
+            </a>
+            <a class="job-search-results-list-item" href="/students/jobs/2">
+              <div class="job-title">Researcher</div><div>Second employer</div>
+            </a>
+            <a href="/students/jobs/1/#same">Same job</a>
+            </main>"""
+        )
+        data = self.page.evaluate(_SEARCH_SNAPSHOT)
+        result = parser.search_results(data, SNAPSHOT, "", 1, 20)
+        self.assertEqual(
+            [(job.title, job.url, job.details) for job in result.opportunities],
+            [
+                ("Engineer", BASE + "/students/jobs/1", "Engineer First employer"),
+                ("Researcher", BASE + "/students/jobs/2", "Researcher Second employer"),
+            ],
+        )
+
+    def test_record_titles_keep_pipes_in_the_title(self):
+        title = "Example Project | Apply by Friday"
+        for document_title in (title, f"CareerAxis | {title}"):
+            self.page.set_content(
+                f"<title>{document_title}</title><main><h2>{title}</h2>"
+                + "<p>Poster text.</p>" * 30
+                + "</main>"
+            )
+            self.assertEqual(self.page.evaluate(_DETAIL_SNAPSHOT)["title"], title)
+            self.assertEqual(
+                self.page.evaluate(_DETAIL_READY_STATE),
+                {"heading": title, "ready": True},
+            )
 
     def test_section_pagination_respects_local_limit_and_internship_keyword(self):
         self.listing(section="resources")

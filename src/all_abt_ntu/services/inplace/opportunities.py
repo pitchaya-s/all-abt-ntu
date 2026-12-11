@@ -23,7 +23,7 @@ from .models import (
 from .transport import OPPORTUNITY_API, InPlaceAPI
 
 
-def _window(item: OpportunitySummary, now: str) -> ApplicationWindow:
+def _window(item: OpportunitySummary | Opportunity, now: str) -> ApplicationWindow:
     if item.applications_open is not None and now < item.applications_open:
         return "not_yet_open"
     if item.applications_close is not None and item.applications_close < now:
@@ -135,7 +135,12 @@ class Opportunities(InPlaceAPI):
             and (not after or (item.starts or "")[:10] >= after)
             and (not before or (item.starts or "9999")[:10] <= before)
         ]
-        page = matches[offset : offset + limit]
+        page = [
+            item.model_copy(
+                update={"can_apply": item.can_apply and _window(item, now) == "open"}
+            )
+            for item in matches[offset : offset + limit]
+        ]
         return OpportunityList(
             total=len(matches),
             opportunities=page,
@@ -150,7 +155,17 @@ class Opportunities(InPlaceAPI):
         )
         if not isinstance(data, dict):
             raise InPlaceError("InPlace has no such opportunity.")
-        return parser.opportunity(data, opportunity_id.lower())
+        item = parser.opportunity(data, opportunity_id.lower())
+        window = _window(
+            item, datetime.now(parser.SINGAPORE).isoformat(timespec="seconds")
+        )
+        not_yet_open = item.applications_not_yet_open or window == "not_yet_open"
+        return item.model_copy(
+            update={
+                "applications_not_yet_open": not_yet_open,
+                "can_apply": item.can_apply and window == "open" and not not_yet_open,
+            }
+        )
 
     async def get_opportunity(self, opportunity_id: OpportunityId) -> Opportunity:
         """Open one opportunity: its description, tags, dates, places, application rules, contacts and attachments, in Singapore time. InPlace records the opportunity as Viewed for you, as opening it in the portal does. Read an attachment with inplace_read_file."""

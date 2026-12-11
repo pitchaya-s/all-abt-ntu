@@ -292,7 +292,7 @@ class BrowsingTests(ClientTestCase):
                 GetFileByServerRelativeUrl={
                     "Title": "T",
                     "CanvasContent1": "<p>Hi</p>",
-                    "Modified": "2026-01-02T03:04:05Z",
+                    "Modified": "2026-01-02T11:04:05",
                 },
             )
         )
@@ -314,6 +314,7 @@ class BrowsingTests(ClientTestCase):
             paths[2].startswith("/sites/Student/_api/web/GetFile"), paths[2]
         )
         self.assertEqual(page.text, "Hi")
+        self.assertEqual(page.modified, "2026-01-02T03:04:05Z")
 
     async def test_the_forms_folder_is_not_listed_and_the_listing_is_capped(self):
         files = [

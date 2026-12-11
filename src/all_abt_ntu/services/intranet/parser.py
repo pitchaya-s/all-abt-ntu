@@ -356,9 +356,30 @@ def navigation(nodes: list[dict]) -> list[NavigationItem]:
     ]
 
 
+def _timestamp(value: str | None, naive_zone: timezone) -> datetime | None:
+    if not isinstance(value, str) or len(value) < 19:
+        return None
+    try:
+        # Search timestamps can have seven fractional digits, which Python 3.10
+        # does not accept. The output uses whole seconds or minutes.
+        whole_seconds = re.sub(r"(?<=:\d{2})[.,]\d+", "", value, count=1)
+        parsed = datetime.fromisoformat(whole_seconds.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=naive_zone)
+
+
 def utc(value: str | None) -> str | None:
-    """The first 19 characters of an ISO time, marked as UTC."""
-    return value[:19] + "Z" if isinstance(value, str) and len(value) >= 19 else None
+    """Convert a SharePoint modification time to UTC."""
+    # List items can omit the offset and use the site's Singapore time.
+    parsed = _timestamp(value, SINGAPORE)
+    if parsed is None:
+        return None
+    return (
+        parsed.astimezone(timezone.utc)
+        .isoformat(timespec="seconds")
+        .replace("+00:00", "Z")
+    )
 
 
 def page_entry(item: dict) -> PageEntry | None:
@@ -409,15 +430,10 @@ def folder_entries(data: dict) -> tuple[list[DocumentEntry], list[DocumentEntry]
 
 
 def singapore(value: str | None) -> str | None:
-    if not isinstance(value, str) or len(value) < 19:
-        return None
-    try:
-        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(SINGAPORE).isoformat(timespec="minutes")
+    moment = _timestamp(value, timezone.utc)
+    return (
+        moment.astimezone(SINGAPORE).isoformat(timespec="minutes") if moment else None
+    )
 
 
 def event(item: dict, site_title: str, list_path: str) -> IntranetEvent | None:

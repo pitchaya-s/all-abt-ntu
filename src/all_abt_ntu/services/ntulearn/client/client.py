@@ -4,9 +4,12 @@ import asyncio
 import re
 from datetime import datetime, timedelta, timezone
 from functools import partial
+from pathlib import Path
 from typing import Annotated
 
 from pydantic import Field
+
+from all_abt_ntu.shared.local_files import download_path
 
 from ..contracts import CourseReference, ID, LearnID, Offset, PageSize
 
@@ -530,6 +533,19 @@ class LearnClient:
         max_bytes: Annotated[int, Field(ge=1, strict=True)] | None = None,
     ) -> Download:
         "Download a Blackboard attachment or an Ultra Document file to an explicit local path. Set max_bytes to impose a size limit. Never overwrites an existing file. Does not modify NTULearn or forward university cookies to file-delivery hosts."
+        return await self._download_file_to(
+            course_id, content_id, attachment_id, download_path(destination), max_bytes
+        )
+
+    async def _download_file_to(
+        self,
+        course_id: str,
+        content_id: str,
+        attachment_id: str,
+        destination: Path,
+        max_bytes: int | None,
+    ) -> Download:
+        """Download to a validated destination or an internally managed path."""
         content_id, attachment_id = identifier(content_id), identifier(attachment_id)
         course_id = await self.resolve_course_id(course_id)
         if EMBEDDED_ID.fullmatch(attachment_id):

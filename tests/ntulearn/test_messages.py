@@ -109,3 +109,53 @@ class MessageTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(result.complete)
             self.assertIn("non-advancing mailbox cursor", result.issues[0].message)
             self.assertEqual(session.offsets, [0, 1])
+
+    async def test_mailbox_keeps_cursor_parameters_and_skips_unavailable_memberships(
+        self,
+    ):
+        summary_path = "/learn/api/v1/messages/summary"
+
+        class CursorSession(FixtureSession):
+            def __init__(self):
+                super().__init__()
+                self.requests = []
+
+            async def get(self, path, params=None, refresh=False):
+                self.requests.append((path, params))
+                if path != summary_path:
+                    return await super().get(path, params, refresh)
+                next_page = f"{path}?limit=50&offset=3&cursor=next&include=enabled&include=unread"
+                rows = (
+                    []
+                    if params["offset"]
+                    else [
+                        {"courseId": COURSE},
+                        {"courseId": "_disabled_1", "isCourseMessagesEnabled": False},
+                        {"courseId": "_unavailable_1", "isUserAvailable": False},
+                    ]
+                )
+                return {"results": rows, "paging": {"nextPage": next_page}}, {
+                    "retrieved_at": NOW,
+                    "from_cache": False,
+                    "cache_age_seconds": 0,
+                }
+
+        session = CursorSession()
+        result = await messages.list_messages(LearnClient(session), max_requests=4)
+        self.assertTrue(result.complete)
+        self.assertEqual([row.id for row in result.messages], ["_801_1"])
+        self.assertEqual(
+            session.requests[2],
+            (
+                summary_path,
+                {
+                    "limit": 50,
+                    "offset": 3,
+                    "cursor": "next",
+                    "include": ("enabled", "unread"),
+                },
+            ),
+        )
+        self.assertEqual(
+            session.requests[-1][0], f"/learn/api/v1/courses/{COURSE}/conversations"
+        )

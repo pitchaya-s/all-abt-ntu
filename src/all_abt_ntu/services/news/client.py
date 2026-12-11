@@ -57,7 +57,7 @@ class NewsClient:
         page: Annotated[int, Field(ge=1, le=10000, strict=True)] = 1,
         refresh: bool = False,
     ) -> SearchResults:
-        "Search public NTU news by keyword and optional category, sorted latest or oldest. Omit query to browse. Copy category_id from news_list_categories. Returns titles, dates, URLs and summaries where supplied; pages start at 1 with up to ten stories. Follow next_page, then pass a story URL to news_get_article."
+        "Search public NTU news by keyword and optional category, sorted latest or oldest. Omit query to browse. Copy category_id from news_list_categories. Returns titles, listing display dates, URLs and summaries. The listing date can differ from the publication date on the article page. Pages start at 1 with up to ten stories. Follow next_page, or pass a story URL to news_get_article."
         query = query_text(query)
         if category_id is not None:
             category_id = str(UUID(category_id))

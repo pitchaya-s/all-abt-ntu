@@ -1,44 +1,49 @@
 """Browser-side selectors and page snapshots for CareerAxis."""
 
-_JOB_STATE = r"""() => {
-  const urls = [...new Set([...document.querySelectorAll("a[href]")].flatMap(anchor => {
+_JOB_LINK = r"""
+  const jobUrl = anchor => {
     try {
       const url = new URL(anchor.href, location.href);
       return url.origin === location.origin && /^\/students\/jobs\/\d+\/?$/.test(url.pathname)
-        ? [url.href] : [];
-    } catch { return []; }
-  }))];
+        ? url.origin + url.pathname.replace(/\/$/, "") : null;
+    } catch { return null; }
+  };
+  const visible = element => element.getClientRects().length && getComputedStyle(element).visibility === "visible";
+"""
+_JOB_STATE = (
+    r"""() => {"""
+    + _JOB_LINK
+    + r"""
+  const urls = [...new Set([...document.querySelectorAll("a[href]")]
+    .filter(visible).map(jobUrl).filter(Boolean))];
   const text = (document.body && document.body.innerText || "").replace(/\s+/g, " ");
   return {
     urls,
     no_results: /\b(no (jobs?|job postings?|opportunities|matching results?) found|nothing found|0 (jobs?|results?))\b/i.test(text)
   };
 }"""
-_SEARCH_SNAPSHOT = r"""() => {
+)
+_SEARCH_SNAPSHOT = (
+    r"""() => {"""
+    + _JOB_LINK
+    + r"""
   const clean = value => (value || "").replace(/\s+/g, " ").trim();
   const opportunities = [];
   const seen = new Set();
   for (const anchor of document.querySelectorAll("a[href]")) {
-    let url;
-    try { url = new URL(anchor.href, location.href); } catch { continue; }
-    if (url.origin !== location.origin || !/^\/students\/jobs\/\d+\/?$/.test(url.pathname)
-        || /\/(apply|saved|delete)(\/|$)/i.test(url.pathname)) continue;
-    const linkTitle = clean(anchor.innerText || anchor.textContent);
-    if (!linkTitle || seen.has(url.href)) continue;
-    let card = anchor;
-    for (let node = anchor.parentElement, depth = 0; node && depth < 7; node = node.parentElement, depth++) {
-      const identity = `${node.className || ""} ${node.id || ""}`;
-      if (/^(ARTICLE|LI|TR)$/.test(node.tagName) || node.getAttribute("role") === "article"
-          || /(job|opportunit|listing|result|position|posting)/i.test(identity)) {
-        card = node;
-        break;
-      }
-    }
-    const heading = card.querySelector("h1,h2,h3,h4,h5,[class*=title i]");
-    const title = clean(heading && (heading.innerText || heading.textContent)) || linkTitle;
-    const details = clean(card.innerText || card.textContent).slice(0, 4000);
-    opportunities.push({title, url: url.href, details});
-    seen.add(url.href);
+    const url = jobUrl(anchor);
+    if (!url || seen.has(url) || !visible(anchor)) continue;
+    const container = anchor.closest(".job-search-results-list-item, article, li, tr, [role=article], .list-group-item");
+    const card = container && ![...container.querySelectorAll("a[href]")].some(link => {
+      const other = jobUrl(link);
+      return other && other !== url && visible(link);
+    }) ? container : anchor;
+    const heading = [...card.querySelectorAll("h1,h2,h3,h4,h5,[class*=title i]")].find(visible);
+    const title = clean(heading?.innerText) || anchor.innerText.split(/\r?\n/).map(clean).find(Boolean);
+    if (!title) continue;
+    const details = clean(card.innerText).slice(0, 4000);
+    opportunities.push({title, url, details});
+    seen.add(url);
   }
   const controls = [...document.querySelectorAll("a,button,[role=button]")];
   const hasNext = controls.some(el => {
@@ -51,15 +56,24 @@ _SEARCH_SNAPSHOT = r"""() => {
   const noResults = /\b(no (jobs?|job postings?|opportunities|matching results?) found|nothing found|0 (jobs?|results?))\b/i.test(bodyText);
   return {opportunities, has_next_page: hasNext, no_results: noResults};
 }"""
-_DETAIL_SNAPSHOT = r"""() => {
+)
+_DETAIL_TITLE = r"""
   const main = document.querySelector("main") || document.querySelector("[role=main]") || document.body;
   const clean = value => (value || "").replace(/[\u200B-\u200F\uFEFF\u2060-\u206F]/g, "").replace(/\s+/g, " ").trim();
-  const documentTitle = clean(document.title.replace(/^[^|]+\|\s*/, ""));
-  const genericTitle = /^(students|loading\.\.\.|be scam-aware|appointments|documents|resources|search events|search topics|search organisations|internship|internship opportunities|opportunity details|careeraxis|careeraxis opportunities|opportunities|notifications)$/i;
-  const headings = [...main.querySelectorAll("h1,h2,h3")]
-    .map(heading => clean(heading.innerText || heading.textContent))
-    .filter(heading => heading && !genericTitle.test(heading) && !/\{\{[^}]+\}\}/.test(heading));
-  const recordTitle = !genericTitle.test(documentTitle) ? documentTitle : headings[0] || "";
+  const generic = /^(students|loading\.\.\.|be scam-aware|appointments|documents|resources|search events|search topics|search organisations|internship|internship opportunities|opportunity details|careeraxis|careeraxis opportunities|opportunities|notifications)$/i;
+  const meaningful = value => value && !generic.test(value) && !/\{\{[^}]+\}\}/.test(value);
+  const titleParts = clean(document.title).split(/\s*\|\s*/);
+  const documentTitle = titleParts.length > 1 && generic.test(titleParts[0])
+    ? titleParts.slice(1).join(" | ") : clean(document.title);
+  const recordTitle = meaningful(documentTitle) ? documentTitle : (
+    [...main.querySelectorAll("h1,h2,h3")].filter(node => node.getClientRects().length)
+      .map(node => clean(node.innerText)).find(meaningful) || ""
+  );
+"""
+_DETAIL_SNAPSHOT = (
+    r"""() => {"""
+    + _DETAIL_TITLE
+    + r"""
   const links = [...main.querySelectorAll("a[href]")]
     .filter(a => /apply|application|employer site|external/i.test(
       `${a.innerText || a.textContent} ${a.getAttribute("aria-label") || ""} ${a.title || ""}`
@@ -85,6 +99,7 @@ _DETAIL_SNAPSHOT = r"""() => {
     })
   };
 }"""
+)
 _SECTION_PATHS = {
     "events": "/students/events",
     "resources": "/students/resources/search/",
@@ -129,16 +144,11 @@ _PORTAL_SNAPSHOT = r"""(section) => {
   return {items, has_next_page: hasNext, no_results: noResults};
 }"""
 
-_DETAIL_READY_STATE = r"""() => {
-              const clean = value => (value || "").replace(/[\u200B-\u200F\uFEFF\u2060-\u206F]/g, "").replace(/\s+/g, " ").trim();
-              const main = document.querySelector("main") || document.querySelector("[role=main]") || document.body;
-              const generic = /^(students|loading\.\.\.|be scam-aware|appointments|documents|resources|search events|search topics|search organisations|internship|internship opportunities|opportunity details|careeraxis|careeraxis opportunities|opportunities|notifications)$/i;
-              const headings = [...main.querySelectorAll("h1,h2,h3")].map(node => clean(node.innerText || node.textContent));
-              const documentTitle = clean(document.title.replace(/^[^|]+\|\s*/, ""));
-              const heading = !generic.test(documentTitle) && !/\{\{[^}]+\}\}/.test(documentTitle)
-                ? documentTitle
-                : headings.find(value => value && !generic.test(value) && !/\{\{[^}]+\}\}/.test(value));
-              const text = clean(main.innerText || main.textContent);
-              const placeholder = !heading;
-              return {ready: !placeholder && text.length > 250, heading};
-            }"""
+_DETAIL_READY_STATE = (
+    r"""() => {"""
+    + _DETAIL_TITLE
+    + r"""
+  const text = clean(main.innerText || main.textContent);
+  return {ready: Boolean(recordTitle) && text.length > 250, heading: recordTitle};
+}"""
+)

@@ -230,7 +230,7 @@ class FixtureSession:
     async def download(self, path, destination, max_bytes=None):
         with Path(destination).open("xb") as output:
             output.write(b"Example attachment")
-        return Download(path=destination, bytes_written=18, downloaded_at=NOW)
+        return Download(path=str(destination), bytes_written=18, downloaded_at=NOW)
 
     async def close(self):
         pass

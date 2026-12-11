@@ -8,7 +8,7 @@ Inputs are required only where marked. Output fields marked required may still b
 
 ### `news_search`
 
-Search public NTU news by keyword and optional category, sorted latest or oldest. Omit query to browse. Copy category_id from news_list_categories. Returns titles, dates, URLs and summaries where supplied; pages start at 1 with up to ten stories. Follow next_page, then pass a story URL to news_get_article.
+Search public NTU news by keyword and optional category, sorted latest or oldest. Omit query to browse. Copy category_id from news_list_categories. Returns titles, listing display dates, URLs and summaries. The listing date can differ from the publication date on the article page. Pages start at 1 with up to ten stories. Follow next_page, or pass a story URL to news_get_article.
 
 Optional inputs: `query`, `category_id`, `sort`, `page`, and `refresh`.
 
@@ -18,7 +18,7 @@ Search by keyword, up to 200 characters, or omit `query` to browse. `sort` is `l
 {"query": "quantum", "sort": "latest", "page": 1}
 ```
 
-Returns story titles, URLs, published dates, summaries where supplied, total counts, and pagination. Dates retain NTU's display format, such as `21 Oct 2026`. A missing summary remains `null`.
+Returns story titles, URLs, dates from NTU's listing, summaries where supplied, total counts, and pagination. Dates retain NTU's display format, such as `21 Oct 2026`. Use `news_get_article` for the publication date shown on the article itself. A missing summary remains `null`.
 
 **Inputs**
 

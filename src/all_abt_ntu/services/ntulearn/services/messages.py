@@ -11,17 +11,36 @@ import json
 
 from ..client.client import PREFIX, identifier, mapping, model, page_parameters
 from ..models import LearnError, MessageDetail, Messages, MessageSummary, Person
-from ..parser.response import records, required, text
+from ..parser.response import record_page, required, text
 from .people import person
-from .scan import Scan, aware, resolve_course_ids
+from .scan import LimitReached, Scan, aware, resolve_course_ids
+
+
+def _cursor(query):
+    params = {
+        name: values[0] if len(values) == 1 else tuple(values)
+        for name, values in query.items()
+    }
+    for name in params.keys() & {"limit", "offset"}:
+        value = params[name]
+        try:
+            if not isinstance(value, str) or not value.isdecimal():
+                raise ValueError
+            params[name] = int(value)
+        except ValueError:
+            raise LearnError("NTULearn returned an invalid mailbox cursor.") from None
+    return params
 
 
 async def _rows(client, scan, path, refresh):
-    offset = 0
+    params = {"limit": 100, "offset": 0}
+    requested = set()
     seen_rows = set()
+    tried_offset = False
     while True:
-        data = await scan.get(client, path, {"limit": 100, "offset": offset}, refresh)
-        rows, next_offset = records(data, path)
+        requested.add(tuple(sorted(params.items())))
+        data = await scan.get(client, path, params, refresh)
+        rows, next_query = record_page(data, path)
         new_rows = []
         for row in rows:
             identity = hashlib.sha256(
@@ -34,19 +53,28 @@ async def _rows(client, scan, path, refresh):
                 new_rows.append(row)
         for row in new_rows:
             yield row
-        if next_offset is None:
+        if next_query is None:
             return
-        if next_offset <= offset:
+        next_params = _cursor(next_query)
+        if not rows and next_params == params:
+            # Blackboard's summary can repeat the final offset on an empty page.
+            return
+        if tuple(sorted(next_params.items())) in requested or (rows and not new_rows):
             scan.issue(
                 "messages",
-                "NTULearn returned a non-advancing mailbox cursor; unique messages were retained and pagination stopped.",
+                "NTULearn returned a non-advancing mailbox cursor; unique messages were retained.",
             )
-            if not new_rows:
+            offset = params.get("offset")
+            if (
+                tried_offset
+                or not new_rows
+                or not isinstance(offset, int)
+                or next_params != params
+            ):
                 return
-            next_offset = offset + len(rows)
-            if next_offset <= offset:
-                return
-        offset = next_offset
+            tried_offset = True
+            next_params["offset"] = offset + len(rows)
+        params = next_params
 
 
 def _summary(row, conversation, course_id, own_id):
@@ -89,6 +117,7 @@ async def _mailbox(client, scan, course_id, refresh):
                 client, scan, "/learn/api/v1/messages/summary", refresh
             )
             if row.get("isCourseMessagesEnabled") is not False
+            and row.get("isUserAvailable") is not False
         ]
 
     async def course_conversations(course):
@@ -115,6 +144,9 @@ async def _mailbox(client, scan, course_id, refresh):
                     summaries.append(
                         (_summary(row, conversation, course, own_id), row, conversation)
                     )
+        except LimitReached as error:
+            if not any(issue.message == str(error) for issue in scan.issues):
+                scan.issue("messages", error)
         except LearnError as error:
             scan.issue("messages", error, course)
         return summaries

@@ -17,6 +17,7 @@ AriaRole = Literal[
     "complementary",
     "dialog",
     "grid",
+    "gridcell",
     "heading",
     "link",
     "list",

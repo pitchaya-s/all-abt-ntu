@@ -279,6 +279,40 @@ class OpportunityTests(ClientTestCase):
             await client.get_opportunity("../../admin")
         self.assertEqual(portal.requests, [])
 
+    async def test_apply_flags_stay_false_outside_the_application_window(self):
+        starts = "2099-01-01T09:00:00"
+        ends = "2099-01-02T23:59:00"
+        client, portal = self.client(
+            {
+                LIST: [
+                    {
+                        **OPPORTUNITIES[0],
+                        "candidateCanApply": True,
+                        "applicationStartDate": starts,
+                        "applicationEndDate": ends,
+                    },
+                    {**OPPORTUNITIES[2], "candidateCanApply": True},
+                ],
+                DETAIL_AT: {
+                    **DETAIL,
+                    "canApply": True,
+                    "applicationsNotYetOpen": False,
+                    "applicationStartDate": starts,
+                    "applicationEndDate": ends,
+                },
+            }
+        )
+        unfiltered = await client.list_opportunities()
+        filtered = await client.list_opportunities(applications="not_yet_open")
+        detail = await client.get_opportunity(guid(1))
+        self.assertEqual(
+            [item.can_apply for item in unfiltered.opportunities], [False, False]
+        )
+        self.assertEqual(filtered.opportunities, unfiltered.opportunities[:1])
+        self.assertTrue(detail.applications_not_yet_open)
+        self.assertFalse(detail.can_apply)
+        self.assertEqual(len(portal.requests), 2)
+
     async def test_an_opportunity_is_read_in_full(self):
         client, portal = self.client({DETAIL_AT: DETAIL})
         found = await client.get_opportunity(guid(1).upper())

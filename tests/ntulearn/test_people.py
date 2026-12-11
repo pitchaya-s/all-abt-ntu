@@ -24,3 +24,20 @@ class PeopleTests(unittest.IsolatedAsyncioTestCase):
             members = await people.get_group_members(self.client, COURSE, "_600_1")
         self.assertEqual(members.users[0].role, "Student")
         self.assertEqual(get.await_args.args[1]["groupId"], "_600_1")
+
+    def test_placeholder_is_replaced_by_the_name_shown_in_the_class_register(self):
+        user = {
+            "id": "_1_1",
+            "name": {
+                "given": "Alex",
+                "family": "Example",
+                "preferredDisplayName": "GivenName",
+            },
+        }
+        self.assertEqual(people.person(user).name, "Alex Example")
+        user["name"] = {
+            "given": "GivenName",
+            "family": "FamilyName",
+            "preferredDisplayName": "GivenName",
+        }
+        self.assertIsNone(people.person(user).name)

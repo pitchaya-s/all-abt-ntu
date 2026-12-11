@@ -7,13 +7,14 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import PropertyMock, patch
+from unittest.mock import AsyncMock, PropertyMock, patch
 from urllib.parse import urlsplit
 
 from mcp import Client
 
 from all_abt_ntu.server import create_server
 from all_abt_ntu.services.outlook import client as outlook_client
+from all_abt_ntu.services.outlook.browser import workspace as outlook_workspace
 from all_abt_ntu.services.outlook.browser.mail.inbox import row_state
 from all_abt_ntu.services.outlook.browser.mail.messages import open_conversation
 from all_abt_ntu.services.outlook.browser.session import (
@@ -584,6 +585,7 @@ draw();
 """
 
 TASKS = """
+<h2 class="listTitle">Work</h2>
 <nav aria-label="Lists"><button onclick="this.setAttribute('aria-current', 'true')">Work</button></nav>
 <input aria-label="Add a task" onkeydown="if (event.key === 'Enter') add(this)">
 <div id="items"></div><div id="details"></div><div role="status"></div>
@@ -627,6 +629,89 @@ function dropTask() {
   selected.remove();
   details.innerHTML = "";
   status.textContent = "Task deleted";
+}
+</script>
+"""
+
+TASK_GRID = """
+<meta charset="utf-8">
+<div role="alertdialog">
+  <h2>Welcome to To Do!</h2>
+  <p>One place for all your tasks</p>
+  <button aria-label="Close" onclick="document.querySelector('nav').removeAttribute('aria-hidden'); this.parentElement.remove();">×</button>
+</div>
+<nav aria-label="Lists" aria-hidden="true">
+  <div role="option" aria-label="Tasks, 0 tasks, Selected" aria-selected="true">Tasks</div>
+</nav>
+<h2 class="listTitle">Tasks</h2>
+<input aria-label="List Tasks" placeholder="Add a task" onkeydown="if(event.key==='Enter') add(this)">
+<div id="grid" role="grid"></div>
+<div id="panel"></div>
+<div role="status"></div>
+<script>
+const grid = document.querySelector('#grid');
+const panel = document.querySelector('#panel');
+let task;
+let completed = false;
+let expanded = false;
+function add(input) {
+  task = input.value;
+  input.value = '';
+  draw();
+}
+function draw() {
+  grid.replaceChildren();
+  if (!task) return;
+  if (completed) {
+    const toggle = document.createElement('button');
+    toggle.textContent = 'Completed';
+    toggle.ariaExpanded = String(expanded);
+    toggle.onclick = () => { expanded = !expanded; draw(); };
+    grid.append(toggle);
+    if (!expanded) return;
+  }
+  const row = document.createElement('div');
+  row.role = 'row';
+  const check = document.createElement('span');
+  check.role = 'checkbox';
+  check.ariaLabel = 'Mark as completed ' + task;
+  check.ariaChecked = String(completed);
+  check.textContent = 'Status';
+  check.onclick = () => { completed = !completed; expanded = false; draw(); };
+  const cell = document.createElement('div');
+  cell.role = 'gridcell';
+  cell.tabIndex = 0;
+  cell.textContent = task;
+  cell.ariaLabel = 'Title ' + task + '. Use the space or enter key to enter edit mode. To open details press Alt+I. Title';
+  cell.onkeydown = event => {
+    if (event.altKey && event.key.toLowerCase() === 'i') openDetails();
+    else if (event.key === 'Enter' && event.target === cell) {
+      const input = document.createElement('input');
+      input.value = task;
+      input.onkeydown = key => {
+        if (key.key === 'Enter') { task = input.value; draw(); }
+      };
+      cell.replaceChildren(input);
+      input.focus();
+    }
+  };
+  row.append(check, cell);
+  grid.append(row);
+}
+function openDetails() {
+  panel.innerHTML = '<aside><span></span><button onclick="askDelete()">Delete task</button></aside>';
+  panel.querySelector('span').textContent = task;
+}
+function askDelete() {
+  panel.innerHTML = '<div role="dialog" aria-labelledby="prompt" style="width:0;height:0"><div id="prompt"></div>' +
+    '<button onclick="removeTask()">Delete task</button></div>';
+  panel.querySelector('#prompt').textContent = '“' + task + '” will be permanently deleted.';
+}
+function removeTask() {
+  task = undefined;
+  panel.replaceChildren();
+  draw();
+  document.querySelector('[role=status]').textContent = 'Task deleted';
 }
 </script>
 """
@@ -1878,7 +1963,7 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
     async def test_settings_opens_directly_from_tasks(self):
         pages = {
             ("outlook.cloud.microsoft", "/mail/0/"): "<button>New mail</button>",
-            ("to-do.office.com", "/tasks/"): "<button>Tasks</button>",
+            ("outlook.office.com", "/tasks/"): TASKS,
             (
                 "outlook.cloud.microsoft",
                 "/mail/0/options/mail/layout",
@@ -1888,6 +1973,61 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
             await self.invoke(client, "workspace", area="tasks")
             result = await self.invoke(client, "workspace", area="settings")
             self.assertEqual(result["area"], "settings")
+
+    async def test_to_do_requires_the_signed_in_task_controls(self):
+        pages = {
+            ("outlook.cloud.microsoft", "/mail/0/"): "<button>New mail</button>",
+            (
+                "outlook.office.com",
+                "/tasks/",
+            ): "<h2>Microsoft To Do</h2><button>Get started</button>",
+        }
+        async with self.connect(pages) as client:
+            with patch.object(
+                outlook_workspace, "wait_visible", AsyncMock(return_value=False)
+            ):
+                self.assertIn(
+                    "signed-in task list", await self.refused(client, "list_tasks")
+                )
+                self.assertIn(
+                    "signed-in task list",
+                    await self.refused(client, "workspace", area="tasks"),
+                )
+
+    async def test_to_do_grid_mutations_and_title_specific_delete_confirmation(self):
+        pages = {
+            ("outlook.cloud.microsoft", "/mail/0/"): "<button>New mail</button>",
+            ("outlook.office.com", "/tasks/"): TASK_GRID,
+        }
+        async with self.connect(pages) as client:
+            listed = await self.invoke(client, "list_tasks", list_name="Tasks")
+            self.assertEqual(listed["area"], "tasks")
+            for operation, arguments, outcome in (
+                ("create_task", {"title": "Check notes"}, "created"),
+                (
+                    "rename_task",
+                    {"title": "Check notes", "new_title": "Read notes"},
+                    "updated",
+                ),
+                (
+                    "set_task_completion",
+                    {"title": "Read notes", "completed": True},
+                    "completed",
+                ),
+                (
+                    "set_task_completion",
+                    {"title": "Read notes", "completed": False},
+                    "reopened",
+                ),
+                ("delete_task", {"title": "Read notes"}, "deleted"),
+            ):
+                with self.subTest(operation=operation, outcome=outcome):
+                    result = await self.invoke(
+                        client, operation, list_name="Tasks", **arguments
+                    )
+                    self.assertEqual(result["outcome"], outcome)
+            listed = await self.invoke(client, "list_tasks", list_name="Tasks")
+            self.assertNotIn("Read notes", listed["text"])
 
     async def test_full_body_continuation_and_collapsed_conversation(self):
         body = "Long email content. " * 1900 + "This is the exact end of the email."
@@ -1936,7 +2076,7 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
             ("outlook.cloud.microsoft", "/mail/0/"): "<button>New mail</button>",
             ("outlook.office.com", "/calendar/"): CALENDAR,
             ("outlook.office.com", "/people/"): PEOPLE,
-            ("to-do.office.com", "/tasks/"): TASKS,
+            ("outlook.office.com", "/tasks/"): TASKS,
         }
         async with self.connect(pages) as client:
             event = {

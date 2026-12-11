@@ -36,36 +36,63 @@ def text(value):
         raise LearnError("NTULearn returned an unexpected text field.")
     parser = _Text()
     parser.feed(value)
-    return "\n".join(line for raw in "".join(parser.parts).splitlines() if (line := " ".join(raw.split())))
+    return "\n".join(
+        line
+        for raw in "".join(parser.parts).splitlines()
+        if (line := " ".join(raw.split()))
+    )
 
 
-def records(data, path):
-    if not isinstance(data, dict) or not isinstance(data.get("results"), list) or any(not isinstance(item, dict) for item in data["results"]):
-        raise LearnError("NTULearn returned an unfamiliar result list; no data was inferred.")
+def record_page(data, path):
+    """Read the records and every parameter of a same-endpoint next page."""
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get("results"), list)
+        or any(not isinstance(item, dict) for item in data["results"])
+    ):
+        raise LearnError(
+            "NTULearn returned an unfamiliar result list; no data was inferred."
+        )
     paging = data.get("paging") or {}
     if not isinstance(paging, dict):
         raise LearnError("NTULearn returned unfamiliar pagination metadata.")
     next_page = paging.get("nextPage")
+    if not next_page:
+        return data["results"], None
+    if not isinstance(next_page, str):
+        raise LearnError("NTULearn returned an invalid next page.")
+    url = urlsplit(next_page)
+    if (url.scheme or url.netloc) and (
+        url.scheme != "https" or url.netloc != "ntulearn.ntu.edu.sg"
+    ):
+        raise LearnError("NTULearn returned a next page outside its own HTTPS origin.")
+    if url.path != path:
+        raise LearnError("NTULearn returned a next page for a different endpoint.")
+    params = parse_qs(url.query, keep_blank_values=True)
+    if not params:
+        raise LearnError("NTULearn returned a next page without a cursor.")
+    return data["results"], params
+
+
+def records(data, path):
+    rows, params = record_page(data, path)
     offset = None
-    if next_page:
-        if not isinstance(next_page, str):
-            raise LearnError("NTULearn returned an invalid next page.")
-        url = urlsplit(next_page)
-        if url.netloc and (url.scheme != "https" or url.netloc != "ntulearn.ntu.edu.sg"):
-            raise LearnError("NTULearn returned a next page outside its own HTTPS origin.")
-        if url.path != path:
-            raise LearnError("NTULearn returned a next page for a different endpoint.")
+    if params is not None:
         try:
-            offset = int(parse_qs(url.query)["offset"][0])
+            offset = int(params["offset"][0])
             if offset < 0:
                 raise ValueError
         except (KeyError, ValueError, IndexError) as error:
-            raise LearnError("NTULearn returned an invalid next-page offset.") from error
-    return data["results"], offset
+            raise LearnError(
+                "NTULearn returned an invalid next-page offset."
+            ) from error
+    return rows, offset
 
 
 def required(item, key):
     value = item.get(key)
     if not isinstance(value, str) or not value:
-        raise LearnError("NTULearn returned a record missing a required identifier or title.")
+        raise LearnError(
+            "NTULearn returned a record missing a required identifier or title."
+        )
     return value

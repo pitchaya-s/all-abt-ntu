@@ -7,12 +7,47 @@ from typing_extensions import TypedDict
 from .common import CourseUnavailable, NTUPageError
 
 
+class GraduateScheduleUnpublished(CourseUnavailable):
+    """The timetable explicitly says the schedule will be published later."""
+
+
+class _GraduateCourseOptions(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.in_selector = False
+        self.closed = False
+        self.codes: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        if tag == "select":
+            self.in_selector = attributes.get("name") == "choiceSubj"
+        elif tag == "option" and self.in_selector:
+            code = (attributes.get("value") or "").strip().upper()
+            if re.fullmatch(r"[A-Z0-9]{1,10}", code):
+                self.codes.add(code)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "select" and self.in_selector:
+            self.in_selector = False
+            self.closed = True
+
+
+def parse_graduate_course_codes(html: str) -> set[str]:
+    parser = _GraduateCourseOptions()
+    parser.feed(html)
+    if not parser.closed or not parser.codes:
+        raise NTUPageError("NTU returned an unrecognized graduate course selector.")
+    return parser.codes
+
+
 class _GraduateGroup(TypedDict):
     class_group: str | None
     coordinator: str | None
     sessions: list[dict[str, str | None]]
     schedule_remarks: list[str]
     schedule_text: str | None
+
 
 class _GraduateRows(HTMLParser):
     def __init__(self) -> None:
@@ -42,7 +77,12 @@ class _GraduateRows(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         tag = tag.lower()
-        if tag in {"td", "th"} and self.table_depth == 1 and self.row is not None and self.cell is not None:
+        if (
+            tag in {"td", "th"}
+            and self.table_depth == 1
+            and self.row is not None
+            and self.cell is not None
+        ):
             self.row.append("".join(self.cell))
             self.cell = None
         elif tag == "tr" and self.table_depth == 1:
@@ -56,8 +96,10 @@ class _GraduateRows(HTMLParser):
         if self.cell is not None:
             self.cell.append(data.replace("\xa0", " "))
 
+
 def _lines(value: str) -> list[str]:
     return [line for part in value.splitlines() if (line := " ".join(part.split()))]
+
 
 def _graduate_time(hour: str, minute: str, meridiem: str) -> str | None:
     hours, minutes = int(hour), int(minute)
@@ -66,7 +108,10 @@ def _graduate_time(hour: str, minute: str, meridiem: str) -> str | None:
     hours = hours % 12 + (12 if meridiem.upper() == "PM" else 0)
     return f"{hours:02d}:{minutes:02d}"
 
-def _graduate_sessions(schedule_text: str) -> tuple[list[dict[str, str | None]], list[str]]:
+
+def _graduate_sessions(
+    schedule_text: str,
+) -> tuple[list[dict[str, str | None]], list[str]]:
     time_pattern = re.compile(
         r"^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+"
         r"(\d{1,2}):(\d{2})\s*(AM|PM)\s+to\s+"
@@ -107,10 +152,12 @@ def _graduate_sessions(schedule_text: str) -> tuple[list[dict[str, str | None]],
         sessions.append(current)
     return sessions, remarks
 
+
 def parse_graduate_course_page(html: str, expected_code: str) -> dict[str, object]:
     """Parse a public GSLink/PGR course timetable, which uses class groups, not indexes."""
     parser = _GraduateRows()
     parser.feed(html)
+    code = expected_code.upper()
     header_index = next(
         (
             index
@@ -123,14 +170,27 @@ def parse_graduate_course_page(html: str, expected_code: str) -> dict[str, objec
         None,
     )
     if header_index is None:
-        raise NTUPageError("NTU returned an unrecognized graduate timetable page; no course table was found.")
+        if "class and exam schedule will be published soon" in html.casefold() and any(
+            re.fullmatch(rf"Course\s*:\s*{re.escape(code)}", cell.strip(), re.I)
+            for row in parser.rows
+            for cell in row
+        ):
+            raise GraduateScheduleUnpublished(
+                f"NTU has not yet published the graduate class or exam schedule for {code}."
+            )
+        raise NTUPageError(
+            "NTU returned an unrecognized graduate timetable page; no course table was found."
+        )
 
     page_text = " ".join(" ".join(_lines(" ".join(row))) for row in parser.rows)
-    term_match = re.search(r"Academic Year\s+(\d{4})\s*/\s*Term\s+(\d+)", html, re.IGNORECASE)
+    term_match = re.search(
+        r"Academic Year\s+(\d{4})\s*/\s*Term\s+(\d+)", html, re.IGNORECASE
+    )
     if not term_match:
-        raise NTUPageError("NTU's graduate timetable did not identify its academic year and term.")
+        raise NTUPageError(
+            "NTU's graduate timetable did not identify its academic year and term."
+        )
 
-    code = expected_code.upper()
     matched_rows: list[list[str]] = []
     for row in parser.rows[header_index + 1 :]:
         if len(row) < 9:
@@ -140,11 +200,19 @@ def parse_graduate_course_page(html: str, expected_code: str) -> dict[str, objec
             matched_rows.append(row)
     if not matched_rows:
         if code not in page_text.upper():
-            raise CourseUnavailable(f"NTU has no graduate timetable for {code} in the currently published term.")
-        raise NTUPageError(f"NTU's graduate timetable listed {code} in an unexpected row format.")
+            raise CourseUnavailable(
+                f"NTU has no graduate timetable for {code} in the currently published term."
+            )
+        raise NTUPageError(
+            f"NTU's graduate timetable listed {code} in an unexpected row format."
+        )
 
     course_lines = _lines(matched_rows[0][0])
-    course_name = " ".join(line for line in course_lines[1:] if not re.fullmatch(r"\[Class Group[^]]+\]", line, re.I))
+    course_name = " ".join(
+        line
+        for line in course_lines[1:]
+        if not re.fullmatch(r"\[Class Group[^]]+\]", line, re.I)
+    )
     au_match = re.search(r"\d+(?:\.\d+)?", matched_rows[0][7])
     groups: list[_GraduateGroup] = []
     for row in matched_rows:
@@ -167,9 +235,13 @@ def parse_graduate_course_page(html: str, expected_code: str) -> dict[str, objec
         "au": float(au_match[0]) if au_match else None,
         "academic_year": int(term_match[1]),
         "term": term_match[2],
-        "schedule_complete": bool(groups) and all(
+        "schedule_complete": bool(groups)
+        and all(
             bool(group["sessions"])
-            and all(session["day"] and session["start_time"] and session["end_time"] for session in group["sessions"])
+            and all(
+                session["day"] and session["start_time"] and session["end_time"]
+                for session in group["sessions"]
+            )
             for group in groups
         ),
         "class_groups": groups,

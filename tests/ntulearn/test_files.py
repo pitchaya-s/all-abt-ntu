@@ -12,6 +12,8 @@ from all_abt_ntu.services.ntulearn.client.client import LearnClient
 from all_abt_ntu.services.ntulearn.models import Download, LearnError
 from all_abt_ntu.services.ntulearn.services import files
 from all_abt_ntu.shared.documents import DocumentError, _extract, extract
+from all_abt_ntu.shared.errors import OperationError
+from all_abt_ntu.shared.local_files import confined_downloads
 
 from .fixtures import COURSE, NOW, PREFIX, RESPONSES, FixtureSession
 
@@ -107,13 +109,18 @@ class FileTests(unittest.IsolatedAsyncioTestCase):
     ):
         path = f"{PREFIX}/courses/{COURSE}/contents/_202_1/attachments"
         seen = []
+        fixture_download = self.session.download
 
-        def download(course, content_id, attachment, destination, **kwargs):
-            seen.append(Path(destination))
-            Path(destination).write_text("Inline example")
-            return Download(path=destination, bytes_written=14, downloaded_at=NOW)
+        async def download(path, destination, **kwargs):
+            seen.append(destination)
+            return await fixture_download(path, destination, **kwargs)
 
         with (
+            tempfile.TemporaryDirectory() as directory,
+            patch(
+                "all_abt_ntu.shared.local_files.download_directory",
+                return_value=Path(directory) / "allowed",
+            ),
             patch.dict(
                 RESPONSES,
                 {
@@ -122,12 +129,18 @@ class FileTests(unittest.IsolatedAsyncioTestCase):
                     }
                 },
             ),
-            patch.object(self.client, "download_file", side_effect=download),
+            patch.object(self.session, "download", side_effect=download),
+            confined_downloads(),
         ):
             result = await files.read_file_content(
                 self.client, COURSE, "_202_1", "_500_1"
             )
-        self.assertEqual(result.text, "Inline example")
+            with self.assertRaisesRegex(OperationError, "saved inside"):
+                await self.client.download_file(
+                    COURSE, "_202_1", "_500_1", str(Path(directory) / "outside.txt")
+                )
+        self.assertEqual(result.text, "Example attachment")
+        self.assertEqual(len(seen), 1)
         self.assertFalse(seen[0].exists())
 
     async def test_course_download_preserves_folders_skips_existing_and_bounds_files(

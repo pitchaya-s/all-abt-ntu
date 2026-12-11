@@ -1156,7 +1156,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory:
             for name in ("first.pdf", "second.pdf"):
                 target = Path(directory) / name
-                result = await session.download(path, str(target))
+                result = await session.download(path, target)
                 self.assertEqual(target.read_bytes(), b"%PDF-fixture")
                 self.assertEqual(result.bytes_written, len(b"%PDF-fixture"))
                 if os.name == "posix":
@@ -1166,7 +1166,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
                 all("cookie" not in headers for headers in external_headers)
             )
             with self.assertRaisesRegex(LearnError, "never overwritten"):
-                await session.download(path, str(Path(directory) / "first.pdf"))
+                await session.download(path, Path(directory) / "first.pdf")
 
     async def test_ultra_document_files_are_scoped_to_the_document_and_refreshed(self):
         base = f"{PREFIX}/courses/_1_1/contents"
@@ -1275,10 +1275,10 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "file.pdf"
             with self.assertRaisesRegex(LearnError, "requested file size limit"):
-                await session.download(path, str(target), max_bytes=len(chunk))
+                await session.download(path, target, max_bytes=len(chunk))
             self.assertEqual(len(consumed), 2)
             self.assertEqual(list(Path(directory).iterdir()), [])
-            result = await session.download(path, str(target))
+            result = await session.download(path, target)
             self.assertGreater(result.bytes_written, 20_000_000)
             self.assertEqual(result.bytes_written, target.stat().st_size)
             self.assertEqual(list(Path(directory).iterdir()), [target])
@@ -1304,7 +1304,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(
                 LearnError, "unsupported external download host"
             ):
-                await session.download(path, str(Path(directory) / "file"))
+                await session.download(path, Path(directory) / "file")
         external.assert_not_called()
 
     async def test_kaltura_download_creates_a_private_new_file(self):

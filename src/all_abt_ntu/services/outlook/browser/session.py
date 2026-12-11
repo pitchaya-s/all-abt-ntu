@@ -46,7 +46,6 @@ if TYPE_CHECKING:
 
 _ENTRY_URL = "https://outlook.office.com/mail/"
 _OUTLOOK_HOSTS = {"outlook.office.com", "outlook.cloud.microsoft"}
-_WORKSPACE_HOSTS = _OUTLOOK_HOSTS | {"to-do.office.com"}
 # The number can render a moment after the approval text, so an approval
 # without one is reported only after this many seconds.
 _NUMBER_GRACE = 3.0
@@ -197,7 +196,7 @@ class OutlookSession:
         if self._status.state == "signed_in" and (
             self._workspace is None
             or self._workspace.page.is_closed()
-            or _https_host(self._workspace.page.url) not in _WORKSPACE_HOSTS
+            or _https_host(self._workspace.page.url) not in _OUTLOOK_HOSTS
         ):
             # The sign-in ran out or the page was lost. The account is the same,
             # so the messages it listed are still found where they were.

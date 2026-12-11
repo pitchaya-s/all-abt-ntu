@@ -94,6 +94,31 @@ class ClientTests(unittest.TestCase):
             with self.assertRaisesRegex(NTURequestError, "offline"):
                 get_graduate_course_schedule("EE6102")
 
+    def test_graduate_course_selector_distinguishes_missing_from_unpublished(
+        self,
+    ) -> None:
+        menu = """
+        <select name="choiceProg"><option value="ZZ9999">Programme</option></select>
+        <select name="choiceSubj"><option value="EE6102">EE6102</option></select>
+        """
+        for code, expected in (
+            ("EE6102", "not yet published"),
+            ("ZZ9999", "does not list"),
+        ):
+            with self.subTest(code=code):
+                notice = (
+                    f"<table><tr><td>Course : {code}</td></tr></table>"
+                    "<font>Class and exam schedule will be published soon.</font>"
+                )
+                with (
+                    patch.object(
+                        graduate, "_fetch_html_request", side_effect=[notice, menu]
+                    ) as fetch,
+                    self.assertRaisesRegex(NTURequestError, expected),
+                ):
+                    get_graduate_course_schedule(code)
+                self.assertEqual(fetch.call_count, 2)
+
     def test_successful_parses_are_cached(self) -> None:
         with (
             patch(

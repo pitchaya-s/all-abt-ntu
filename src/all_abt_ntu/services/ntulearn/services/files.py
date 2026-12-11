@@ -51,11 +51,11 @@ async def read_file_content(
             )
         with TemporaryDirectory(prefix="ntulearn-read-") as directory:
             path = Path(directory) / ("attachment" + extension)
-            download = await client.download_file(
+            download = await client._download_file_to(
                 course_id,
                 content_id,
                 attachment_id,
-                str(path),
+                path,
                 max_bytes=MAX_INLINE_FILE_BYTES,
             )
             extraction = asyncio.create_task(

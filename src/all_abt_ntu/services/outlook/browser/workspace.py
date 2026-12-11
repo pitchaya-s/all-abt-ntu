@@ -15,8 +15,9 @@ from all_abt_ntu.shared.microsoft.login import _https_host
 from all_abt_ntu.shared.private_files import private_opener
 
 from ..models import OutlookAction, OutlookArea, OutlookWorkspace
+from .controls import wait_visible
 from .mail.recipients import fill_to_editor, to_editor
-from .session import OutlookError, _WORKSPACE_HOSTS
+from .session import OutlookError, _OUTLOOK_HOSTS
 
 if TYPE_CHECKING:
     from playwright.async_api import Locator, Page, Route
@@ -27,13 +28,13 @@ _AREA_URLS = {
     "mail": "https://outlook.office.com/mail/",
     "calendar": "https://outlook.office.com/calendar/",
     "people": "https://outlook.office.com/people/",
-    "tasks": "https://to-do.office.com/tasks/",
+    "tasks": "https://outlook.office.com/tasks/",
     "settings": "https://outlook.cloud.microsoft/mail/0/options/mail/layout",
 }
 
 
 def _require_workspace(page: Page) -> None:
-    if _https_host(page.url) not in _WORKSPACE_HOSTS:
+    if _https_host(page.url) not in _OUTLOOK_HOSTS:
         raise OutlookError(
             "The workspace requires a signed-in Outlook or Microsoft To Do page."
         )
@@ -41,7 +42,7 @@ def _require_workspace(page: Page) -> None:
 
 def area_of(page: Page) -> OutlookArea:
     parts = urlsplit(page.url)
-    if parts.hostname == "to-do.office.com":
+    if parts.path == "/tasks" or parts.path.startswith("/tasks/"):
         return "tasks"
     if parts.path.startswith("/calendar/"):
         return "calendar"
@@ -58,12 +59,50 @@ def require_area(page: Page, area: OutlookArea) -> None:
         raise OutlookError(f"Outlook left the {area} workspace.")
 
 
+def task_lists(page: Page) -> Locator:
+    return page.get_by_role("navigation", name="Lists", exact=True)
+
+
+async def _require_tasks(page: Page) -> None:
+    if _https_host(page.url) not in _OUTLOOK_HOSTS or area_of(page) != "tasks":
+        raise OutlookError("Microsoft To Do did not open a signed-in task list.")
+    lists = task_lists(page)
+    choices = lists.get_by_role("option").or_(
+        lists.get_by_role("button").or_(lists.get_by_role("link"))
+    )
+    welcome = (
+        page.locator('[role="alertdialog"]')
+        .filter(has_text="Welcome to To Do!")
+        .filter(has_text="One place for all your tasks")
+    )
+    close = welcome.locator('button[aria-label="Close"]')
+
+    async def dismiss_welcome() -> None:
+        require_area(page, "tasks")
+        await close.click(timeout=5000)
+
+    await page.remove_locator_handler(welcome)
+    # The first-run tour can cover the list after the app shell loads.
+    if not await wait_visible(choices.or_(close), timeout=12_000):
+        raise OutlookError("Microsoft To Do did not open a signed-in task list.")
+    if await close.is_visible():
+        await dismiss_welcome()
+    if not await wait_visible(choices, timeout=8000) or not await wait_visible(
+        page.locator("h2.listTitle"), timeout=8000
+    ):
+        raise OutlookError("Microsoft To Do did not open a signed-in task list.")
+    require_area(page, "tasks")
+    await page.add_locator_handler(welcome, dismiss_welcome)
+
+
 async def open_area(page: Page, area: OutlookArea) -> None:
     if area not in _AREA_URLS:
         raise OutlookError("Choose mail, calendar, people, tasks, or settings.")
-    if _https_host(page.url) not in _WORKSPACE_HOSTS or area_of(page) != area:
+    if _https_host(page.url) not in _OUTLOOK_HOSTS or area_of(page) != area:
         await page.goto(_AREA_URLS[area], wait_until="domcontentloaded", timeout=20_000)
-    if area == "settings":
+    if area == "tasks":
+        await _require_tasks(page)
+    elif area == "settings":
         settings = page.locator('[role="dialog"]:visible').or_(
             page.get_by_role("heading", name=re.compile(r"^Settings$", re.I))
         )
@@ -83,10 +122,15 @@ async def snapshot(
     page: Page, area: OutlookArea | None = None, *, offset: int = 0, limit: int = 300
 ) -> OutlookWorkspace:
     _require_workspace(page)
+    area = area or area_of(page)
+    if area == "tasks":
+        await _require_tasks(page)
     data = await page.evaluate(
-        """({hosts, offset, limit}) => {
+        """({hosts, offset, limit, area}) => {
             if (location.protocol !== 'https:' || (location.port && location.port !== '443') ||
                 !hosts.includes(location.hostname)) return null;
+            if (area === 'tasks' && location.pathname !== '/tasks' &&
+                !location.pathname.startsWith('/tasks/')) return null;
             const selector = 'button, a[href], select, textarea, input:not([type=password]):not([type=file]), ' +
                 '[role=button], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], ' +
                 '[role=option], [role=treeitem], [role=row], [role=gridcell], [role=columnheader], [role=listitem], ' +
@@ -119,13 +163,18 @@ async def snapshot(
                 next_controls_offset: end < controls.length ? end : null
             };
         }""",
-        {"hosts": sorted(_WORKSPACE_HOSTS), "offset": offset, "limit": limit},
+        {
+            "hosts": sorted(_OUTLOOK_HOSTS),
+            "offset": offset,
+            "limit": limit,
+            "area": area,
+        },
     )
     if data is None:
         raise OutlookError(
             "Outlook left the signed-in workspace while it was being read."
         )
-    return OutlookWorkspace.model_validate({"area": area or area_of(page), **data})
+    return OutlookWorkspace.model_validate({"area": area, **data})
 
 
 def download_destination(value: str) -> Path:
@@ -216,7 +265,7 @@ async def interact(page: Page, action: OutlookAction) -> str | None:
         request = route.request
         if (
             request.is_navigation_request()
-            and _https_host(request.url) not in _WORKSPACE_HOSTS
+            and _https_host(request.url) not in _OUTLOOK_HOSTS
         ):
             await route.abort()
         else:
