@@ -189,6 +189,37 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
             ],
         )
 
+    async def test_mcp_reports_the_missing_chromium_build_for_a_saved_profile(self):
+        from playwright.async_api import BrowserType, Error as BrowserError
+
+        with self.profile.own():
+            self.profile.prepare()
+            self.profile.mark_remembered()
+        server = create_server("personal")
+        self.addAsyncCleanup(server.ntu_application.close)
+        missing_path = "/private/location/chromium"
+        with (
+            patch.object(
+                BrowserType,
+                "launch_persistent_context",
+                side_effect=BrowserError(f"Executable doesn't exist at {missing_path}"),
+            ),
+            self.assertLogs(
+                "all_abt_ntu.shared.microsoft.login", level="WARNING"
+            ) as log,
+        ):
+            async with Client(server) as client:
+                result = await client.call_tool("microsoft_auth_start", {})
+        self.assertFalse(result.is_error)
+        self.assertEqual(result.structured_content["state"], "signed_out")
+        self.assertTrue(result.structured_content["remembered"])
+        self.assertIn(
+            "python -m playwright install chromium", result.structured_content["error"]
+        )
+        self.assertNotIn(missing_path, str(result.content))
+        self.assertNotIn(missing_path, str(log.output))
+        self.assertEqual(self.posts, [])
+
     async def test_mcp_returns_the_approval_prompt_and_signs_in_after_approval(self):
         server = create_server("personal")
         self.addAsyncCleanup(server.ntu_application.close)
