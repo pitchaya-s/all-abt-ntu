@@ -25,7 +25,6 @@ from .messages import (
     NOT_LISTED,
     _READER,
     compose_mail,
-    fill_recipients,
     message_panes,
     open_conversation,
     open_mail,
@@ -33,6 +32,7 @@ from .messages import (
     send_composed,
     show_whole,
 )
+from .recipients import fill_recipients
 from ...models import (
     OutlookAttachmentDownload,
     OutlookDraftResult,
@@ -420,14 +420,17 @@ async def create_draft(
     if _https_host(page.url) not in _OUTLOOK_HOSTS:
         raise OutlookError("Outlook left the mailbox before saving the draft.")
     await save.click(timeout=8000)
-    saved = await wait_visible(
-        notice(
-            page,
-            re.compile(
-                r"^(?:Draft saved|Saved to Drafts|Your draft was saved)\b", re.I
-            ),
-        )
+    toast = notice(
+        page,
+        re.compile(r"^(?:Draft saved|Saved to Drafts|Your draft was saved)\b", re.I),
     )
+    # Outlook on the web also displays a save status beside this draft's subject.
+    status = (
+        named(page, "Subject", "textbox")
+        .locator("xpath=..")
+        .get_by_text(re.compile(r"^Draft saved at\b", re.I))
+    )
+    saved = await wait_visible(toast.or_(status))
     return OutlookDraftResult(
         outcome="saved" if saved else "unconfirmed", recipients=to, subject=subject
     )

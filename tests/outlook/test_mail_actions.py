@@ -20,6 +20,7 @@ MAIL_HOST = "https://outlook.cloud.microsoft"
 MESSAGE_ID = "fixture1234"
 MAILBOX = """
 <button onclick="compose()">New mail</button>
+<button id="saved-draft" hidden onclick="reopenDraft()"></button>
 <div role="listbox" aria-label="Message list">
   <div role="option" data-convid="fixture1234" aria-label="Unread Example">
     Example <button title="Mark as read" onclick="toggleRead(this)">Mark as read</button>
@@ -84,33 +85,87 @@ function followup(kind) {
     'Original quote</div><button onclick="send()">Send</button>';
 }
 async function send() {
-  const to = draft.dataset.kind === 'forward' ? draft.querySelector('[aria-label="To"]').innerText + '|' : '';
+  const to = draft.dataset.kind === 'forward' ? recipients().join(';') + '|' : '';
   await record(draft.dataset.kind || "send", to + draft.querySelector('[aria-label="Message body"]').innerText);
   draft.innerHTML = "";
   status.innerText = "Message sent";
 }
 function recipientPicker() {
-  return '<div contenteditable="true" aria-label="To" oninput="showContact()"></div>' +
-    '<button role="option" hidden onclick="chooseContact()">student@example.invalid</button>';
+  return '<div role="group"><div contenteditable="true" aria-label="To" oninput="showContact()"></div></div>' +
+    '<div role="listbox" aria-label="Suggested contacts" hidden><button></button></div>';
 }
 function compose() {
   delete draft.dataset.kind;
-  draft.innerHTML = recipientPicker() + '<input type="text" aria-label="Subject">' +
+  draft.innerHTML = recipientPicker() +
+    '<div><input type="text" aria-label="Subject"><span id="draft-status"></span></div>' +
     '<div contenteditable="true" role="textbox" aria-label="Message body"></div>' +
     '<button role="tab" onclick="draft.querySelector(\\'#save\\').hidden=false">Options</button>' +
     '<button id="save" hidden onclick="save()">Save draft</button>' +
+    '<button onclick="draft.replaceChildren()">Discard</button>' +
     '<button onclick="send()">Send</button>';
 }
-function showContact() { draft.querySelector('[role="option"]').hidden = false; }
-function chooseContact() {
-  draft.querySelector('[aria-label="To"]').innerText = "student@example.invalid";
-  draft.querySelector('[role="option"]').hidden = true;
+function showContact() {
+  const editor = draft.querySelector('[aria-label="To"]');
+  const pending = document.createRange();
+  pending.selectNodeContents(editor);
+  const lastChip = editor.querySelector('span[id^="REK"]:last-of-type');
+  if (lastChip) pending.setStartAfter(lastChip);
+  const address = pending.toString().trim();
+  const suggestions = draft.querySelector('[aria-label="Suggested contacts"]');
+  const button = suggestions.querySelector('button');
+  const directory = address === 'student@example.invalid';
+  button.role = directory ? 'option' : 'button';
+  button.innerText = directory ? 'Student ' + address : 'Use this address: ' + address;
+  button.onclick = () => chooseContact(address === 'mismatch@example.invalid' ? 'wrong@example.invalid' : address);
+  suggestions.hidden = !address;
+}
+function chooseContact(address) {
+  const editor = draft.querySelector('[aria-label="To"]');
+  const previous = [...editor.querySelectorAll('span[id^="REK"]')];
+  const chip = document.createElement('span');
+  chip.id = 'REK' + previous.length;
+  chip.contentEditable = 'false';
+  chip.textContent = address === 'student@example.invalid' ? 'Student' : address;
+  chip.setAttribute('aria-label', address === 'student@example.invalid' ? 'Student' : '<' + address + '>');
+  chip.dataset.address = address;
+  editor.replaceChildren(...previous, chip);
+  draft.querySelector('[aria-label="Suggested contacts"]').hidden = true;
+  if (!draft.dataset.kind && !previous.length) {
+    sessionStorage.setItem('fixture-first-autosave', JSON.stringify(readDraft()));
+  }
+}
+function recipients() {
+  return [...draft.querySelectorAll('span[id^="REK"]')].map(chip => chip.dataset.address);
+}
+function readDraft() {
+  return {
+    to: recipients(),
+    subject: draft.querySelector('[aria-label="Subject"]').value,
+    body: draft.querySelector('[aria-label="Message body"]').innerText
+  };
 }
 async function save() {
-  await record("draft", draft.querySelector('[aria-label="Message body"]').innerText);
-  draft.innerHTML = "";
-  status.innerText = "Draft saved";
+  const saved = readDraft();
+  await record("draft", [saved.to.join(';'), saved.subject, saved.body].join('|'));
+  sessionStorage.setItem('fixture-draft', JSON.stringify(saved));
+  showSavedDraft();
+  draft.querySelector('#draft-status').textContent = 'Draft saved at 1:23 PM';
 }
+function showSavedDraft() {
+  const saved = JSON.parse(sessionStorage.getItem('fixture-draft'));
+  if (!saved) return;
+  const button = document.querySelector('#saved-draft');
+  button.textContent = saved.subject;
+  button.hidden = false;
+}
+function reopenDraft() {
+  const saved = JSON.parse(sessionStorage.getItem('fixture-draft'));
+  compose();
+  saved.to.forEach(chooseContact);
+  draft.querySelector('[aria-label="Subject"]').value = saved.subject;
+  draft.querySelector('[aria-label="Message body"]').innerText = saved.body;
+}
+showSavedDraft();
 </script>
 """
 
@@ -199,7 +254,10 @@ class OutlookMailActionTests(unittest.IsolatedAsyncioTestCase):
                         (
                             "outlook_create_draft",
                             {
-                                "to": ["student@example.invalid"],
+                                "to": [
+                                    "recipient@example.invalid",
+                                    "student@example.invalid",
+                                ],
                                 "subject": "Example draft",
                                 "body": "Draft body",
                             },
@@ -241,6 +299,82 @@ class OutlookMailActionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(existing.is_error)
                     self.assertEqual(output_file.read_text(), "Attachment fixture")
 
+                    self.assertEqual(
+                        await page.evaluate(
+                            "() => JSON.parse(sessionStorage.getItem('fixture-first-autosave'))"
+                        ),
+                        {
+                            "to": ["recipient@example.invalid"],
+                            "subject": "Example draft",
+                            "body": "Draft body",
+                        },
+                    )
+                    await page.reload()
+                    await page.get_by_role("button", name="Example draft").click()
+                    self.assertEqual(
+                        await page.locator('span[id^="REK"]').evaluate_all(
+                            "chips => chips.map(chip => chip.dataset.address)"
+                        ),
+                        ["recipient@example.invalid", "student@example.invalid"],
+                    )
+                    self.assertEqual(
+                        await page.get_by_role("textbox", name="Subject").input_value(),
+                        "Example draft",
+                    )
+                    self.assertEqual(
+                        await page.get_by_role(
+                            "textbox", name="Message body"
+                        ).inner_text(),
+                        "Draft body",
+                    )
+
+                    async def workspace(kind, role, name, **fields):
+                        result = await client.call_tool(
+                            "outlook_workspace_action",
+                            {
+                                "action": {
+                                    "kind": kind,
+                                    "role": role,
+                                    "name": name,
+                                    **fields,
+                                }
+                            },
+                        )
+                        self.assertFalse(result.is_error, result.content)
+                        return result.structured_content["controls"]
+
+                    controls = await workspace("click", "button", "New mail")
+                    self.assertIn(
+                        {"role": "textbox", "name": "To", "occurrence": 1}, controls
+                    )
+                    address = "recipient@example.invalid"
+                    await workspace("fill", "textbox", "To", value=address)
+                    await workspace("click", "button", f"Use this address: {address}")
+                    self.assertEqual(
+                        await page.locator('span[id^="REK"]').inner_text(), address
+                    )
+                    await workspace(
+                        "fill", "textbox", "To", value="another@example.invalid"
+                    )
+                    self.assertEqual(
+                        await page.locator('span[id^="REK"]').inner_text(), address
+                    )
+                    await workspace("click", "button", "Discard")
+
+                    mismatch = await client.call_tool(
+                        "outlook_create_draft",
+                        {
+                            "to": ["mismatch@example.invalid"],
+                            "subject": "Unverified draft",
+                            "body": "Recipient verification fixture.",
+                        },
+                    )
+                    self.assertTrue(mismatch.is_error)
+                    self.assertIn(
+                        "could not verify recipient 1 in the To field",
+                        mismatch.content[0].text,
+                    )
+
         self.assertEqual(
             performed[:5],
             ["read|", "unread|", "move|Archive", "move|Deleted Items", "move|Projects"],
@@ -251,4 +385,9 @@ class OutlookMailActionTests(unittest.IsolatedAsyncioTestCase):
             performed[7],
             r"^forward\|student@example.invalid\|My forwarded note\n+Original quote$",
         )
-        self.assertEqual(performed[8:], ["draft|Draft body"])
+        self.assertEqual(
+            performed[8:],
+            [
+                "draft|recipient@example.invalid;student@example.invalid|Example draft|Draft body"
+            ],
+        )

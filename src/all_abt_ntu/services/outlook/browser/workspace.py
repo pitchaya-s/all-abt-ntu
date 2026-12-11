@@ -15,6 +15,7 @@ from all_abt_ntu.shared.microsoft.login import _https_host
 from all_abt_ntu.shared.private_files import private_opener
 
 from ..models import OutlookAction, OutlookArea, OutlookWorkspace
+from .mail.recipients import fill_to_editor, to_editor
 from .session import OutlookError, _WORKSPACE_HOSTS
 
 if TYPE_CHECKING:
@@ -178,12 +179,30 @@ async def save_download(
 
 async def interact(page: Page, action: OutlookAction) -> str | None:
     """Invoke one reviewed control in the signed-in workspace."""
+    from playwright.async_api import Error as BrowserError
+
     _require_workspace(page)
     await page.bring_to_front()
-    control = page.get_by_role(action.role, name=action.name, exact=True).and_(
+    control = page.get_by_role(action.role, name=action.name, exact=True)
+    recipient = (
+        action.role == "textbox"
+        and action.name == "To"
+        and urlsplit(page.url).path.startswith("/mail/")
+        and area_of(page) == "mail"
+    )
+    if recipient:
+        control = control.or_(to_editor(page))
+    control = control.and_(
         page.locator(':visible:not(:disabled, [aria-disabled="true"])')
     )
-    await control.first.wait_for(state="visible", timeout=8000)
+    try:
+        await control.first.wait_for(state="visible", timeout=8000)
+    except BrowserError:
+        if recipient:
+            raise OutlookError(
+                "Outlook could not find the To recipient field."
+            ) from None
+        raise
     count = await control.count()
     if action.occurrence is None and count != 1:
         raise OutlookError(
@@ -214,7 +233,10 @@ async def interact(page: Page, action: OutlookAction) -> str | None:
         elif action.kind == "hover":
             await control.hover(timeout=8000)
         elif action.kind == "fill":
-            await control.fill(action.value, timeout=8000)
+            if recipient:
+                await fill_to_editor(control, action.value)
+            else:
+                await control.fill(action.value, timeout=8000)
         elif action.kind == "press":
             await control.press(action.value, timeout=8000)
         elif action.kind == "select":
@@ -247,6 +269,12 @@ async def interact(page: Page, action: OutlookAction) -> str | None:
             return await save_download(
                 page, control, download_destination(action.value)
             )
+    except BrowserError:
+        if recipient:
+            raise OutlookError(
+                "Outlook could not edit the To recipient field."
+            ) from None
+        raise
     finally:
         await page.unroute("**/*", stay_on_workspace)
     _require_workspace(page)

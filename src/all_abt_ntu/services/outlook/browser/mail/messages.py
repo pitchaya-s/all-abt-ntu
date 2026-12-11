@@ -25,6 +25,7 @@ from .inbox import (
     read_search_results,
     seek_message_row,
 )
+from .recipients import fill_recipients, to_editor
 from ...models import (
     InboxSnapshot,
     InboxTab,
@@ -888,51 +889,22 @@ async def read_again(
     return again if again.undisplayed_messages < first.undisplayed_messages else first
 
 
-async def fill_recipients(page: Page, to: list[str]) -> None:
-    """Resolve recipients in the native address picker of an empty To field."""
-    from playwright.async_api import TimeoutError as BrowserTimeout
-
-    recipient = await unique_control(
-        page.locator('[contenteditable="true"][aria-label="To"]'), "an empty To field"
-    )
-    if (await recipient.inner_text()).replace("\u200b", "").strip():
-        raise OutlookError("Outlook opened a draft that already has recipients.")
-
-    for address in to:
-        await recipient.click(timeout=8000)
-        await recipient.press_sequentially(address, timeout=15_000)
-        exact_address = re.compile(
-            r"(?<![\w.+@-])" + re.escape(address) + r"(?![\w.@-])", re.I
-        )
-        suggestion = page.locator('button[role="option"]:visible').filter(
-            has_text=exact_address
-        )
-        try:
-            await suggestion.first.wait_for(state="visible", timeout=10_000)
-        except BrowserTimeout:
-            raise OutlookError(
-                "Outlook could not resolve the exact recipient in its address picker."
-            ) from None
-        if await suggestion.count() != 1:
-            raise OutlookError("Outlook returned more than one match for a recipient.")
-        await suggestion.click(timeout=8000)
-
-
 async def compose_mail(page: Page, to: list[str], subject: str, body: str) -> None:
     """Open a new message and verify its recipients, subject, and body."""
     await open_mail(page)
-    if await page.locator('[contenteditable="true"][aria-label="To"]:visible').count():
+    if await to_editor(page).count():
         raise OutlookError(
             "Finish the open Outlook draft before composing another message."
         )
     await page.get_by_role("button", name="New mail", exact=True).first.click(
         timeout=12_000
     )
-    await fill_recipients(page, to)
     subject_field = page.get_by_role("textbox", name="Subject", exact=True)
     body_field = page.get_by_role("textbox", name="Message body", exact=True)
+    # Accepting a recipient can start Outlook's first autosave immediately.
     await subject_field.fill(subject, timeout=8000)
     await body_field.fill(body, timeout=8000)
+    await fill_recipients(page, to)
     if (
         await subject_field.input_value() != subject
         or (await body_field.inner_text()).strip() != body.strip()
