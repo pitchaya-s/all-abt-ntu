@@ -1,6 +1,6 @@
 """One Stop catalog commands."""
 
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Optional
 
 import typer
 
@@ -86,39 +86,4 @@ def cmd_catalog_item(
             {"item_id": item_id, "refresh": refresh},
             json_output,
             presenter=views.catalog_item,
-        )
-
-
-@app.command("favourite")
-def cmd_catalog_favourite(
-    item_id: Annotated[
-        str,
-        typer.Argument(
-            help="The item ID returned by the relevant listing or details command."
-        ),
-    ],
-    category_id: str = typer.Option(
-        ...,
-        "--category",
-        help="The category ID returned by the relevant listing or details command.",
-    ),
-    favourite: Literal["on", "off"] = typer.Option(
-        ..., "--state", help="The requested favourite state. Choices: on, off."
-    ),
-    json_output: bool = typer.Option(
-        False, "--json", "-j", help="Write JSON to stdout."
-    ),
-):
-    """Set a catalog item's favourite state through its category's native control."""
-    with application_scope() as application:
-        return invoke(
-            application.onestop_favourites.set_catalog_favourite,
-            {
-                "category_id": category_id,
-                "item_id": item_id,
-                "favourite": favourite == "on",
-            },
-            json_output,
-            side_effect=True,
-            presenter=views.catalog_favourite,
         )

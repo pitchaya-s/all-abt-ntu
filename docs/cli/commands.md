@@ -8,7 +8,7 @@ NTULearn attachment, file, and video commands also accept a quoted NTULearn docu
 
 Common short options are `-h` for help, `-j` for JSON, `-r` for refresh, `-l` for limit, `-p` for page, `-y` for academic year, `-s` for semester, and `-o` for a download destination, wherever the corresponding long option is supported.
 
-One Stop request applications, appointment bookings and cart checkout run as standalone interactive workflows. Their temporary state remains in the process. Attachments must be selected from the configured upload directory.
+One Stop request applications and appointment bookings run as standalone interactive workflows. Their temporary state remains in the process. Attachments must be selected from the configured upload directory.
 
 ## cli
 
@@ -324,7 +324,6 @@ For examples, output fields and workflow guidance, use the [One Stop CLI guide](
 | [`ntu onestop catalog categories`](../services/one-stop/cli/catalog.md#cmd-onestop-catalog-categories) | List the signed-in student's visible One Stop catalog categories and subcategories, parent IDs and published item counts. |
 | [`ntu onestop catalog search`](../services/one-stop/cli/catalog.md#cmd-onestop-catalog-search) | Search the student's One Stop service catalog with query, or browse one category_id. |
 | [`ntu onestop catalog item`](../services/one-stop/cli/catalog.md#cmd-onestop-catalog-item) | Read a native One Stop form's description, current visible field labels/types, mandatory flags and choices. |
-| [`ntu onestop catalog favourite`](../services/one-stop/cli/catalog.md#cmd-onestop-catalog-favourite) | Set a catalog item's favourite state through its category's native control. |
 
 ### Requests
 
@@ -346,7 +345,6 @@ For examples, output fields and workflow guidance, use the [One Stop CLI guide](
 | Command | What it does |
 | --- | --- |
 | [`ntu onestop appointments book`](../services/one-stop/cli/appointments.md#cmd-onestop-appointments-book) | Prepare an appointment form, choose a slot and book it in one session. |
-| [`ntu onestop appointments list`](../services/one-stop/cli/appointments.md#cmd-onestop-appointments-list) | Read your native upcoming appointment list with appointment numbers, published dates/times and locations. |
 
 ### Knowledge
 
@@ -356,17 +354,6 @@ For examples, output fields and workflow guidance, use the [One Stop CLI guide](
 | --- | --- |
 | [`ntu onestop knowledge search`](../services/one-stop/cli/knowledge.md#cmd-onestop-knowledge-search) | Search the signed-in student's One Stop knowledge base. |
 | [`ntu onestop knowledge article`](../services/one-stop/cli/knowledge.md#cmd-onestop-knowledge-article) | Read a knowledge article's text, text-template sections or wiki body by article_id from search_knowledge, with text pagination and source links. |
-| [`ntu onestop knowledge feedback`](../services/one-stop/cli/knowledge.md#cmd-onestop-knowledge-feedback) | Read native knowledge capabilities: ratings, helpfulness, comments, flags/reasons, subscription/inheritance, favourites and self-delivery channels. |
-| [`ntu onestop knowledge rate`](../services/one-stop/cli/knowledge.md#cmd-onestop-knowledge-rate) | Submit a 1–5 star knowledge rating when the native control is enabled. |
-| [`ntu onestop knowledge helpful`](../services/one-stop/cli/knowledge.md#cmd-onestop-knowledge-helpful) | Submit helpful/not-helpful feedback only when the article offers that native control. |
-| [`ntu onestop knowledge flag`](../services/one-stop/cli/knowledge.md#cmd-onestop-knowledge-flag) | Flag a knowledge article with the user's explanation when the native flag control is available. |
-| [`ntu onestop knowledge subscribe`](../services/one-stop/cli/knowledge.md#cmd-onestop-knowledge-subscribe) | Subscribe/unsubscribe to article updates. |
-| [`ntu onestop knowledge favourite`](../services/one-stop/cli/knowledge.md#cmd-onestop-knowledge-favourite) | Set an article's native favourite state when its Favourite control is enabled. |
-| [`ntu onestop knowledge send-to-self`](../services/one-stop/cli/knowledge.md#cmd-onestop-knowledge-send-to-self) | Send this article to your registered email/SMS channel using the native Send to myself action. |
-| [`ntu onestop knowledge comments add`](../services/one-stop/cli/knowledge.md#cmd-onestop-knowledge-comments-add) | Publish plain-text feedback to a knowledge article, or reply to a visible parent comment. |
-| [`ntu onestop knowledge comments delete`](../services/one-stop/cli/knowledge.md#cmd-onestop-knowledge-comments-delete) | Delete a visible article comment only when the native menu permits deletion by the current user. |
-| [`ntu onestop knowledge comments like`](../services/one-stop/cli/knowledge.md#cmd-onestop-knowledge-comments-like) | Like or unlike a visible knowledge comment using a desired state. |
-| [`ntu onestop knowledge comments list`](../services/one-stop/cli/knowledge.md#cmd-onestop-knowledge-comments-list) | Read visible knowledge comments/replies, author display names, text, dates, reactions, attachment IDs and delete permissions. |
 
 ### Attachments
 
@@ -378,48 +365,24 @@ For examples, output fields and workflow guidance, use the [One Stop CLI guide](
 | [`ntu onestop attachments upload`](../services/one-stop/cli/attachments.md#cmd-onestop-attachments-upload) | Upload an explicitly selected file from the configured One Stop upload directory to the verified target. |
 | [`ntu onestop attachments download`](../services/one-stop/cli/attachments.md#cmd-onestop-attachments-download) | Download a listed attachment of the verified target to a new explicit absolute file path, up to 20 MB. |
 | [`ntu onestop attachments delete`](../services/one-stop/cli/attachments.md#cmd-onestop-attachments-delete) | Delete an attachment only when it is listed on the verified target and native editing is allowed. |
-| [`ntu onestop attachments rename`](../services/one-stop/cli/attachments.md#cmd-onestop-attachments-rename) | Rename a listed editable attachment using the native attachment service. |
 
-### Payments, cart and favourites
+### Payments
 
 [Details and examples](../services/one-stop/cli/commerce.md)
 
 | Command | What it does |
 | --- | --- |
-| [`ntu onestop cart quantity`](../services/one-stop/cli/commerce.md#cmd-onestop-cart-quantity) | Set the quantity of an item in your active cart. |
-| [`ntu onestop cart remove`](../services/one-stop/cli/commerce.md#cmd-onestop-cart-remove) | Remove an item from your active cart. |
-| [`ntu onestop cart clear`](../services/one-stop/cli/commerce.md#cmd-onestop-cart-clear) | Remove all items from your active cart. |
-| [`ntu onestop cart checkout`](../services/one-stop/cli/commerce.md#cmd-onestop-cart-checkout) | Review and submit a cart checkout in one session. |
-| [`ntu onestop cart show`](../services/one-stop/cli/commerce.md#cmd-onestop-cart-show) | Read your native shopping cart, item quantities/prices, saved-cart IDs/names and checkout defaults. |
-| [`ntu onestop cart saved show`](../services/one-stop/cli/commerce.md#cmd-onestop-cart-saved-show) | Inspect items in a verified own saved cart before loading it. |
-| [`ntu onestop cart saved load`](../services/one-stop/cli/commerce.md#cmd-onestop-cart-saved-load) | Append the items from a saved cart to your active cart. |
-| [`ntu onestop cart saved replace`](../services/one-stop/cli/commerce.md#cmd-onestop-cart-saved-replace) | Replace your active cart with the items from a saved cart. |
-| [`ntu onestop cart saved delete`](../services/one-stop/cli/commerce.md#cmd-onestop-cart-saved-delete) | Delete a saved cart. |
-| [`ntu onestop cart saved create`](../services/one-stop/cli/commerce.md#cmd-onestop-cart-saved-create) | Save the current cart, or selected own cart item IDs, as a new named cart using native name/selection validation. |
-| [`ntu onestop favourites pin`](../services/one-stop/cli/commerce.md#cmd-onestop-favourites-pin) | Pin a saved favourite to the homepage. |
-| [`ntu onestop favourites unpin`](../services/one-stop/cli/commerce.md#cmd-onestop-favourites-unpin) | Unpin a favourite from the homepage. |
-| [`ntu onestop favourites remove`](../services/one-stop/cli/commerce.md#cmd-onestop-favourites-remove) | Remove a saved favourite. |
-| [`ntu onestop favourites clear`](../services/one-stop/cli/commerce.md#cmd-onestop-favourites-clear) | Remove eligible saved favourites. |
-| [`ntu onestop favourites list`](../services/one-stop/cli/commerce.md#cmd-onestop-favourites-list) | Read your saved catalog favourites and which are pinned to the homepage. |
 | [`ntu onestop payments services`](../services/one-stop/cli/commerce.md#cmd-onestop-payments-services) | Search/browse services in the student's native payment directory, preserving its active/category/access filter. |
 | [`ntu onestop payments service`](../services/one-stop/cli/commerce.md#cmd-onestop-payments-service) | Read a visible payment service's native fixed-amount information. |
 | [`ntu onestop payments checkout-link`](../services/one-stop/cli/commerce.md#cmd-onestop-payments-checkout-link) | Ask One Stop to prepare a checkout link for a visible payment service. |
 
-### Dashboard and profile
+### Dashboard and sign-in
 
 [Details and examples](../services/one-stop/cli/account.md)
 
 | Command | What it does |
 | --- | --- |
-| [`ntu onestop dashboard`](../services/one-stop/cli/account.md#cmd-onestop-dashboard) | Read your One Stop homepage announcements, actions/payment links, upcoming appointments and popular links. |
-| [`ntu onestop announcements`](../services/one-stop/cli/account.md#cmd-onestop-announcements) | Read One Stop announcements, summaries and links from the native announcements collection with local pagination. |
-| [`ntu onestop actions`](../services/one-stop/cli/account.md#cmd-onestop-actions) | Read your One Stop to-do/billing actions and their published due dates and payment links. |
-| [`ntu onestop links`](../services/one-stop/cli/account.md#cmd-onestop-links) | List links on One Stop's Popular Sites page, preserving native catalog, knowledge and external destinations. |
+| [`ntu onestop dashboard`](../services/one-stop/cli/account.md#cmd-onestop-dashboard) | Read your One Stop homepage: announcements, pending actions, upcoming appointments and popular links. |
 | [`ntu onestop auth status`](../services/one-stop/cli/account.md#cmd-onestop-auth-status) | Sign in to One Stop and report whether access is verified. |
-| [`ntu onestop profile set`](../services/one-stop/cli/account.md#cmd-onestop-profile-set) | Update one displayed editable own-profile field through its native inline editor. |
-| [`ntu onestop profile picture`](../services/one-stop/cli/account.md#cmd-onestop-profile-picture) | Upload the explicitly selected local image as your own ServiceNow profile picture using the native file input. |
-| [`ntu onestop profile notifications`](../services/one-stop/cli/account.md#cmd-onestop-profile-notifications) | Enable or disable your ServiceNow notification preference. |
-| [`ntu onestop profile preference`](../services/one-stop/cli/account.md#cmd-onestop-profile-preference) | Set an enabled own preference returned by get_profile. |
-| [`ntu onestop profile show`](../services/one-stop/cli/account.md#cmd-onestop-profile-show) | Read your own displayed profile fields, editable flags, preferences/choices, notification setting and picture-upload capability. |
 
 Run `ntu mcp` to start the stdio server; `ntu mcp --profile public` and `ntu mcp --profile personal` select a profile. Run `ntu --version` to display the version. Run `ntu --install-completion` to install shell completion.

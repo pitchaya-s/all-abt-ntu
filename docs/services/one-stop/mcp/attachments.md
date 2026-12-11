@@ -8,13 +8,13 @@ Attachment operations use a verified target, such as a request, draft, or knowle
 
 ### `onestop_list_attachments`
 
-List attachments on a verified own request/item, a readable knowledge article/comment, or an active local draft. Returns IDs, names, sizes, URLs and upload/delete permissions. Article assets are read-only; comments are editable only when the native menu permits it.
+List attachments on a verified own request/item, a readable knowledge article, or an active local draft. Returns IDs, names, sizes, URLs and upload/delete permissions. Article assets are read-only.
 
 **Inputs**
 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
-| `target` | [`RequestAttachmentTarget`](types.md#mcp-type-requestattachmenttarget) or [`ArticleAttachmentTarget`](types.md#mcp-type-articleattachmenttarget) or [`CommentAttachmentTarget`](types.md#mcp-type-commentattachmenttarget) or [`DraftAttachmentTarget`](types.md#mcp-type-draftattachmenttarget) | Yes | — |
+| `target` | [`RequestAttachmentTarget`](types.md#mcp-type-requestattachmenttarget) or [`ArticleAttachmentTarget`](types.md#mcp-type-articleattachmenttarget) or [`DraftAttachmentTarget`](types.md#mcp-type-draftattachmenttarget) | Yes | — |
 
 **Output**
 
@@ -31,13 +31,13 @@ Unknown fields are not accepted.
 
 ### `onestop_upload_attachment`
 
-Upload an explicitly selected file from the configured One Stop upload directory to the verified target. The default is the dedicated onestop-uploads folder in the app configuration directory; NTU_ONESTOP_UPLOAD_DIR can override it. Requires an absolute path and obeys the smaller of the source limit and 20 MB. Article-comment uploads are visible to the article audience. Never chooses files automatically.
+Upload an explicitly selected file from the configured One Stop upload directory to the verified target. The default is the dedicated onestop-uploads folder in the app configuration directory; NTU_ONESTOP_UPLOAD_DIR can override it. Requires an absolute path and obeys the smaller of the source limit and 20 MB. Never chooses files automatically.
 
 **Inputs**
 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
-| `target` | [`RequestAttachmentTarget`](types.md#mcp-type-requestattachmenttarget) or [`ArticleAttachmentTarget`](types.md#mcp-type-articleattachmenttarget) or [`CommentAttachmentTarget`](types.md#mcp-type-commentattachmenttarget) or [`DraftAttachmentTarget`](types.md#mcp-type-draftattachmenttarget) | Yes | — |
+| `target` | [`RequestAttachmentTarget`](types.md#mcp-type-requestattachmenttarget) or [`ArticleAttachmentTarget`](types.md#mcp-type-articleattachmenttarget) or [`DraftAttachmentTarget`](types.md#mcp-type-draftattachmenttarget) | Yes | — |
 | `file_path` | `string` | Yes | — |
 
 **Output**
@@ -63,7 +63,7 @@ Download a listed attachment of the verified target to a new file, up to 20 MB. 
 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
-| `target` | [`RequestAttachmentTarget`](types.md#mcp-type-requestattachmenttarget) or [`ArticleAttachmentTarget`](types.md#mcp-type-articleattachmenttarget) or [`CommentAttachmentTarget`](types.md#mcp-type-commentattachmenttarget) or [`DraftAttachmentTarget`](types.md#mcp-type-draftattachmenttarget) | Yes | — |
+| `target` | [`RequestAttachmentTarget`](types.md#mcp-type-requestattachmenttarget) or [`ArticleAttachmentTarget`](types.md#mcp-type-articleattachmenttarget) or [`DraftAttachmentTarget`](types.md#mcp-type-draftattachmenttarget) | Yes | — |
 | `attachment_id` | `string` | Yes | pattern: `^[0-9a-f]{32}$` |
 | `destination` | `string` | Yes | — |
 
@@ -87,7 +87,7 @@ Delete an attachment only when it is listed on the verified target and native ed
 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
-| `target` | [`RequestAttachmentTarget`](types.md#mcp-type-requestattachmenttarget) or [`ArticleAttachmentTarget`](types.md#mcp-type-articleattachmenttarget) or [`CommentAttachmentTarget`](types.md#mcp-type-commentattachmenttarget) or [`DraftAttachmentTarget`](types.md#mcp-type-draftattachmenttarget) | Yes | — |
+| `target` | [`RequestAttachmentTarget`](types.md#mcp-type-requestattachmenttarget) or [`ArticleAttachmentTarget`](types.md#mcp-type-articleattachmenttarget) or [`DraftAttachmentTarget`](types.md#mcp-type-draftattachmenttarget) | Yes | — |
 | `attachment_id` | `string` | Yes | pattern: `^[0-9a-f]{32}$` |
 
 **Output**
@@ -105,29 +105,3 @@ Delete an attachment only when it is listed on the verified target and native ed
 
 Unknown fields are not accepted.
 
-### `onestop_rename_attachment`
-
-Rename a listed editable attachment using the native attachment service. The new name cannot contain path separators or control characters.
-
-**Inputs**
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `target` | [`RequestAttachmentTarget`](types.md#mcp-type-requestattachmenttarget) or [`ArticleAttachmentTarget`](types.md#mcp-type-articleattachmenttarget) or [`CommentAttachmentTarget`](types.md#mcp-type-commentattachmenttarget) or [`DraftAttachmentTarget`](types.md#mcp-type-draftattachmenttarget) | Yes | — |
-| `attachment_id` | `string` | Yes | pattern: `^[0-9a-f]{32}$` |
-| `file_name` | `string` | Yes | minimum length: `1`; maximum length: `200` |
-
-**Output**
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `operation` | `string` | Yes | — |
-| `completed_at` | `string` | Yes | format: `date-time` |
-| `source_url` | `string` | Yes | — |
-| `resource_id` | `string` or `null` | Yes | — |
-| `outcome` | `"completed"`, `"unchanged"`, `"uncertain"`, `"requires_user_action"` | Yes | — |
-| `verified` | `boolean` | Yes | — |
-| `message` | `string` or `null` | Yes | — |
-| `references` | array of [`NamedValue`](types.md#mcp-type-namedvalue) | Yes | — |
-
-Unknown fields are not accepted.

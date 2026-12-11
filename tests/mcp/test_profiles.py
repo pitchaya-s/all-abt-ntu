@@ -51,7 +51,7 @@ class ProfileBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_one_stop_submission_runs_with_a_standard_client(self):
         server = create_server("personal")
-        args = {"draft_id": "a" * 16, "action": "submit"}
+        args = {"draft_id": "a" * 16}
         result_value = action_result(
             "submit_request", "https://example.org", verified=True, outcome="completed"
         )
@@ -65,18 +65,14 @@ class ProfileBoundaryTests(unittest.IsolatedAsyncioTestCase):
                     if tool.name == "onestop_submit_request"
                 )
                 self.assertFalse(tool.annotations.read_only_hint)
-                self.assertEqual(
-                    set(tool.input_schema["properties"]), {"draft_id", "action"}
-                )
+                self.assertEqual(set(tool.input_schema["properties"]), {"draft_id"})
                 result = await client.call_tool("onestop_submit_request", args)
                 self.assertFalse(result.is_error, result.content)
                 self.assertEqual(
                     result.structured_content, result_value.model_dump(mode="json")
                 )
                 submit.assert_called_once()
-                self.assertEqual(
-                    submit.call_args.args[1:], (args["draft_id"], "submit")
-                )
+                self.assertEqual(submit.call_args.args[1:], (args["draft_id"],))
 
     def test_public_import_does_not_load_personal_modules(self):
         root = Path(__file__).resolve().parents[2]

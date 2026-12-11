@@ -110,29 +110,3 @@ Read a native One Stop form's description, current visible field labels/types, m
 
 Unknown fields are not accepted.
 
-### `onestop_set_catalog_favourite`
-
-Set a catalog item's favourite state through its category's native control. Both IDs must match a visible category item. Uses the desired state and verifies it against your favourites list.
-
-**Inputs**
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `category_id` | `string` | Yes | pattern: `^[0-9a-f]{32}$` |
-| `item_id` | `string` | Yes | pattern: `^[0-9a-f]{32}$` |
-| `favourite` | `boolean` | Yes | — |
-
-**Output**
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `operation` | `string` | Yes | — |
-| `completed_at` | `string` | Yes | format: `date-time` |
-| `source_url` | `string` | Yes | — |
-| `resource_id` | `string` or `null` | Yes | — |
-| `outcome` | `"completed"`, `"unchanged"`, `"uncertain"`, `"requires_user_action"` | Yes | — |
-| `verified` | `boolean` | Yes | — |
-| `message` | `string` or `null` | Yes | — |
-| `references` | array of [`NamedValue`](types.md#mcp-type-namedvalue) | Yes | — |
-
-Unknown fields are not accepted.

@@ -16,9 +16,7 @@ app = group(default=False)
 def cmd_attachments_list(
     target: Annotated[
         str,
-        typer.Argument(
-            help="Target: request:ID, article:ID, or comment:ARTICLE/COMMENT."
-        ),
+        typer.Argument(help="Target: request:ID or article:ID."),
     ],
     record_id: Annotated[
         Optional[str],
@@ -30,7 +28,7 @@ def cmd_attachments_list(
         False, "--json", "-j", help="Write JSON to stdout."
     ),
 ):
-    """List attachments on a verified own request/item, a readable knowledge article/comment, or an active local draft."""
+    """List attachments on a verified own request/item, a readable knowledge article, or an active local draft."""
     with application_scope() as application:
         target = attachment_target(target, record_id)
         return invoke(
@@ -45,9 +43,7 @@ def cmd_attachments_list(
 def cmd_attachments_upload(
     target: Annotated[
         str,
-        typer.Argument(
-            help="Target: request:ID, article:ID, or comment:ARTICLE/COMMENT."
-        ),
+        typer.Argument(help="Target: request:ID or article:ID."),
     ],
     file_path: Annotated[str, typer.Argument(help="Path to the file to upload.")],
     record_id: Annotated[
@@ -76,9 +72,7 @@ def cmd_attachments_upload(
 def cmd_attachments_download(
     target: Annotated[
         str,
-        typer.Argument(
-            help="Target: request:ID, article:ID, or comment:ARTICLE/COMMENT."
-        ),
+        typer.Argument(help="Target: request:ID or article:ID."),
     ],
     attachment_id: Annotated[
         str, typer.Argument(help="Attachment ID returned by attachments list.")
@@ -119,9 +113,7 @@ def cmd_attachments_download(
 def cmd_attachments_delete(
     target: Annotated[
         str,
-        typer.Argument(
-            help="Target: request:ID, article:ID, or comment:ARTICLE/COMMENT."
-        ),
+        typer.Argument(help="Target: request:ID or article:ID."),
     ],
     attachment_id: Annotated[
         str, typer.Argument(help="Attachment ID returned by attachments list.")
@@ -145,38 +137,4 @@ def cmd_attachments_delete(
             json_output,
             side_effect=True,
             presenter=views.attachments_delete,
-        )
-
-
-@app.command("rename")
-def cmd_attachments_rename(
-    target: Annotated[
-        str,
-        typer.Argument(
-            help="Target: request:ID, article:ID, or comment:ARTICLE/COMMENT."
-        ),
-    ],
-    attachment_id: Annotated[
-        str, typer.Argument(help="Attachment ID returned by attachments list.")
-    ],
-    file_name: Annotated[str, typer.Argument(help="New attachment filename.")],
-    record_id: Annotated[
-        Optional[str],
-        typer.Option(
-            help="A record ID for a request target when the request contains multiple records."
-        ),
-    ] = None,
-    json_output: bool = typer.Option(
-        False, "--json", "-j", help="Write JSON to stdout."
-    ),
-):
-    """Rename a listed editable attachment using the native attachment service."""
-    with application_scope() as application:
-        target = attachment_target(target, record_id)
-        return invoke(
-            application.onestop_files.rename,
-            {"target": target, "attachment_id": attachment_id, "file_name": file_name},
-            json_output,
-            side_effect=True,
-            presenter=views.attachments_rename,
         )

@@ -283,18 +283,20 @@ class OutputTests(unittest.TestCase):
         self.assertNotIn("Headers", output)
         self.assertNotIn("Records 1", output)
 
-    def test_checkout_preview_selects_review_details(self):
+    def test_appointment_preview_shows_booking_rules_not_draft_ids(self):
         value = {
-            "checkout_id": "temporary-secret-id",
-            "source_url": "private-source",
-            "items": [{"title": "Example", "quantity": 2, "price_label": "$10"}],
-            "delivery_address": "Example address",
+            "draft_id": "temporary-secret-id",
+            "date": "2030-01-02",
+            "duration_minutes": 15,
+            "future_bookable_days": 14,
+            "bookable_weekdays": "12345",
+            "slots": [{"slot_id": "temporary-slot-id", "label": "09:00 – 09:15"}],
         }
-        output = self.output(value, onestop.checkout_preview)
-        for expected in ("Example", "$10", "Example address"):
+        output = self.output(value, onestop.appointment_preview)
+        for expected in ("2030-01-02", "15", "14", "12345"):
             self.assertIn(expected, output)
         self.assertNotIn("temporary-secret-id", output)
-        self.assertNotIn("private-source", output)
+        self.assertNotIn("temporary-slot-id", output)
 
     def test_checkout_link_does_not_claim_payment_completed(self):
         value = {
@@ -305,21 +307,6 @@ class OutputTests(unittest.TestCase):
         output = self.output(value, onestop.payments_checkout_link)
         self.assertIn("https://example.invalid", output)
         self.assertIn("Requires browser completion: Yes", output)
-
-    def test_saved_cart_shows_portal_records(self):
-        data = {
-            "records": [
-                {
-                    "record_id": "cart-item",
-                    "title": "Example request",
-                    "fields": [{"label": "Quantity", "value": "2"}],
-                }
-            ]
-        }
-        output = self.output(data, onestop.cart_saved_show)
-        self.assertIn("Example request", output)
-        self.assertIn("Quantity", output)
-        self.assertNotIn("Records 1", output)
 
     def test_oai_metadata_uses_identifiers_and_continuation(self):
         data = {

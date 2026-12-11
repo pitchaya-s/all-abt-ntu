@@ -16,7 +16,6 @@ Replace capitalized placeholders with values returned by the service. Use `--hel
 | [`ntu onestop catalog categories`](catalog.md#cmd-onestop-catalog-categories) | List the signed-in student's visible One Stop catalog categories and subcategories, parent IDs and published item counts. |
 | [`ntu onestop catalog search`](catalog.md#cmd-onestop-catalog-search) | Search the student's One Stop service catalog with query, or browse one category_id. |
 | [`ntu onestop catalog item`](catalog.md#cmd-onestop-catalog-item) | Read a native One Stop form's description, current visible field labels/types, mandatory flags and choices. |
-| [`ntu onestop catalog favourite`](catalog.md#cmd-onestop-catalog-favourite) | Set a catalog item's favourite state through its category's native control. |
 
 ## Command details
 
@@ -96,31 +95,3 @@ Replace the uppercase placeholders with values returned by the relevant listing 
 The result may include: `retrieved_at`, `source_url`, `cached`, `item_id`, `title`, `summary`, `description`, `mandatory_attachment`, `fields`.
 
 For the corresponding MCP operation and its field types, see the [MCP schema](../mcp/catalog.md#onestop_get_catalog_item).
-
-<a id="cmd-onestop-catalog-favourite"></a>
-### `ntu onestop catalog favourite`
-
-Set a catalog item's favourite state through its category's native control.
-
-This operation requires local confirmation and is refused when confirmation cannot be obtained interactively.
-
-#### Usage
-
-```sh
-ntu onestop catalog favourite ITEM_ID --category CATEGORY_ID --state on
-```
-
-Replace the uppercase placeholders with values returned by the relevant listing or details command. Use `ntu onestop catalog favourite --help` for the current interface.
-
-#### Arguments and options
-
-- `ITEM_ID`: **Required.** The item ID returned by the relevant listing or details command.
-- `--category`: **Required.** The category ID returned by the relevant listing or details command.
-- `--state`: **Required.** The requested favourite state. Choices: `on`, `off`.
-- `--json`, `-j`: Write the result as JSON to stdout; diagnostics go to stderr.
-
-#### Result
-
-The result may include: `operation`, `completed_at`, `source_url`, `resource_id`, `outcome`, `verified`, `message`, `references`.
-
-For the corresponding MCP operation and its field types, see the [MCP schema](../mcp/catalog.md#onestop_set_catalog_favourite).

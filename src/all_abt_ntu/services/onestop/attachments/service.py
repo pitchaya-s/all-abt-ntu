@@ -1,7 +1,5 @@
 """Portal attachment context and verified attachment operations."""
 
-from typing import Annotated
-from pydantic import Field
 from ..models import ActionResult, ID
 
 from dataclasses import dataclass
@@ -38,8 +36,6 @@ class FileContext:
     can_upload: bool
     can_delete: bool
     max_bytes: int
-    max_files: int | None = None
-    comment: bool = False
 
 
 def native_files(page, table, record_id):
@@ -73,9 +69,21 @@ def attachment(file, can_delete):
     )
 
 
+def open_article(session, article_id):
+    page = session.read(
+        "kb_article_view", {"sys_kb_id": sys_id(article_id)}, refresh=True
+    )
+    data = page.data.get("article", {})
+    if data.get("isValid") is not True or data.get("knowledgeExists") is not True:
+        raise OneStopError(
+            "This knowledge article is unavailable to the signed-in student."
+        )
+    return page, sys_id(data["article_sys_id"])
+
+
 class AttachmentService:
-    def __init__(self, session, tickets, knowledge):
-        self.session, self.tickets, self.knowledge = session, tickets, knowledge
+    def __init__(self, session, tickets):
+        self.session, self.tickets = session, tickets
 
     def context(self, session, revision, target):
         target = TypeAdapter(AttachmentTarget).validate_python(target)
@@ -125,52 +133,24 @@ class AttachmentService:
                 data["allowed"],
                 min(MAX_BYTES, int(float(data["max_mb"] or 20) * 1024 * 1024)),
             )
-        page, article_id = self.knowledge._open(session, target.article_id)
-        if target.kind == "article":
-            files = evaluate(
-                session._page,
-                "return (scope('kb-article-content').data.attachments||[]).map(f=>pick(f,['sys_id','file_name','size_bytes','size','content_type','state']));",
-            )
-            return FileContext(
-                session._page,
-                page.source_url,
-                "kb_knowledge",
-                article_id,
-                files,
-                False,
-                False,
-                MAX_BYTES,
-            )
-        raw = evaluate(
+        page, article_id = open_article(session, target.article_id)
+        files = evaluate(
             session._page,
-            r"""
-          const s=scope('knowledge-comments');let found=null;
-          function visit(items){for(const c of items||[]){if(c.sys_id===args){found=c;return;}visit(c.children);}}
-          visit(s.c.comments);
-          if(!found)return null;
-          return {files:(found.attachments||[]).map(f=>({sys_id:f.sys_id,file_name:f.file_name,
-              size_bytes:typeof f.size==='number'?f.size:null,size:f.size,content_type:f.type,state:f.state})),
-            can_write:s.c.getMenuItems(found)===true, max_mb:s.data.maxFileSize,max_files:s.data.maxFiles};
-        """,
-            target.comment_id,
+            "return (scope('kb-article-content').data.attachments||[]).map(f=>pick(f,['sys_id','file_name','size_bytes','size','content_type','state']));",
         )
-        if not raw:
-            raise OneStopError("This comment is not visible on the article.")
         return FileContext(
             session._page,
             page.source_url,
-            "kb_feedback",
-            sys_id(target.comment_id),
-            raw["files"],
-            raw["can_write"],
-            raw["can_write"],
-            min(MAX_BYTES, int(float(raw["max_mb"] or 20) * 1024 * 1024)),
-            int(raw["max_files"]) if raw.get("max_files") else None,
-            comment=True,
+            "kb_knowledge",
+            article_id,
+            files,
+            False,
+            False,
+            MAX_BYTES,
         )
 
     def list(self, target: AttachmentTarget) -> Attachments:
-        "List attachments on a verified own request/item, a readable knowledge article/comment, or an active local draft. Returns IDs, names, sizes, URLs and upload/delete permissions. Article assets are read-only; comments are editable only when the native menu permits it."
+        "List attachments on a verified own request/item, a readable knowledge article, or an active local draft. Returns IDs, names, sizes, URLs and upload/delete permissions. Article assets are read-only."
         return self.session.workflow(self._list, target)
 
     def _list(self, session, revision, target):
@@ -185,7 +165,7 @@ class AttachmentService:
         )
 
     def upload(self, target: AttachmentTarget, file_path: str) -> ActionResult:
-        "Upload an explicitly selected file from the configured One Stop upload directory to the verified target. The default is the dedicated onestop-uploads folder in the app configuration directory; NTU_ONESTOP_UPLOAD_DIR can override it. Requires an absolute path and obeys the smaller of the source limit and 20 MB. Article-comment uploads are visible to the article audience. Never chooses files automatically."
+        "Upload an explicitly selected file from the configured One Stop upload directory to the verified target. The default is the dedicated onestop-uploads folder in the app configuration directory; NTU_ONESTOP_UPLOAD_DIR can override it. Requires an absolute path and obeys the smaller of the source limit and 20 MB. Never chooses files automatically."
         return self.session.workflow(self._upload, target, file_path)
 
     def _upload(self, session, revision, target, path):
@@ -194,56 +174,30 @@ class AttachmentService:
             raise OneStopError(
                 "The native portal does not allow uploading to this resource in its current state."
             )
-        if (
-            context.max_files is not None
-            and context.max_files >= 0
-            and len(context.files) >= context.max_files
-        ):
-            raise OneStopError(
-                "This resource has reached its native attachment count limit."
-            )
         name, mime, data = upload_file(path, context.max_bytes)
 
         def perform():
             token = context.page.evaluate("window.g_ck")
-            if context.comment:
-                response = session._context.request.post(
-                    BASE + "/api/now/v1/attachment_csm/file",
-                    params={
-                        "table_name": context.table,
-                        "table_sys_id": context.record_id,
-                        "file_name": name,
-                    },
-                    data=data,
-                    headers={
-                        "Content-Type": mime,
-                        "Accept": "application/json",
-                        "X-UserToken": token,
-                    },
-                    max_redirects=0,
-                    timeout=60000,
-                )
-            else:
-                response = session._context.request.post(
-                    BASE + "/angular.do",
-                    params={
-                        "sysparm_type": "ngk_attachments",
-                        "sys_id": context.record_id,
-                        "table": context.table,
-                        "action": "add",
-                    },
-                    multipart={
-                        "attachments_modified": "true",
-                        "sysparm_table": context.table,
-                        "sysparm_sys_id": context.record_id,
-                        "sysparm_nostack": "yes",
-                        "sysparm_encryption_context": "",
-                        "sysparm_ck": token,
-                        "attachFile": {"name": name, "mimeType": mime, "buffer": data},
-                    },
-                    max_redirects=0,
-                    timeout=60000,
-                )
+            response = session._context.request.post(
+                BASE + "/angular.do",
+                params={
+                    "sysparm_type": "ngk_attachments",
+                    "sys_id": context.record_id,
+                    "table": context.table,
+                    "action": "add",
+                },
+                multipart={
+                    "attachments_modified": "true",
+                    "sysparm_table": context.table,
+                    "sysparm_sys_id": context.record_id,
+                    "sysparm_nostack": "yes",
+                    "sysparm_encryption_context": "",
+                    "sysparm_ck": token,
+                    "attachFile": {"name": name, "mimeType": mime, "buffer": data},
+                },
+                max_redirects=0,
+                timeout=60000,
+            )
             try:
                 if response.status not in {200, 201} or len(response.body()) > 1000000:
                     raise OneStopError(
@@ -254,13 +208,12 @@ class AttachmentService:
                 file_id = sys_id(file["sys_id"])
             finally:
                 response.dispose()
-            if not context.comment:
-                evaluate(
-                    context.page,
-                    "const s=scopes.find(s=>s.attachmentHandler&&s.data&&(s.data._generatedItemGUID===args||s.data.sys_id===args)); if(s)s.attachmentHandler.getAttachmentList('added'); return true;",
-                    context.record_id,
-                )
-                context.page.wait_for_load_state("networkidle", timeout=15000)
+            evaluate(
+                context.page,
+                "const s=scopes.find(s=>s.attachmentHandler&&s.data&&(s.data._generatedItemGUID===args||s.data.sys_id===args)); if(s)s.attachmentHandler.getAttachmentList('added'); return true;",
+                context.record_id,
+            )
+            context.page.wait_for_load_state("networkidle", timeout=15000)
             return file_id
 
         file_id = commit(session, revision, perform)
@@ -362,48 +315,4 @@ class AttachmentService:
             outcome="uncertain",
             verified=False,
             message="The native deletion returned; refresh the attachment list to verify removal.",
-        )
-
-    def rename(
-        self,
-        target: AttachmentTarget,
-        attachment_id: ID,
-        file_name: Annotated[str, Field(min_length=1, max_length=200)],
-    ) -> ActionResult:
-        "Rename a listed editable attachment using the native attachment service. The new name cannot contain path separators or control characters."
-        if not file_name.strip() or any(
-            c in "/\\" or ord(c) < 32 or ord(c) == 127 for c in file_name
-        ):
-            raise OneStopError(
-                "Provide a filename of 1–200 characters without path separators or control characters."
-            )
-        return self.session.workflow(
-            self._rename, target, sys_id(attachment_id), file_name.strip()
-        )
-
-    def _rename(self, session, revision, target, attachment_id, file_name):
-        context = self.context(session, revision, target)
-        if not context.can_delete or not any(
-            f["sys_id"] == attachment_id for f in context.files
-        ):
-            raise OneStopError(
-                "This attachment is not editable on the verified resource."
-            )
-        commit(
-            session,
-            revision,
-            lambda: evaluate(
-                context.page,
-                "await angular.element(document.body).injector().get('snAttachmentHandler').renameAttachment(args.id,args.name);return true;",
-                {"id": attachment_id, "name": file_name},
-                asynchronous=True,
-            ),
-        )
-        return action_result(
-            "rename_attachment",
-            context.source_url,
-            attachment_id,
-            outcome="uncertain",
-            verified=False,
-            message="The native rename returned; refresh the attachment list to verify it.",
         )

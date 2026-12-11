@@ -18,12 +18,8 @@ from all_abt_ntu.services.news.client import NewsClient
 from all_abt_ntu.services.ntulearn.services import content, files, overview
 from all_abt_ntu.services.ntulearn.services.videos import download_video
 from all_abt_ntu.services.omnibus.client import OmnibusClient
-from all_abt_ntu.services.onestop.attachments.service import AttachmentService
 from all_abt_ntu.services.onestop.client import OneStopClient
-from all_abt_ntu.services.onestop.services.cart import CartService, FavouriteService
 from all_abt_ntu.services.onestop.services.forms import FormService
-from all_abt_ntu.services.onestop.services.knowledge import KnowledgeService
-from all_abt_ntu.services.onestop.services.portal import PortalService
 from all_abt_ntu.services.stars.tools import academic
 
 ID = "0123456789abcdef0123456789abcdef"
@@ -33,10 +29,6 @@ VIDEO = {"course_id": "c1", "content_id": "c2", "destination": "video.mp4"}
 COURSE = {"course_id": "c1", "destination": "downloads"}
 NEWS = {"url": "https://www.ntu.edu.sg/news/detail/story"}
 TERM = {"course_code": "SC1003", "academic_year": 2026, "semester": 1}
-RENAME = {
-    "target": {"kind": "request", "request_id": ID},
-    "attachment_id": ID,
-}
 
 # (operation, valid arguments, argument, values that must be rejected)
 CASES = [
@@ -68,30 +60,6 @@ CASES = [
     (OneStopClient.get_knowledge_article, ARTICLE, "offset", [-1]),
     (OneStopClient.get_knowledge_article, ARTICLE, "max_chars", [0, 50001]),
     (
-        KnowledgeService.set_comment_like,
-        {**ARTICLE, "comment_id": ID},
-        "liked",
-        [None, "maybe"],
-    ),
-    (KnowledgeService.rate, ARTICLE, "rating", [0, 6, True, "5"]),
-    (KnowledgeService.set_helpful, ARTICLE, "helpful", [None, "maybe"]),
-    (KnowledgeService.set_subscription, ARTICLE, "subscribed", [None, "maybe"]),
-    (
-        KnowledgeService.set_subscription,
-        {**ARTICLE, "subscribed": True},
-        "include_knowledge_base",
-        [None, "maybe"],
-    ),
-    (KnowledgeService.set_favourite, ARTICLE, "favourite", [None, "maybe"]),
-    (CartService.save, {}, "name", ["", "x" * 101, 5]),
-    (CartService.save, {"name": "x"}, "item_ids", ["abc", [5]]),
-    (
-        FavouriteService.set_catalog_favourite,
-        {"category_id": ID, "item_id": ID},
-        "favourite",
-        [None, "maybe"],
-    ),
-    (
         FormService.search_references,
         {"draft_id": "d" * 16, "field_name": "f"},
         "query",
@@ -103,10 +71,6 @@ CASES = [
         "limit",
         [0, 101],
     ),
-    (PortalService.update_profile, {"value": "x"}, "field_name", [5]),
-    (PortalService.update_profile, {"field_name": "f"}, "value", ["x" * 10001, 5]),
-    (PortalService.set_notifications, {}, "enabled", [None, "maybe"]),
-    (AttachmentService.rename, RENAME, "file_name", ["", "x" * 201, 5]),
     (academic.get_course_indexes, TERM, "limit", [0, 51, True]),
     (academic.get_course_indexes, TERM, "offset", [-1]),
 ]

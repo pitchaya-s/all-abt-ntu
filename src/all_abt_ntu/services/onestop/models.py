@@ -246,47 +246,6 @@ class Dashboard(Snapshot):
     popular_links: list[PortalRecord]
 
 
-class CartItem(Model):
-    cart_item_id: str
-    item_id: str | None
-    title: str
-    quantity: int
-    quantity_editable: bool
-    price_label: str | None
-
-
-class SavedCart(Model):
-    cart_id: str
-    name: str
-
-
-class CartState(Snapshot):
-    items: list[CartItem]
-    saved_carts: list[SavedCart]
-    delivery_address: str | None
-    special_instructions: str | None
-    two_step_checkout: bool
-
-
-class CartCheckout(Model):
-    checkout_id: str
-    source_url: str
-    expires_at: datetime
-    items: list[CartItem]
-    delivery_address: str
-    special_instructions: str
-
-
-class AppointmentConfiguration(Model):
-    draft_id: str
-    item_id: str
-    enabled: bool
-    duration_minutes: int | None
-    future_bookable_days: int | None
-    bookable_weekdays: str | None
-    mandatory: bool
-
-
 class AppointmentSlot(Model):
     slot_id: str
     start: str
@@ -300,45 +259,11 @@ class AppointmentSlots(Model):
     draft_id: str
     date: str
     timezone: str | None
+    duration_minutes: int | None
+    future_bookable_days: int | None
+    bookable_weekdays: str | None
     slots: list[AppointmentSlot]
     retrieved_at: datetime
-
-
-class Favourite(Model):
-    favourite_id: str
-    item_id: str
-    title: str
-    pinned: bool
-
-
-class Favourites(Snapshot):
-    items: list[Favourite]
-    pinned_count: int
-    maximum_pins: int = 4
-
-
-class ProfileField(Model):
-    name: str
-    label: str
-    value: str | None
-    type: str
-    read_only: bool
-    choices: list[Choice]
-
-
-class Preference(Model):
-    name: str
-    label: str
-    value: str | None
-    enabled: bool
-    choices: list[Choice]
-
-
-class ProfileSettings(Snapshot):
-    fields: list[ProfileField]
-    preferences: list[Preference]
-    notifications_enabled: bool | None
-    can_update_picture: bool
 
 
 class PaymentServiceDetails(Snapshot):
@@ -352,37 +277,6 @@ class PaymentHandoff(Model):
     title: str
     checkout_url: str
     requires_browser_completion: Literal[True] = True
-
-
-class ArticleFeedback(Snapshot):
-    article_id: str
-    can_rate: bool
-    can_mark_helpful: bool
-    can_comment: bool
-    can_flag: bool
-    can_subscribe: bool
-    subscribed: bool
-    inherited_subscription: bool
-    can_favourite: bool
-    favourite: bool
-    send_channels: list[str]
-    reasons: list[Choice]
-
-
-class ArticleComment(Model):
-    comment_id: str
-    parent_id: str | None
-    author: str | None
-    created_on: str | None
-    text: str
-    liked: bool
-    can_delete: bool
-    attachment_ids: list[str]
-
-
-class ArticleComments(Snapshot, Pagination):
-    article_id: str
-    comments: list[ArticleComment]
 
 
 class ActivityEntry(Model):
@@ -424,12 +318,6 @@ class ArticleAttachmentTarget(Model):
     article_id: str = Field(pattern=r"^[0-9a-f]{32}$")
 
 
-class CommentAttachmentTarget(Model):
-    kind: Literal["article_comment"]
-    article_id: str = Field(pattern=r"^[0-9a-f]{32}$")
-    comment_id: str = Field(pattern=r"^[0-9a-f]{32}$")
-
-
 class DraftAttachmentTarget(Model):
     kind: Literal["draft"]
     draft_id: str = Field(min_length=16, max_length=100)
@@ -450,9 +338,6 @@ class FileDownload(Model):
 
 
 AttachmentTarget = Annotated[
-    RequestAttachmentTarget
-    | ArticleAttachmentTarget
-    | CommentAttachmentTarget
-    | DraftAttachmentTarget,
+    RequestAttachmentTarget | ArticleAttachmentTarget | DraftAttachmentTarget,
     Field(discriminator="kind"),
 ]

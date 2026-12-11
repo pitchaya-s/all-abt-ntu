@@ -163,16 +163,16 @@ nav:
               - Appointments: services/one-stop/cli/appointments.md
               - Knowledge: services/one-stop/cli/knowledge.md
               - Attachments: services/one-stop/cli/attachments.md
-              - Payments and cart: services/one-stop/cli/commerce.md
-              - Dashboard and profile: services/one-stop/cli/account.md
+              - Payments: services/one-stop/cli/commerce.md
+              - Dashboard and sign-in: services/one-stop/cli/account.md
           - MCP:
               - Overview: services/one-stop/mcp/index.md
               - Catalog and access: services/one-stop/mcp/catalog.md
               - Knowledge: services/one-stop/mcp/knowledge.md
               - Requests and drafts: services/one-stop/mcp/requests.md
-              - Dashboard and profile: services/one-stop/mcp/account.md
+              - Dashboard: services/one-stop/mcp/account.md
               - Attachments: services/one-stop/mcp/attachments.md
-              - Payments and cart: services/one-stop/mcp/commerce.md
+              - Payments: services/one-stop/mcp/commerce.md
               - Appointments: services/one-stop/mcp/appointments.md
               - Data types: services/one-stop/mcp/types.md
   - Architecture:

@@ -7,9 +7,21 @@ from dataclasses import dataclass
 from urllib.parse import parse_qs, urlsplit
 
 from ..browser import action_result, commit, evaluate
-from .knowledge import message
 from ..models import ActivityEntry, OneStopError, RequestActivity
 from ..parser import html_content, sys_id
+
+
+def message(value, maximum=20000):
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or len(value) > maximum
+        or "\0" in value
+    ):
+        raise OneStopError(
+            f"Provide nonempty text of at most {maximum} characters without NUL characters."
+        )
+    return value.strip()
 
 
 @dataclass

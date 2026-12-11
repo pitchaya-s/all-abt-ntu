@@ -36,7 +36,7 @@ async def main():
             for t in (await client.list_tools()).tools
             if t.name.startswith("onestop_")
         }
-        assert len(tools) == 59
+        assert len(tools) == 27
         for tool in tools.values():
             Draft202012Validator.check_schema(tool.input_schema)
             Draft202012Validator.check_schema(tool.output_schema)
@@ -103,25 +103,17 @@ async def main():
         )
         assert cached["cached"]
         assert (await call("onestop_auth_status"))["session_verified"]
-        for name in (
-            "get_dashboard",
-            "list_announcements",
-            "list_my_actions",
-            "list_popular_links",
-            "get_profile",
-            "get_cart",
-            "list_favourites",
-            "list_my_appointments",
-        ):
-            await call("onestop_" + name)
+        await call("onestop_get_dashboard")
+        # NTU takes about 30 seconds to build this form's page.
+        await call(
+            "onestop_get_catalog_item", item_id="8d183d97db3f48508672324d7c96192c"
+        )
         services = await call("onestop_list_payment_services", query="*Library")
         if services["records"]:
             await call(
                 "onestop_get_payment_service",
                 service_id=services["records"][0]["record_id"],
             )
-        await call("onestop_get_article_feedback", article_id=article["article_id"])
-        await call("onestop_list_article_comments", article_id=article["article_id"])
         await call(
             "onestop_list_attachments",
             target={"kind": "article", "article_id": article["article_id"]},
@@ -138,15 +130,11 @@ async def main():
             )
         finally:
             await call("onestop_discard_request_draft", draft_id=draft["draft_id"])
-        # Public native booking form; selecting a window only changes the local draft.
+        # Public native booking form; looking up slots reserves nothing.
         appointment = await call(
             "onestop_prepare_request", item_id="7d4c7ceedb68d4108672324d7c9619f5"
         )
         try:
-            await call(
-                "onestop_get_appointment_configuration",
-                draft_id=appointment["draft_id"],
-            )
             await call(
                 "onestop_search_form_references",
                 draft_id=appointment["draft_id"],
@@ -163,12 +151,7 @@ async def main():
                 draft_id=appointment["draft_id"],
                 date=day,
             )
-            if slots["slots"]:
-                await call(
-                    "onestop_select_appointment_slot",
-                    draft_id=appointment["draft_id"],
-                    slot_id=slots["slots"][0]["slot_id"],
-                )
+            assert slots["duration_minutes"]
         finally:
             await call(
                 "onestop_discard_request_draft", draft_id=appointment["draft_id"]

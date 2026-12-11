@@ -4,12 +4,12 @@
 
 One Stop commands use your signed-in student account. Run `ntu onestop --help` to browse groups, or choose the task below. Data commands offer `--json` where shown; downloads and changes require local confirmation.
 
-- [Catalog](catalog.md) — 4 commands
+- [Catalog](catalog.md) — 3 commands
 - [Requests](requests.md) — 6 commands
-- [Appointments](appointments.md) — 2 commands
-- [Knowledge](knowledge.md) — 13 commands
-- [Attachments](attachments.md) — 5 commands
-- [Payments, cart and favourites](commerce.md) — 18 commands
-- [Dashboard and profile](account.md) — 10 commands
+- [Appointments](appointments.md) — 1 command
+- [Knowledge](knowledge.md) — 2 commands
+- [Attachments](attachments.md) — 4 commands
+- [Payments](commerce.md) — 3 commands
+- [Dashboard and sign-in](account.md) — 2 commands
 
-Requests, appointment bookings and checkout run as interactive single-command workflows. Temporary form state stays in that process, so you do not need to manage draft IDs between commands.
+Requests and appointment bookings run as interactive single-command workflows. Temporary form state stays in that process, so you do not need to manage draft IDs between commands.

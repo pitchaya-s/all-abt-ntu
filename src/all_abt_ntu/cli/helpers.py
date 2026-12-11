@@ -90,9 +90,7 @@ def local_datetime(value: str | datetime | None) -> datetime | None:
 def attachment_target(value, record_id=None):
     kind, separator, identifier = value.partition(":")
     if not separator or not identifier:
-        raise typer.BadParameter(
-            "Use request:ID, article:ID, or comment:ARTICLE/COMMENT."
-        )
+        raise typer.BadParameter("Use request:ID or article:ID.")
     if kind == "request":
         return {"kind": kind, "request_id": identifier, "record_id": record_id}
     if record_id is not None:
@@ -103,12 +101,4 @@ def attachment_target(value, record_id=None):
         raise typer.BadParameter(
             "Draft attachments are managed inside the standalone request workflow."
         )
-    if kind == "comment":
-        article, slash, comment = identifier.partition("/")
-        if slash and article and comment:
-            return {
-                "kind": "article_comment",
-                "article_id": article,
-                "comment_id": comment,
-            }
-    raise typer.BadParameter("Use request:ID, article:ID, or comment:ARTICLE/COMMENT.")
+    raise typer.BadParameter("Use request:ID or article:ID.")

@@ -347,7 +347,7 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
             mcp_server.register_tools(MCPAdapter(server, Application()))
             async with Client(server) as client:
                 tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-                self.assertEqual(len(tools), 59)
+                self.assertEqual(len(tools), 27)
                 for tool in tools.values():
                     Draft202012Validator.check_schema(tool.input_schema)
                     Draft202012Validator.check_schema(tool.output_schema)

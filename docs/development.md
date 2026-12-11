@@ -77,7 +77,7 @@ src/all_abt_ntu/            The one importable package; the wheel installs nothi
     │   └── parser.py           Contact, hours, and map normalization
     ├── omnibus/                Public shuttle and LTA stops, positions, arrivals and schedules
     ├── onestop/                Local ServiceNow reads and native workflows
-    │   ├── services/           Catalog, form, ticket, cart, knowledge, and portal workflows
+    │   ├── services/           Form, ticket, appointment, and portal workflows
     │   └── attachments/        Verified attachment actions and safe local-file handling
     ├── intranet/               Student Intranet search, pages, documents and events over SharePoint
     ├── inplace/                InPlace opportunities, requirements, placements and shared documents

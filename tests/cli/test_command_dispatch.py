@@ -72,7 +72,7 @@ class CommandDispatchTests(unittest.TestCase):
             for service in SERVICES
             for entry in command_paths(root.commands[service], [service])
         ]
-        self.assertGreater(len(paths), 140)
+        self.assertGreater(len(paths), 100)
         with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
             courses_file = Path(directory) / "courses.json"
             courses_file.write_text("[]")

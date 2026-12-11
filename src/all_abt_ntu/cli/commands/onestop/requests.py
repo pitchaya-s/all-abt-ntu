@@ -201,7 +201,7 @@ def cmd_requests_apply(
                 raise typer.BadParameter("The native form is not ready for submission.")
             return invoke(
                 application.onestop_forms.submit,
-                {"draft_id": draft.draft_id, "action": "submit"},
+                {"draft_id": draft.draft_id},
                 False,
                 side_effect=True,
                 presenter=views.requests_apply,

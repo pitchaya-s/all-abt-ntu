@@ -22,21 +22,6 @@ knowledge_search = listing(
 knowledge_article = detail(
     "Article", ("number", "title", "updated_on", "text", "links")
 )
-knowledge_feedback = detail(
-    "Feedback options",
-    (
-        "can_rate",
-        "can_mark_helpful",
-        "can_comment",
-        "can_flag",
-        "can_subscribe",
-        "subscribed",
-        "can_favourite",
-        "favourite",
-        "send_channels",
-        "reasons",
-    ),
-)
 requests_list = listing(
     "Requests", "requests", ("title", "number", "state", "created_on", "request_id")
 )
@@ -45,7 +30,6 @@ attachments_list = listing(
     "attachments",
     ("file_name", "size_label", "attachment_id"),
 )
-favourites_default = listing("Favourites", "items", ("title", "pinned", "favourite_id"))
 payments_services = listing(
     "Payment services", "records", ("title", "record_id", "url")
 )
@@ -146,28 +130,12 @@ def draft_preview(console, data):
         )
 
 
-def checkout_preview(console, data):
-    table(console, "Checkout", data.get("items"), ("title", "quantity", "price_label"))
-    details(
-        console,
-        "Delivery",
-        data,
-        ("delivery_address", "special_instructions", "expires_at"),
-    )
-
-
 def appointment_preview(console, data):
     details(
         console,
         "Appointment",
         data,
-        (
-            "enabled",
-            "duration_minutes",
-            "future_bookable_days",
-            "bookable_weekdays",
-            "mandatory",
-        ),
+        ("date", "duration_minutes", "future_bookable_days", "bookable_weekdays"),
     )
 
 
@@ -181,22 +149,6 @@ def _records(console, title, rows):
         ]
         records.append({**row, "details": "\n".join(fields)})
     table(console, title, records, ("title", "details", "url"))
-
-
-def profile_default(console, data):
-    table(
-        console, "Profile", data.get("fields"), ("name", "label", "value", "read_only")
-    )
-    table(
-        console,
-        "Preferences",
-        data.get("preferences"),
-        ("name", "label", "value", "enabled"),
-    )
-    if data.get("notifications_enabled") is not None:
-        console.print(
-            "Notifications: " + ("On" if data["notifications_enabled"] else "Off")
-        )
 
 
 def requests_show(console, data):
@@ -243,98 +195,9 @@ def dashboard(console, data):
         _records(console, title, data.get(key))
 
 
-def announcements(console, data):
-    _records(console, "Announcements", data.get("records"))
-    pagination(console, data)
-
-
-def actions(console, data):
-    _records(console, "Actions", data.get("records"))
-    pagination(console, data)
-
-
-def links(console, data):
-    _records(console, "Links", data.get("records"))
-    pagination(console, data)
-
-
-def appointments_default(console, data):
-    _records(console, "Appointments", data.get("records"))
-    pagination(console, data)
-
-
-def cart_default(console, data):
-    table(
-        console,
-        "Cart",
-        data.get("items"),
-        ("title", "quantity", "price_label", "cart_item_id"),
-    )
-    table(console, "Saved carts", data.get("saved_carts"), ("name", "cart_id"))
-    details(
-        console,
-        "Delivery",
-        data,
-        ("delivery_address", "special_instructions", "two_step_checkout"),
-    )
-
-
-def cart_saved_show(console, data):
-    _records(console, "Saved cart", data.get("records"))
-    pagination(console, data)
-
-
-def knowledge_comments_default(console, data):
-    comments = data.get("comments") or []
-    if not comments:
-        console.print("Comments: No results.")
-    for comment in comments:
-        console.rule(comment.get("author") or "Comment", style="bold")
-        details(
-            console,
-            "Comment",
-            comment,
-            (
-                "comment_id",
-                "created_on",
-                "text",
-                "liked",
-                "attachment_ids",
-            ),
-        )
-    pagination(console, data)
-
-
-profile_set = action
-profile_picture = action
-profile_notifications = action
-profile_preference = action
-knowledge_comments_add = action
-knowledge_comments_delete = action
-knowledge_comments_like = action
-knowledge_rate = action
-knowledge_helpful = action
-knowledge_flag = action
-knowledge_subscribe = action
-knowledge_favourite = action
-knowledge_send_to_self = action
 requests_reply = action
 requests_action = action
 attachments_upload = action
 attachments_delete = action
-attachments_rename = action
-cart_quantity = action
-cart_remove = action
-cart_clear = action
-cart_saved_load = action
-cart_saved_replace = action
-cart_saved_delete = action
-cart_saved_create = action
-favourites_pin = action
-favourites_unpin = action
-favourites_remove = action
-favourites_clear = action
-catalog_favourite = action
 requests_apply = action
-cart_checkout = action
 appointments_book = action

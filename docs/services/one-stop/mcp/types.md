@@ -44,22 +44,6 @@ Unknown fields are not accepted.
 
 Unknown fields are not accepted.
 
-<a id="mcp-type-articlecomment"></a>
-### `ArticleComment`
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `comment_id` | `string` | Yes | — |
-| `parent_id` | `string` or `null` | Yes | — |
-| `author` | `string` or `null` | Yes | — |
-| `created_on` | `string` or `null` | Yes | — |
-| `text` | `string` | Yes | — |
-| `liked` | `boolean` | Yes | — |
-| `can_delete` | `boolean` | Yes | — |
-| `attachment_ids` | array of `string` | Yes | — |
-
-Unknown fields are not accepted.
-
 <a id="mcp-type-attachment"></a>
 ### `Attachment`
 
@@ -72,20 +56,6 @@ Unknown fields are not accepted.
 | `content_type` | `string` or `null` | Yes | — |
 | `url` | `string` | Yes | — |
 | `can_delete` | `boolean` | Yes | — |
-
-Unknown fields are not accepted.
-
-<a id="mcp-type-cartitem"></a>
-### `CartItem`
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `cart_item_id` | `string` | Yes | — |
-| `item_id` | `string` or `null` | Yes | — |
-| `title` | `string` | Yes | — |
-| `quantity` | `integer` | Yes | — |
-| `quantity_editable` | `boolean` | Yes | — |
-| `price_label` | `string` or `null` | Yes | — |
 
 Unknown fields are not accepted.
 
@@ -126,17 +96,6 @@ Unknown fields are not accepted.
 
 Unknown fields are not accepted.
 
-<a id="mcp-type-commentattachmenttarget"></a>
-### `CommentAttachmentTarget`
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `kind` | `"article_comment"` | Yes | — |
-| `article_id` | `string` | Yes | pattern: `^[0-9a-f]{32}$` |
-| `comment_id` | `string` | Yes | pattern: `^[0-9a-f]{32}$` |
-
-Unknown fields are not accepted.
-
 <a id="mcp-type-draftattachmenttarget"></a>
 ### `DraftAttachmentTarget`
 
@@ -161,18 +120,6 @@ Unknown fields are not accepted.
 | `value` | `string` or `null` | Yes | — |
 | `display_value` | `string` or `null` | Yes | — |
 | `reference` | `boolean` | Yes | — |
-
-Unknown fields are not accepted.
-
-<a id="mcp-type-favourite"></a>
-### `Favourite`
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `favourite_id` | `string` | Yes | — |
-| `item_id` | `string` | Yes | — |
-| `title` | `string` | Yes | — |
-| `pinned` | `boolean` | Yes | — |
 
 Unknown fields are not accepted.
 
@@ -251,33 +198,6 @@ Unknown fields are not accepted.
 
 Unknown fields are not accepted.
 
-<a id="mcp-type-preference"></a>
-### `Preference`
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `name` | `string` | Yes | — |
-| `label` | `string` | Yes | — |
-| `value` | `string` or `null` | Yes | — |
-| `enabled` | `boolean` | Yes | — |
-| `choices` | array of [`Choice`](#mcp-type-choice) | Yes | — |
-
-Unknown fields are not accepted.
-
-<a id="mcp-type-profilefield"></a>
-### `ProfileField`
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `name` | `string` | Yes | — |
-| `label` | `string` | Yes | — |
-| `value` | `string` or `null` | Yes | — |
-| `type` | `string` | Yes | — |
-| `read_only` | `boolean` | Yes | — |
-| `choices` | array of [`Choice`](#mcp-type-choice) | Yes | — |
-
-Unknown fields are not accepted.
-
 <a id="mcp-type-referencechoice"></a>
 ### `ReferenceChoice`
 
@@ -336,15 +256,5 @@ Unknown fields are not accepted.
 | `record_type` | `string` | Yes | — |
 | `url` | `string` | Yes | — |
 | `detail_supported` | `boolean` | Yes | — |
-
-Unknown fields are not accepted.
-
-<a id="mcp-type-savedcart"></a>
-### `SavedCart`
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `cart_id` | `string` | Yes | — |
-| `name` | `string` | Yes | — |
 
 Unknown fields are not accepted.

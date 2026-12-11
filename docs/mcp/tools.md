@@ -261,54 +261,22 @@ See the [Campus services guide](../services/campus-services/mcp/index.md) for de
 | [`onestop_get_my_request`](../services/one-stop/mcp/requests.md#onestop_get_my_request) | Visible fields, answers and stages for verified own requests/items | Yes |
 | [`onestop_get_request_draft`](../services/one-stop/mcp/requests.md#onestop_get_request_draft) | Inspect a local catalog draft's current visible fields, caller-supplied values, choices, missing requirements, native actions and any submission receipt | Yes |
 | [`onestop_search_form_references`](../services/one-stop/mcp/requests.md#onestop_search_form_references) | Search a visible reference question using its native picker and original reference qualifier | Yes |
-| [`onestop_get_dashboard`](../services/one-stop/mcp/account.md#onestop_get_dashboard) | Read your One Stop homepage announcements, actions/payment links, upcoming appointments and popular links | Yes |
-| [`onestop_list_announcements`](../services/one-stop/mcp/account.md#onestop_list_announcements) | Read One Stop announcements, summaries and links from the native announcements collection with local pagination | Yes |
-| [`onestop_list_my_actions`](../services/one-stop/mcp/account.md#onestop_list_my_actions) | Read your One Stop to-do/billing actions and their published due dates and payment links | Yes |
-| [`onestop_list_popular_links`](../services/one-stop/mcp/account.md#onestop_list_popular_links) | List links on One Stop's Popular Sites page, preserving native catalog, knowledge and external destinations | Yes |
-| [`onestop_get_profile`](../services/one-stop/mcp/account.md#onestop_get_profile) | Read your own displayed profile fields, editable flags, preferences/choices, notification setting and picture-upload capability | Yes |
+| [`onestop_get_dashboard`](../services/one-stop/mcp/account.md#onestop_get_dashboard) | Read your One Stop homepage: announcements, pending actions, upcoming appointments and popular links | Yes |
 | [`onestop_list_payment_services`](../services/one-stop/mcp/commerce.md#onestop_list_payment_services) | Search/browse services in the student's native payment directory, preserving its active/category/access filter | Yes |
 | [`onestop_get_payment_service`](../services/one-stop/mcp/commerce.md#onestop_get_payment_service) | Read a visible payment service's native fixed-amount information | Yes |
-| [`onestop_get_article_feedback`](../services/one-stop/mcp/knowledge.md#onestop_get_article_feedback) | Read native knowledge capabilities: ratings, helpfulness, comments, flags/reasons, subscription/inheritance, favourites and self-delivery channels | Yes |
-| [`onestop_list_article_comments`](../services/one-stop/mcp/knowledge.md#onestop_list_article_comments) | Read visible knowledge comments/replies, author display names, text, dates, reactions, attachment IDs and delete permissions | Yes |
 | [`onestop_get_request_activity`](../services/one-stop/mcp/requests.md#onestop_get_request_activity) | Read visible comments and attachment events on a verified own request/item, plus current reply/upload/state-action permissions | Yes |
-| [`onestop_list_attachments`](../services/one-stop/mcp/attachments.md#onestop_list_attachments) | List attachments on a verified own request/item, a readable knowledge article/comment, or an active local draft | Yes |
-| [`onestop_get_cart`](../services/one-stop/mcp/commerce.md#onestop_get_cart) | Read your native shopping cart, item quantities/prices, saved-cart IDs/names and checkout defaults | Yes |
-| [`onestop_get_saved_cart`](../services/one-stop/mcp/commerce.md#onestop_get_saved_cart) | Inspect items in a verified own saved cart before loading it | Yes |
-| [`onestop_list_favourites`](../services/one-stop/mcp/commerce.md#onestop_list_favourites) | Read your saved catalog favourites and which are pinned to the homepage | Yes |
-| [`onestop_list_my_appointments`](../services/one-stop/mcp/appointments.md#onestop_list_my_appointments) | Read your native upcoming appointment list with appointment numbers, published dates/times and locations | Yes |
-| [`onestop_get_appointment_configuration`](../services/one-stop/mcp/appointments.md#onestop_get_appointment_configuration) | Read the native appointment selector's configuration on a local catalog draft: enabled/mandatory flags, duration, booking horizon and weekdays | Yes |
-| [`onestop_get_appointment_slots`](../services/one-stop/mcp/appointments.md#onestop_get_appointment_slots) | Read available appointment windows for one day using the draft's current native location/contact/reason configuration | Yes |
+| [`onestop_list_attachments`](../services/one-stop/mcp/attachments.md#onestop_list_attachments) | List attachments on a verified own request/item, a readable knowledge article, or an active local draft | Yes |
+| [`onestop_get_appointment_slots`](../services/one-stop/mcp/appointments.md#onestop_get_appointment_slots) | Read available appointment windows and the booking rules for one day on a local draft of an appointment form | Yes |
 | [`onestop_prepare_request`](../services/one-stop/mcp/requests.md#onestop_prepare_request) | Prepare a native catalog form in a private in-memory browser tab | Yes |
 | [`onestop_update_request_draft`](../services/one-stop/mcp/requests.md#onestop_update_request_draft) | Change editable questions on an in-memory draft and rerun native change scripts | Yes |
 | [`onestop_discard_request_draft`](../services/one-stop/mcp/requests.md#onestop_discard_request_draft) | Close and discard a local draft | Yes |
-| [`onestop_prepare_cart_checkout`](../services/one-stop/mcp/commerce.md#onestop_prepare_cart_checkout) | Create a 15-minute local checkout preview with the current own cart, delivery address and instructions | Yes |
-| [`onestop_select_appointment_slot`](../services/one-stop/mcp/appointments.md#onestop_select_appointment_slot) | Select a slot from this draft's latest availability lookup using the native appointment event | Yes |
-| [`onestop_submit_request`](../services/one-stop/mcp/requests.md#onestop_submit_request) | Execute a native action on a reviewed local draft: submit a real request, add it to your cart, or save it to favourites when that button is offered | Yes |
-| [`onestop_update_profile`](../services/one-stop/mcp/account.md#onestop_update_profile) | Update one displayed editable own-profile field through its native inline editor | Yes |
-| [`onestop_update_profile_picture`](../services/one-stop/mcp/account.md#onestop_update_profile_picture) | Upload the explicitly selected local image as your own ServiceNow profile picture using the native file input | Yes |
-| [`onestop_set_notifications`](../services/one-stop/mcp/account.md#onestop_set_notifications) | Enable or disable your ServiceNow notification preference | Yes |
-| [`onestop_set_user_preference`](../services/one-stop/mcp/account.md#onestop_set_user_preference) | Set an enabled own preference returned by get_profile | Yes |
+| [`onestop_submit_request`](../services/one-stop/mcp/requests.md#onestop_submit_request) | Submit a reviewed local draft as a real One Stop request | Yes |
 | [`onestop_prepare_payment`](../services/one-stop/mcp/commerce.md#onestop_prepare_payment) | Ask One Stop to prepare a checkout link for a visible payment service | Yes |
-| [`onestop_add_article_comment`](../services/one-stop/mcp/knowledge.md#onestop_add_article_comment) | Publish plain-text feedback to a knowledge article, or reply to a visible parent comment | Yes |
-| [`onestop_delete_article_comment`](../services/one-stop/mcp/knowledge.md#onestop_delete_article_comment) | Delete a visible article comment only when the native menu permits deletion by the current user | Yes |
-| [`onestop_set_article_comment_like`](../services/one-stop/mcp/knowledge.md#onestop_set_article_comment_like) | Like or unlike a visible knowledge comment using a desired state | Yes |
-| [`onestop_rate_article`](../services/one-stop/mcp/knowledge.md#onestop_rate_article) | Submit a 1–5 star knowledge rating when the native control is enabled | Yes |
-| [`onestop_set_article_helpful`](../services/one-stop/mcp/knowledge.md#onestop_set_article_helpful) | Submit helpful/not-helpful feedback only when the article offers that native control | Yes |
-| [`onestop_flag_article`](../services/one-stop/mcp/knowledge.md#onestop_flag_article) | Flag a knowledge article with the user's explanation when the native flag control is available | Yes |
-| [`onestop_set_article_subscription`](../services/one-stop/mcp/knowledge.md#onestop_set_article_subscription) | Subscribe/unsubscribe to article updates | Yes |
-| [`onestop_set_article_favourite`](../services/one-stop/mcp/knowledge.md#onestop_set_article_favourite) | Set an article's native favourite state when its Favourite control is enabled | Yes |
-| [`onestop_send_article_to_self`](../services/one-stop/mcp/knowledge.md#onestop_send_article_to_self) | Send this article to your registered email/SMS channel using the native Send to myself action | Yes |
 | [`onestop_reply_to_request`](../services/one-stop/mcp/requests.md#onestop_reply_to_request) | Post a real additional comment to a verified own ticket/item when its current native state permits replying | Yes |
 | [`onestop_take_request_action`](../services/one-stop/mcp/requests.md#onestop_take_request_action) | Execute a state action currently offered by the native own-ticket page | Yes |
 | [`onestop_upload_attachment`](../services/one-stop/mcp/attachments.md#onestop_upload_attachment) | Upload an explicitly selected file from the configured One Stop upload directory to the verified target | Yes |
 | [`onestop_download_attachment`](../services/one-stop/mcp/attachments.md#onestop_download_attachment) | Download a listed attachment of the verified target to a new explicit absolute file path, up to 20 MB | Yes |
 | [`onestop_delete_attachment`](../services/one-stop/mcp/attachments.md#onestop_delete_attachment) | Delete an attachment only when it is listed on the verified target and native editing is allowed | Yes |
-| [`onestop_rename_attachment`](../services/one-stop/mcp/attachments.md#onestop_rename_attachment) | Rename a listed editable attachment using the native attachment service | Yes |
-| [`onestop_update_cart`](../services/one-stop/mcp/commerce.md#onestop_update_cart) | Change your native cart: set a permitted quantity, remove/clear items, append a saved cart, replace with a saved cart, or delete a saved cart | Yes |
-| [`onestop_save_cart`](../services/one-stop/mcp/commerce.md#onestop_save_cart) | Save the current cart, or selected own cart item IDs, as a new named cart using native name/selection validation | Yes |
-| [`onestop_submit_cart_checkout`](../services/one-stop/mcp/commerce.md#onestop_submit_cart_checkout) | Submit a reviewed cart checkout exactly once after checking account identity, expiry and unchanged cart contents | Yes |
-| [`onestop_update_favourite`](../services/one-stop/mcp/commerce.md#onestop_update_favourite) | Pin/unpin/remove one own saved favourite or clear all favourites | Yes |
-| [`onestop_set_catalog_favourite`](../services/one-stop/mcp/catalog.md#onestop_set_catalog_favourite) | Set a catalog item's favourite state through its category's native control | Yes |
-| [`onestop_book_appointment`](../services/one-stop/mcp/appointments.md#onestop_book_appointment) | Book an appointment by optionally selecting a verified slot and submitting the reviewed native catalog draft once | Yes |
+| [`onestop_book_appointment`](../services/one-stop/mcp/appointments.md#onestop_book_appointment) | Book an appointment by selecting a slot from get_appointment_slots and submitting the reviewed draft once | Yes |
 
 See the [One Stop @ SAC guide](../services/one-stop/mcp/index.md) for details, parameters, and limitations.

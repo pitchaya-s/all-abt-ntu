@@ -3,6 +3,7 @@
 import asyncio
 import os
 import time
+from types import SimpleNamespace
 import unittest
 from threading import Event, current_thread
 from unittest.mock import AsyncMock, Mock, patch
@@ -112,14 +113,14 @@ class SessionIdleTests(unittest.IsolatedAsyncioTestCase):
         session._idle.cancel()
         session._idle = IdleRelease(lambda: None, seconds=0.01)
         session._browser = browser = Mock()
-        session._checkouts["token"] = {"deadline": time.monotonic() + 60}
+        session._drafts["token"] = SimpleNamespace(deadline=time.monotonic() + 60)
         session._idle.touch()
         time.sleep(0.05)
         session._executor.submit(session._dispose_if_idle).result()
         self.assertIs(session._browser, browser)
-        self.assertIn("token", session._checkouts)
-        # Once the preview has expired nothing is waiting any more.
-        session._checkouts["token"]["deadline"] = time.monotonic() - 1
+        self.assertIn("token", session._drafts)
+        # Once the draft has expired nothing is waiting any more.
+        session._drafts["token"].deadline = time.monotonic() - 1
         time.sleep(0.05)
         session._executor.submit(session._dispose_if_idle).result()
         self.assertIsNone(session._browser)

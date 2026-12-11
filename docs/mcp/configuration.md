@@ -74,6 +74,6 @@ One Stop and Outlook uploads read only regular files placed directly inside that
 
 ## Browser sessions
 
-Personal services that need a browser keep a signed-in headless Chromium open between calls so later calls are fast. A browser unused for 15 minutes is closed and reopened on the next call; Outlook is closed only when its Microsoft sign-in is remembered, so it can resume without asking you to approve again. A browser stays open while something is waiting for you: an unexpired One Stop request draft or checkout preview, a prepared Outlook event, or an Outlook message with a visible Send button. Change the period with `ntu config set browser.idle_seconds 300` (60 to 86400).
+Personal services that need a browser keep a signed-in headless Chromium open between calls so later calls are fast. A browser unused for 15 minutes is closed and reopened on the next call; Outlook is closed only when its Microsoft sign-in is remembered, so it can resume without asking you to approve again. A browser stays open while something is waiting for you: an unexpired One Stop request draft, a prepared Outlook event, or an Outlook message with a visible Send button. Change the period with `ntu config set browser.idle_seconds 300` (60 to 86400).
 
 To disable NTULearn's default browser discovery, run `ntu config set ntulearn.browser_cookies false`. Set an optional `NTULEARN_SESSION_COOKIE` in the process environment only. See the [NTULearn sign-in order](../services/ntulearn/index.md#sessions).

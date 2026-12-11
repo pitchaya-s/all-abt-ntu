@@ -22,6 +22,9 @@ from .models import AuthStatus, OneStopError
 BASE = "https://ntuadminonestop.service-now.com"
 PORTAL = BASE + "/ntussp"
 SYS_ID = re.compile(r"[0-9a-f]{32}")
+# NTU builds some catalog forms slowly: the Qualifying English Test form takes
+# about 30 seconds to settle, so a 30-second limit always failed on it.
+PAGE_LOAD_MS = 60000
 LIST_PAGES = {
     ("case", "open"): "my_open_incidents",
     ("case", "closed"): "my_closed_incidents",
@@ -30,14 +33,7 @@ LIST_PAGES = {
 }
 _PAGES = {
     "__home__": set(),
-    "ntu_announcements": set(),
-    "ntu_to_do_detail": set(),
-    "ntu_popularsites": set(),
-    "ntu_appointment_list": set(),
-    "sc_favourite": set(),
     "ntu_adhoc_payment": set(),
-    "user_profile": set(),
-    "sc_cart": set(),
     "search": {"q", "t"},
     "sc_home": set(),
     "sc_category": {"sys_id"},
@@ -164,7 +160,6 @@ class OneStopSession(PinnedBrowser):
         self._login_not_before = 0.0
         self._cache = OrderedDict()
         self._drafts = {}
-        self._checkouts = {}
         self._worker_id = None
 
     def _closed_error(self):
@@ -184,11 +179,9 @@ class OneStopSession(PinnedBrowser):
         )
 
     def _pending_work(self):
-        # A prepared request or checkout still waits for the person's decision.
+        # A prepared request still waits for the person's decision.
         now = time.monotonic()
-        return any(now <= draft.deadline for draft in self._drafts.values()) or any(
-            now <= entry["deadline"] for entry in self._checkouts.values()
-        )
+        return any(now <= draft.deadline for draft in self._drafts.values())
 
     def _run(self, function, *args):
         if get_ident() == self._worker_id:
@@ -230,7 +223,6 @@ class OneStopSession(PinnedBrowser):
         self._last_verified = None
         self._cache.clear()
         self._drafts.clear()
-        self._checkouts.clear()
 
     def _credentials(self):
         try:
@@ -394,7 +386,9 @@ class OneStopSession(PinnedBrowser):
             self._login(credentials)
         for attempt in range(2):
             self._pace()
-            response = self._page.goto(url, wait_until="networkidle", timeout=30000)
+            response = self._page.goto(
+                url, wait_until="networkidle", timeout=PAGE_LOAD_MS
+            )
             if response is not None and response.status >= 400:
                 raise OneStopError(
                     f"One Stop returned HTTP {response.status}; retry later."

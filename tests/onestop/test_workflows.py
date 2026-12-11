@@ -18,7 +18,6 @@ from all_abt_ntu.services.onestop.attachments import (
     upload_file,
 )
 from all_abt_ntu.services.onestop.browser import commit
-from all_abt_ntu.services.onestop.services.cart import CartService, FavouriteService
 from all_abt_ntu.services.onestop.services.forms import (
     Draft,
     FormService,
@@ -26,7 +25,6 @@ from all_abt_ntu.services.onestop.services.forms import (
     draft_for,
     preview,
 )
-from all_abt_ntu.services.onestop.services.knowledge import KnowledgeService
 from all_abt_ntu.services.onestop.models import OneStopError
 from all_abt_ntu.services.onestop.services.portal import PortalService
 from all_abt_ntu.services.onestop.session import BASE, OneStopSession, PortalPage
@@ -42,7 +40,7 @@ class LocalSession:
     def __init__(self, page=None):
         self._page = page
         self._cache = {"old": "data"}
-        self._drafts, self._checkouts = {}, {}
+        self._drafts = {}
         self.before_write = Mock()
         self.snapshot = PortalPage(
             {
@@ -127,10 +125,9 @@ class SubmissionTests(unittest.TestCase):
             )
             self.assertTrue(result)
             s._drafts["old"] = object()
-            s._checkouts["old"] = object()
             with stored_credentials("other-account"):
                 s.status()
-            self.assertFalse(s._drafts or s._checkouts or s._verified)
+            self.assertFalse(s._drafts or s._verified)
 
     def form(self):
         page = Mock(url=BASE + "/ntussp")
@@ -259,85 +256,6 @@ class NativeWorkflowTests(unittest.TestCase):
     def calls(self):
         return self.page.evaluate("calls")
 
-    def knowledge(self):
-        self.page.evaluate("""() => {
-          const a=install('kb-article-content',{article_sys_id:'a'.repeat(32),isSubscriptionEnabled:true,
-            feedback_reasons:[{reason_id:'inaccurate',reason_desc:'Inaccurate'}]}, {showFlagArticle:true});
-          install('knowledge-article-helpful',{rating_threshold:2,actionablefeedback_helpful_enabled:true}, {showRatings:true,show_helpful:true});
-          install('knowledge-comments',{disabled:false},{isLoggedInUser:true,comments:[{
-            sys_id:'c'.repeat(32),comment_text:'<p>Visible text</p>',is_liked:false,user:{name:'Synthetic Student'},
-            children:[],attachments:[]}],getMenuItems:()=>true});
-          install('ec_favorite',{show_favorite:true,isFavorite:false,table:'kb_knowledge',sys_id:'a'.repeat(32)});
-          install('send_to_self_actions',{enableSendEmail:true,emailData:{}},{assignDataForServerCall:channel=>calls.push({channel})});
-        }""")
-        return KnowledgeService(self.session)
-
-    def test_comments_use_native_ids_escape_text_and_guard_permissions(self):
-        k = self.knowledge()
-        self.assertEqual(k.list_comments(ITEM).comments[0].text, "Visible text")
-        k.add_comment(ITEM, "<script>hello</script>\nnext", COMMENT)
-        self.assertEqual(
-            self.calls()[-1],
-            {
-                "action": "reply_comment",
-                "article_id": ITEM,
-                "parent_id": COMMENT,
-                "comment_text": "&lt;script&gt;hello&lt;/script&gt;<br>next",
-            },
-        )
-        k.set_comment_like(ITEM, COMMENT, True)
-        self.assertEqual(self.calls()[-1]["action"], "like_comment")
-        self.page.evaluate(
-            "widgets.find(s=>s.widget.id==='knowledge-comments').c.comments[0].is_liked=true"
-        )
-        count = len(self.calls())
-        self.assertEqual(k.set_comment_like(ITEM, COMMENT, True).outcome, "unchanged")
-        self.assertEqual(count, len(self.calls()))
-        self.page.evaluate(
-            "widgets.find(s=>s.widget.id==='knowledge-comments').c.getMenuItems=()=>false"
-        )
-        with self.assertRaisesRegex(OneStopError, "does not allow"):
-            k.delete_comment(ITEM, COMMENT)
-        with self.assertRaisesRegex(OneStopError, "not visible"):
-            k.add_comment(ITEM, "reply", RECORD)
-        self.assertEqual(count, len(self.calls()))
-
-    def test_article_feedback_native_actions_and_required_negative_reason(self):
-        k = self.knowledge()
-        k.rate(ITEM, 5)
-        self.assertEqual(
-            self.calls()[-1],
-            {"action": "submit_rating", "article_id": ITEM, "rating": 5},
-        )
-        with self.assertRaisesRegex(OneStopError, "reason_id"):
-            k.rate(ITEM, 1)
-        k.rate(ITEM, 1, "inaccurate", "Correction")
-        self.assertEqual(self.calls()[-1]["action"], "createFeedbackTask")
-        self.assertEqual(self.calls()[-1]["reason"], "inaccurate")
-        k.set_helpful(ITEM, True)
-        self.assertEqual(self.calls()[-1]["useful"], "useful_yes")
-        k.set_helpful(ITEM, False, "inaccurate")
-        self.assertEqual(self.calls()[-1]["feedback_action"], "useful_no")
-        k.flag(ITEM, "Incorrect directions")
-        self.assertEqual(self.calls()[-1]["action"], "saveFlagComment")
-        k.set_favourite(ITEM, True)
-        self.assertEqual(self.calls()[-1]["recordId"], ITEM)
-        k.send_to_self(ITEM, "email")
-        self.assertEqual(self.calls()[-2], {"channel": "email"})
-        self.assertEqual(self.calls()[-1]["action"], "executeSendEmail")
-
-    def test_inherited_subscription_requires_broader_explicit_scope(self):
-        k = self.knowledge()
-        self.page.evaluate(
-            "Object.assign(widgets[0].data,{isSubscribed:true,isArticleSubscribedAtKB:true,kbSysId:'b'.repeat(32),kbName:'Test KB'})"
-        )
-        with self.assertRaisesRegex(OneStopError, "whole knowledge base"):
-            k.set_subscription(ITEM, False)
-        self.assertFalse(self.calls())
-        k.set_subscription(ITEM, False, True)
-        self.assertEqual(self.calls()[0]["unsubscribeKB"], True)
-        self.assertEqual(self.calls()[0]["kbSysId"], RECORD)
-
     def form(self):
         self.page.evaluate("""() => {
           const f=install('ntu-widget-sc-cat-item-v2',{sc_cat_item:{sys_id:'a'.repeat(32),name:'Test',can_view:true,_fields:{
@@ -432,72 +350,6 @@ class NativeWorkflowTests(unittest.TestCase):
         self.assertEqual(service.submit(draft.draft_id).resource_id, RECORD)
         self.assertEqual(self.calls(), ["submit"])
 
-    def cart(self):
-        self.page.evaluate("""() => {
-          const s=install('sc-shopping-cart-v2',{cartItems:[{sys_id:'b'.repeat(32),item_id:'a'.repeat(32),name:'Example',quantity:1}],
-             cart:{delivery_address:'Original',special_instructions:''},sys_properties:{twostep:false}}, {showQuantity:()=>true});
-          s.server.get=async p=>{calls.push(p);if(p.action==='update_quantity')s.data.cartItems[0].quantity=p.quantity;return {data:s.data};};
-          s.server.update=async()=>{calls.push({action:s.data.action});return {result:{sys_id:'c'.repeat(32),number:'REQ123'}};};
-          install('sc-saved-carts',{savedCarts:[{sys_id:'c'.repeat(32),name:'Saved'}]});
-        }""")
-        return CartService(self.session)
-
-    def test_cart_membership_quantity_and_unchanged_preview_gate_checkout(self):
-        cart = self.cart()
-        with self.assertRaisesRegex(OneStopError, "not in your"):
-            cart.update("remove", ITEM)
-        self.assertFalse(self.calls())
-        self.assertTrue(cart.update("set_quantity", RECORD, 2).verified)
-        checkout = cart.prepare_checkout("New address", "Instructions")
-        cart.update("set_quantity", RECORD, 3)
-        with self.assertRaisesRegex(OneStopError, "cart changed"):
-            cart.submit_checkout(checkout.checkout_id)
-        checkout = cart.prepare_checkout()
-        result = cart.submit_checkout(checkout.checkout_id)
-        self.assertEqual(result.resource_id, COMMENT)
-        self.assertEqual(
-            cart.submit_checkout(checkout.checkout_id).outcome, "unchanged"
-        )
-        self.assertEqual(sum(c.get("action") == "checkout" for c in self.calls()), 1)
-
-    def test_checkout_failure_blocks_retry(self):
-        cart = self.cart()
-        checkout = cart.prepare_checkout()
-        self.page.evaluate(
-            "() => {widgets[0].server.update=async()=>{calls.push({action:'checkout'});throw new Error('private-detail')};}"
-        )
-        with self.assertRaisesRegex(OneStopError, "may have completed"):
-            cart.submit_checkout(checkout.checkout_id)
-        with self.assertRaisesRegex(OneStopError, "uncertain"):
-            cart.submit_checkout(checkout.checkout_id)
-        self.assertEqual(len(self.calls()), 1)
-
-    def test_post_write_refresh_failure_reports_uncertain_instead_of_retryable_read_error(
-        self,
-    ):
-        cart = self.cart()
-        current = cart.get()
-        with patch.object(
-            cart, "_get", side_effect=[current, OneStopError("retry later")]
-        ):
-            result = cart.update("set_quantity", RECORD, 2)
-        self.assertEqual(result.outcome, "uncertain")
-        self.assertIn("before repeating", result.message)
-        self.assertEqual(len(self.calls()), 1)
-
-    def test_favourite_pin_limit_and_unpin_before_delete(self):
-        self.page.evaluate(
-            "install('sc-favourite-list',{pinItemCount:4,cartItems:[{sys_id:'b'.repeat(32),item_id:'a'.repeat(32),name:'Test',pin_to_home:0}]})"
-        )
-        f = FavouriteService(self.session)
-        with self.assertRaisesRegex(OneStopError, "four home pins"):
-            f.update("pin", RECORD)
-        self.page.evaluate("widgets[0].data.cartItems[0].pin_to_home=1")
-        for action in ("remove", "clear"):
-            with self.assertRaisesRegex(OneStopError, "unpinning"):
-                f.update(action, RECORD)
-        self.assertFalse(self.calls())
-
     def test_ticket_activity_omits_work_notes_and_guards_state_actions(self):
         self.page.evaluate("""() => {
           install('ntu_ticket_conversations',{canRead:true,sys_id:'b'.repeat(32),mergedEntries:[
@@ -558,29 +410,7 @@ class NativeWorkflowTests(unittest.TestCase):
             self.calls(), [{"text": "Repeated text", "field": "comments"}] * 2
         )
 
-    def test_notification_request_uses_native_own_preference_endpoint(self):
-        self.page.evaluate("""() => {
-          install('user-profile-notification',{isLoggedInUsersProfile:true});
-          services['$http']={post:async(url,payload)=>{calls.push({url,payload});return {data:{result:true}};}};
-        }""")
-        service = PortalService(self.session)
-        info = SimpleNamespace(notifications_enabled=False, source_url=self.page.url)
-        with patch.object(service, "_get_profile", return_value=info):
-            self.assertEqual(service.set_notifications(False).outcome, "unchanged")
-            service.set_notifications(True)
-        self.assertEqual(
-            self.calls(),
-            [
-                {
-                    "url": "/api/now/v1/notification/preference/all",
-                    "payload": {"enable_notifications": True},
-                }
-            ],
-        )
-
-    def test_appointment_slots_are_bound_to_latest_lookup_and_selection_only_fills_form(
-        self,
-    ):
+    def test_appointment_slots_report_rules_and_booking_needs_the_latest_lookup(self):
         self.page.evaluate("""() => {
           const item=install('ntu-widget-sc-cat-item-v2',{sc_cat_item:{sys_id:'a'.repeat(32),name:'Book',can_view:true,_fields:{}},sys_properties:{}},
             {allowOrder:()=>true,showOrderNowButton:()=>true,showAddCartBtn:()=>false,showAddToWishlist:()=>false,showAttachments:()=>false});
@@ -610,59 +440,24 @@ class NativeWorkflowTests(unittest.TestCase):
         service = AppointmentService(self.session, forms)
         first = service.slots(d.draft_id, "2030-01-02")
         latest = service.slots(d.draft_id, "2030-01-02")
+        self.assertEqual(
+            (latest.duration_minutes, latest.future_bookable_days), (15, 14)
+        )
         with self.assertRaisesRegex(OneStopError, "latest availability"):
-            service.select(d.draft_id, first.slots[0].slot_id)
+            service.book(d.draft_id, first.slots[0].slot_id)
+        self.session.before_write.assert_not_called()
         self.assertEqual(latest.slots[0].start, "2030-01-02 09:00:00")
-        self.assertTrue(service.select(d.draft_id, latest.slots[0].slot_id).ready)
+        selected = service._select(
+            self.session, "revision", d.draft_id, latest.slots[0].slot_id
+        )
+        self.assertTrue(selected.ready)
         self.assertTrue(d.appointment_selected)
         self.assertEqual(self.calls()[-2]["action"], "appt.booking.selected.window")
         self.session.before_write.assert_not_called()
         forms.update(d.draft_id, {})
         self.assertFalse(d.slots or d.appointment_selected)
-        with self.assertRaisesRegex(OneStopError, "slot"):
-            service.book(d.draft_id)
-
-    def profile(self):
-        self.page.evaluate("""() => {
-          install('user-profile',{isLoggedInUsersProfile:true,userExists:true,sysUserID:'b'.repeat(32),liveProfileID:'c'.repeat(32)});
-          const p=install('user-preferences',{isLoggedInUsersProfile:true,userPreferences:{accessibility:{key:'glide.ui.accessibility',value:false}},
-            preferencesEnabled:{preferencesPanelEnabled:true},listProperties:{}});
-          install('user-profile-notification',{NotificationPreference:true});
-          const e=document.createElement('div');e.setAttribute('field-model','field');e.native={editableByUser:true,table:'sys_user',tableId:'b'.repeat(32),
-            fieldModel:{name:'company',label:'Company',type:'string',readonly:false,value:'Old'},
-            getGlideForm:()=>({setValue:(name,value)=>e.native.fieldModel.value=value}),
-            saveForm:()=>fetch('/api/now/v2/table/sys_user/'+e.native.tableId,{method:'PUT',body:JSON.stringify({company:e.native.fieldModel.value})})};
-          document.body.appendChild(e);
-          services.userPreferences={setPreference:async(key,value)=>{calls.push({key,value});p.data.userPreferences.accessibility.value=value;}};
-        }""")
-        return PortalService(self.session)
-
-    def test_profile_edit_uses_own_native_editor_and_enabled_preference_key(self):
-        service = self.profile()
-        self.context.route(
-            "**/api/now/v2/table/**",
-            lambda r: r.fulfill(
-                json={
-                    "result": {
-                        "company": {"value": "Updated", "display_value": "Updated"}
-                    }
-                }
-            ),
-        )
-        with self.assertRaisesRegex(OneStopError, "not editable"):
-            service.update_profile("password", "blocked")
-        self.assertTrue(service.update_profile("company", "Updated").verified)
-        self.page.evaluate(
-            "document.querySelector('[field-model]').native.tableId='d'.repeat(32)"
-        )
-        with self.assertRaisesRegex(OneStopError, "verified as yours"):
-            service.update_profile("company", "Wrong user")
-        self.assertTrue(service.set_preference("accessibility", "true").verified)
-        self.assertEqual(
-            self.calls()[-1], {"key": "glide.ui.accessibility", "value": True}
-        )
-        with self.assertRaisesRegex(OneStopError, "does not offer"):
-            service.set_preference("timezone", "UTC")
+        with self.assertRaisesRegex(OneStopError, "latest availability"):
+            service.book(d.draft_id, latest.slots[0].slot_id)
 
     def test_payment_selection_is_directory_scoped_and_checkout_is_a_handoff(self):
         self.page.evaluate("""() => {
@@ -714,7 +509,7 @@ class NativeWorkflowTests(unittest.TestCase):
 class AttachmentTests(unittest.TestCase):
     def setUp(self):
         self.session = LocalSession(Mock())
-        self.service = AttachmentService(self.session, Mock(), Mock())
+        self.service = AttachmentService(self.session, Mock())
         self.file = {"sys_id": RECORD, "file_name": "test.txt"}
         self.context = FileContext(
             self.session._page, BASE, "sc_req_item", ITEM, [self.file], True, True, 1000
@@ -764,31 +559,23 @@ class AttachmentTests(unittest.TestCase):
                 with self.assertRaises(OneStopError):
                     upload_file(str(link))
 
-    def test_delete_rename_require_target_membership_and_edit_permission(self):
+    def test_delete_requires_target_membership_and_edit_permission(self):
         with (
             patch.object(self.service, "context", return_value=self.context),
             patch(
                 "all_abt_ntu.services.onestop.attachments.service.evaluate"
             ) as native,
         ):
-            for fn in (
-                lambda: self.service.delete({}, COMMENT),
-                lambda: self.service.rename({}, COMMENT, "new.txt"),
-            ):
-                with self.assertRaisesRegex(OneStopError, "verified resource"):
-                    fn()
+            with self.assertRaisesRegex(OneStopError, "verified resource"):
+                self.service.delete({}, COMMENT)
             native.assert_not_called()
             self.context.can_delete = False
             with self.assertRaises(OneStopError):
                 self.service.delete({}, RECORD)
+            native.assert_not_called()
             self.context.can_delete = True
-            self.service.rename({}, RECORD, "renamed.txt")
-            self.assertEqual(
-                native.call_args.args[2], {"id": RECORD, "name": "renamed.txt"}
-            )
-        for name in ("../file", "file\tname", "file\x7f"):
-            with self.assertRaises(OneStopError):
-                self.service.rename({}, RECORD, name)
+            self.service.delete({}, RECORD)
+            self.assertEqual(native.call_args.args[2], RECORD)
 
     def test_download_new_file_digest_and_no_overwrite_or_unlisted_id(self):
         response = Mock(

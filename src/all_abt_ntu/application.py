@@ -203,14 +203,6 @@ class Application:
         return self._get("onestop_forms", lambda: FormService(self.onestop_session))
 
     @property
-    def onestop_knowledge(self):
-        from all_abt_ntu.services.onestop.services.knowledge import KnowledgeService
-
-        return self._get(
-            "onestop_knowledge", lambda: KnowledgeService(self.onestop_session)
-        )
-
-    @property
     def onestop_tickets(self):
         from all_abt_ntu.services.onestop.services.tickets import TicketService
 
@@ -224,9 +216,7 @@ class Application:
 
         return self._get(
             "onestop_files",
-            lambda: AttachmentService(
-                self.onestop_session, self.onestop_tickets, self.onestop_knowledge
-            ),
+            lambda: AttachmentService(self.onestop_session, self.onestop_tickets),
         )
 
     @property
@@ -234,20 +224,6 @@ class Application:
         from all_abt_ntu.services.onestop.services.portal import PortalService
 
         return self._get("onestop_portal", lambda: PortalService(self.onestop_session))
-
-    @property
-    def onestop_cart(self):
-        from all_abt_ntu.services.onestop.services.cart import CartService
-
-        return self._get("onestop_cart", lambda: CartService(self.onestop_session))
-
-    @property
-    def onestop_favourites(self):
-        from all_abt_ntu.services.onestop.services.cart import FavouriteService
-
-        return self._get(
-            "onestop_favourites", lambda: FavouriteService(self.onestop_session)
-        )
 
     @property
     def onestop_appointments(self):

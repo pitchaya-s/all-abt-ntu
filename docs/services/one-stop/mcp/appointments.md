@@ -4,62 +4,11 @@
 
 ## Appointments
 
-Appointment slots belong to a prepared draft and can change before booking. Pass a slot from the draft's current availability to the booking tool. The appointment tools cover listing, slot selection, and booking.
-
-### `onestop_list_my_appointments`
-
-Read your native upcoming appointment list with appointment numbers, published dates/times and locations. This listing exposes no cancellation/rescheduling controls; no appointment is changed.
-
-**Inputs**
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `limit` | `integer` | No | minimum: `1`; maximum: `100`; default: `20` |
-| `offset` | `integer` | No | minimum: `0`; default: `0` |
-
-**Output**
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `offset` | `integer` | Yes | minimum: `0` |
-| `available_count` | `integer` | Yes | minimum: `0` |
-| `total_count` | `integer` or `null` | Yes | minimum: `0` |
-| `complete` | `boolean` | Yes | — |
-| `next_offset` | `integer` or `null` | Yes | minimum: `0` |
-| `retrieved_at` | `string` | Yes | format: `date-time` |
-| `source_url` | `string` | Yes | — |
-| `cached` | `boolean` | Yes | — |
-| `records` | array of [`PortalRecord`](types.md#mcp-type-portalrecord) | Yes | — |
-
-Unknown fields are not accepted.
-
-### `onestop_get_appointment_configuration`
-
-Read the native appointment selector's configuration on a local catalog draft: enabled/mandatory flags, duration, booking horizon and weekdays. Use an appointment service's form_item_id to prepare the draft.
-
-**Inputs**
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `draft_id` | `string` | Yes | minimum length: `16`; maximum length: `100` |
-
-**Output**
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `draft_id` | `string` | Yes | — |
-| `item_id` | `string` | Yes | — |
-| `enabled` | `boolean` | Yes | — |
-| `duration_minutes` | `integer` or `null` | Yes | — |
-| `future_bookable_days` | `integer` or `null` | Yes | — |
-| `bookable_weekdays` | `string` or `null` | Yes | — |
-| `mandatory` | `boolean` | Yes | — |
-
-Unknown fields are not accepted.
+Prepare a draft of the appointment form with `onestop_prepare_request`, look up slots for a day, then pass one slot to the booking tool. Slots belong to the draft's latest lookup and can change before booking. Upcoming appointments appear in `onestop_get_dashboard`.
 
 ### `onestop_get_appointment_slots`
 
-Read available appointment windows for one day using the draft's current native location/contact/reason configuration. Returned slot IDs are bound to this draft's latest lookup. No time is reserved or booked; availability can change until submission.
+Read available appointment windows for one day on a local draft of an appointment form, using the draft's current location/contact/reason answers. Also reports the booking rules: slot length, how many days ahead can be booked and which weekdays (1 = Monday). Pass a slot_id to book_appointment. Slot IDs are bound to this draft's latest lookup. No time is reserved; availability can change until booking.
 
 **Inputs**
 
@@ -75,16 +24,17 @@ Read available appointment windows for one day using the draft's current native 
 | `draft_id` | `string` | Yes | — |
 | `date` | `string` | Yes | — |
 | `timezone` | `string` or `null` | Yes | — |
+| `duration_minutes` | `integer` or `null` | Yes | — |
+| `future_bookable_days` | `integer` or `null` | Yes | — |
+| `bookable_weekdays` | `string` or `null` | Yes | — |
 | `slots` | array of [`AppointmentSlot`](types.md#mcp-type-appointmentslot) | Yes | — |
 | `retrieved_at` | `string` | Yes | format: `date-time` |
 
 Unknown fields are not accepted.
 
-### `onestop_select_appointment_slot`
+### `onestop_book_appointment`
 
-Select a slot from this draft's latest availability lookup using the native appointment event. Updates the local form and validation preview only. Changing draft answers requires another availability lookup and selection.
-
-This tool changes local workflow state.
+Book an appointment: select a slot from get_appointment_slots on the prepared draft and submit the draft once. Complete all mandatory questions first. Reusing a completed draft returns its receipt. Check the portal before retrying an uncertain booking.
 
 **Inputs**
 
@@ -92,36 +42,6 @@ This tool changes local workflow state.
 | --- | --- | --- | --- |
 | `draft_id` | `string` | Yes | minimum length: `16`; maximum length: `100` |
 | `slot_id` | `string` | Yes | minimum length: `16`; maximum length: `100` |
-
-**Output**
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `draft_id` | `string` | Yes | — |
-| `item_id` | `string` | Yes | — |
-| `title` | `string` | Yes | — |
-| `source_url` | `string` | Yes | — |
-| `expires_at` | `string` | Yes | format: `date-time` |
-| `state` | `"prepared"`, `"submitting"`, `"submitted"`, `"uncertain"` | Yes | — |
-| `ready` | `boolean` | Yes | — |
-| `missing_fields` | array of `string` | Yes | — |
-| `invalid_fields` | array of `string` | Yes | — |
-| `fields` | array of [`DraftField`](types.md#mcp-type-draftfield) | Yes | — |
-| `available_actions` | array of `string` | Yes | — |
-| `receipt_id` | `string` or `null` | No | default: `null` |
-
-Unknown fields are not accepted.
-
-### `onestop_book_appointment`
-
-Book an appointment by optionally selecting a verified slot and submitting the prepared native catalog draft once. Complete all mandatory questions first. Reusing a completed draft returns its receipt. Check the portal before retrying an uncertain booking.
-
-**Inputs**
-
-| Field | Type | Required | Details |
-| --- | --- | --- | --- |
-| `draft_id` | `string` | Yes | minimum length: `16`; maximum length: `100` |
-| `slot_id` | `string` or `null` | No | default: `null`; minimum length: `16`; maximum length: `100` |
 
 **Output**
 

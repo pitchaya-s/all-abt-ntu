@@ -235,14 +235,13 @@ Unknown fields are not accepted.
 
 ### `onestop_submit_request`
 
-Use a prepared local draft to submit a request, add it to your cart, or save it to favourites when the native form offers the action. The tool validates the form and makes one submission attempt. Reusing a completed draft returns its receipt. Check the portal before repeating an uncertain submission.
+Submit a prepared local draft as a real One Stop request. Uses native form validation and one submission attempt. Reusing a completed draft returns its receipt. An uncertain result must be checked in the portal before another submission.
 
 **Inputs**
 
 | Field | Type | Required | Details |
 | --- | --- | --- | --- |
 | `draft_id` | `string` | Yes | minimum length: `16`; maximum length: `100` |
-| `action` | `"submit"`, `"add_to_cart"`, `"save_favourite"` | No | default: `"submit"` |
 
 **Output**
 

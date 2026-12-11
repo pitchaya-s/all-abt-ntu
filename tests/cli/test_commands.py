@@ -82,11 +82,11 @@ class UnifiedCLITests(unittest.TestCase):
         self.assertIn("Setting name", config.output)
 
     def test_default_group_reports_unknown_commands_without_internal_names(self):
-        result = self.runner.invoke(self.app, ["onestop", "cart", "apply"])
+        result = self.runner.invoke(self.app, ["library", "facilities", "apply"])
         self.assertEqual(result.exit_code, 2)
         self.assertIn("No such command 'apply'", result.output)
         self.assertNotIn("__default__", result.output)
-        result = self.runner.invoke(self.app, ["onestop", "cart", "--unknown"])
+        result = self.runner.invoke(self.app, ["library", "facilities", "--unknown"])
         self.assertEqual(result.exit_code, 2)
         self.assertIn("No such option", result.output)
         self.assertNotIn("__default__", result.output)
@@ -581,30 +581,24 @@ class UnifiedCLITests(unittest.TestCase):
         self.assertIn("replaces the complete saved plan", result.stderr)
         self.assertEqual(dispatch.call_args.args[1]["courses"][0]["index"], "12345")
 
-    def test_typed_attachments_and_fixed_cart_actions(self):
+    def test_typed_attachment_targets(self):
         with patch("all_abt_ntu.cli.commands.onestop.attachments.invoke") as dispatch:
+            result = self.runner.invoke(
+                self.app, ["onestop", "attachments", "list", "article:article-id"]
+            )
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertEqual(
+                dispatch.call_args.args[1]["target"],
+                {"kind": "article", "article_id": "article-id"},
+            )
+            dispatch.reset_mock()
             result = self.runner.invoke(
                 self.app,
                 ["onestop", "attachments", "list", "comment:article-id/comment-id"],
             )
-        self.assertEqual(result.exit_code, 0, result.output)
-        self.assertEqual(
-            dispatch.call_args.args[1]["target"],
-            {
-                "kind": "article_comment",
-                "article_id": "article-id",
-                "comment_id": "comment-id",
-            },
-        )
-        with patch("all_abt_ntu.cli.commands.onestop.cart.invoke") as dispatch:
-            result = self.runner.invoke(
-                self.app, ["onestop", "cart", "quantity", "item-id", "3"]
-            )
-        self.assertEqual(result.exit_code, 0, result.output)
-        self.assertEqual(
-            dispatch.call_args.args[1],
-            {"item_id": "item-id", "quantity": 3, "action": "set_quantity"},
-        )
+        self.assertEqual(result.exit_code, 2)
+        self.assertIn("request:ID or article:ID", result.output)
+        dispatch.assert_not_called()
 
     def test_cli_loads_service_settings_independently_of_mcp_policy(self):
         current = load_config()
@@ -807,27 +801,12 @@ class UnifiedCLITests(unittest.TestCase):
         self.assertIn("Example", output.getvalue())
         self.assertNotIn("internal-", output.getvalue())
 
-    def test_checkout_and_booking_workflows(self):
+    def test_booking_workflow(self):
         from all_abt_ntu.cli.commands.onestop.appointments import cmd_appointments_book
-        from all_abt_ntu.cli.commands.onestop.cart import cmd_cart_checkout
-        from all_abt_ntu.services.onestop.services.cart import CartService
         from all_abt_ntu.services.onestop.services.appointments import (
             AppointmentService,
         )
 
-        preview = SimpleNamespace(checkout_id="checkout")
-        with (
-            patch("all_abt_ntu.cli.session.session_scope", return_value=nullcontext()),
-            patch(
-                "all_abt_ntu.cli.commands.onestop.cart.invoke",
-                side_effect=[preview, {"ok": True}],
-            ) as invoke,
-        ):
-            self.assertEqual(cmd_cart_checkout(), {"ok": True})
-        self.assertEqual(
-            [call.args[0].__func__ for call in invoke.call_args_list],
-            [CartService.prepare_checkout, CartService.submit_checkout],
-        )
         draft = SimpleNamespace(
             draft_id="draft",
             missing_fields=["appointment"],
@@ -835,13 +814,12 @@ class UnifiedCLITests(unittest.TestCase):
             fields=[],
             ready=False,
         )
-        config = SimpleNamespace(enabled=True)
         slots = SimpleNamespace(slots=[SimpleNamespace(slot_id="slot", label="10:00")])
         with (
             patch("all_abt_ntu.cli.session.session_scope", return_value=nullcontext()),
             patch(
                 "all_abt_ntu.cli.commands.onestop.appointments.invoke",
-                side_effect=[draft, config, slots, {"ok": True}],
+                side_effect=[draft, slots, {"ok": True}],
             ) as invoke,
             patch("typer.prompt", side_effect=["2026-11-15", 1]),
             patch("typer.confirm", return_value=False),

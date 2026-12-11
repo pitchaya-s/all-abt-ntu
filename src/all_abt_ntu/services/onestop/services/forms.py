@@ -1,7 +1,6 @@
 """In-memory native catalog drafts and single-attempt submission."""
 
 from typing import Annotated
-from typing import Literal
 from pydantic import Field
 from ..models import ActionResult, ID, Limit, Token
 
@@ -23,7 +22,7 @@ from ..models import (
     RequestDraft,
 )
 from ..parser import sys_id
-from ..session import BASE, page_url
+from ..session import BASE, PAGE_LOAD_MS, page_url
 
 
 CATALOG_WIDGET = "ntu-widget-sc-cat-item-v2"
@@ -122,8 +121,6 @@ def preview(draft):
          (!appointment.isAppointmentMandatoryFilled()||!args.appointment_selected)) missing.push('appointment');
       const actions=[];
       if(s.c.allowOrder() && s.c.showOrderNowButton()) actions.push('submit');
-      if(s.data.sys_properties.cartEnabled && s.c.showAddCartBtn()) actions.push('add_to_cart');
-      if(s.c.showAddToWishlist()) actions.push('save_favourite');
       if(s.c.showAttachments()) actions.push('upload_attachment');
       return {title:i.name,fields:output,missing,invalid,actions,fingerprint:await fingerprint(answers)};
     """,
@@ -235,7 +232,7 @@ class FormService:
             page.goto(
                 page_url("sc_cat_item", {"sys_id": item_id}),
                 wait_until="networkidle",
-                timeout=30000,
+                timeout=PAGE_LOAD_MS,
             )
             page.wait_for_function(
                 "typeof angular!=='undefined' && [...document.querySelectorAll('[form-model][mandatory]')].some(e=>{const s=angular.element(e).isolateScope();return s?.formModel?.sys_id&&s.getGlideForm?.();})",
@@ -308,17 +305,11 @@ class FormService:
             message="The local draft was discarded. Previously uploaded server attachments follow ServiceNow's retention policy.",
         )
 
-    def submit(
-        self,
-        draft_id: Token,
-        action: Literal["submit", "add_to_cart", "save_favourite"] = "submit",
-    ) -> ActionResult:
-        "Execute a native action on a prepared local draft: submit a real request, add it to your cart, or save it to favourites when that button is offered. Uses native form validation and one submission attempt. Reusing a completed draft returns its receipt. An uncertain result must be checked in the portal before another submission."
-        if action not in {"submit", "add_to_cart", "save_favourite"}:
-            raise OneStopError("Unsupported request draft action.")
-        return self.session.workflow(self._submit, draft_id, action)
+    def submit(self, draft_id: Token) -> ActionResult:
+        "Submit a prepared local draft as a real One Stop request. Uses native form validation and one submission attempt. Reusing a completed draft returns its receipt. An uncertain result must be checked in the portal before another submission."
+        return self.session.workflow(self._submit, draft_id)
 
-    def _submit(self, session, revision, draft_id, action):
+    def _submit(self, session, revision, draft_id):
         draft = draft_for(session, revision, draft_id, editable=False)
         if draft.state == "submitted" and draft.receipt:
             return draft.receipt.model_copy(update={"outcome": "unchanged"})
@@ -333,23 +324,19 @@ class FormService:
         ):
             draft.preview, draft.form_fingerprint = reviewed_info, reviewed_fingerprint
             raise OneStopError(DRAFT_CHANGED)
-        if action not in info.available_actions:
+        if "submit" not in info.available_actions:
             raise OneStopError(
-                "The native portal does not offer this action for this form."
+                "The native portal does not offer submission for this form."
             )
-        if action != "save_favourite" and not info.ready:
+        if not info.ready:
             return action_result(
-                action,
+                "submit",
                 info.source_url,
                 draft_id,
                 outcome="requires_user_action",
                 message="Complete the draft's missing or invalid questions before submitting.",
             )
-        expected = {
-            "submit": ("submit_producer", "order_now"),
-            "add_to_cart": ("add_to_cart",),
-            "save_favourite": ("add_to_wishlist",),
-        }[action]
+        expected = ("submit_producer", "order_now")
         attempts = []
 
         def matches(request):
@@ -385,15 +372,13 @@ class FormService:
                           const answers=currentAnswers();
                           if(await fingerprint(answers)!==args.fingerprint ||
                              currentAnswers()!==answers) return false;
-                          const methods={submit:'triggerOnSubmit',add_to_cart:'triggerAddToCart',save_favourite:'addToWishlist'};
-                          s[methods[args.action]]();
+                          s.triggerOnSubmit();
                           return true;
                         """,
                             {
                                 "item_id": draft.item_id,
                                 "layout": LAYOUT_TYPES,
                                 "fingerprint": draft.form_fingerprint,
-                                "action": action,
                             },
                             asynchronous=True,
                         )
@@ -404,7 +389,7 @@ class FormService:
                 except TimeoutError:
                     draft.state = "uncertain" if attempts else "prepared"
                     return action_result(
-                        action,
+                        "submit",
                         info.source_url,
                         draft_id,
                         outcome="uncertain" if attempts else "requires_user_action",
@@ -415,7 +400,7 @@ class FormService:
                 if response.status not in {200, 201} or len(response.body()) > 1000000:
                     draft.state = "uncertain"
                     return action_result(
-                        action,
+                        "submit",
                         info.source_url,
                         draft_id,
                         outcome="uncertain",
@@ -423,22 +408,12 @@ class FormService:
                     )
                 data = response.json().get("result", {})
                 resource_id = data.get("sys_id") or data.get("request_id")
-                if not resource_id and action != "submit":
-                    items = data.get("items") or []
-                    resource_id = next(
-                        (
-                            i.get("cart_item_id")
-                            for i in items
-                            if i.get("catalog_item_id") == draft.item_id
-                        ),
-                        None,
-                    )
                 if not isinstance(resource_id, str) or not re.fullmatch(
                     r"[0-9a-f]{32}", resource_id
                 ):
                     draft.state = "uncertain"
                     return action_result(
-                        action,
+                        "submit",
                         info.source_url,
                         draft_id,
                         outcome="uncertain",
@@ -456,7 +431,7 @@ class FormService:
                     else []
                 )
                 draft.receipt = action_result(
-                    action,
+                    "submit",
                     info.source_url,
                     resource_id,
                     outcome="completed",

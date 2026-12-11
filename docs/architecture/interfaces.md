@@ -18,7 +18,7 @@ The CLI closes connections when the command finishes. A local MCP server can reu
 
 ## Temporary workflow state
 
-One Stop forms, appointment slots and checkout previews can contain process-local state. MCP clients can use the related tools while the same server process remains alive. The CLI instead provides standalone interactive commands for request applications, appointment bookings and cart checkout, keeping preparation and submission within one invocation. Temporary IDs should not be assumed to survive a restart.
+One Stop forms and appointment slots can contain process-local state. MCP clients can use the related tools while the same server process remains alive. The CLI instead provides standalone interactive commands for request applications and appointment bookings, keeping preparation and submission within one invocation. Temporary IDs should not be assumed to survive a restart.
 
 ## Configuration
 

@@ -2,7 +2,7 @@
 
 from typing import Annotated
 from pydantic import Field
-from ..models import ActionResult, Limit, Offset, RequestDraft, Token
+from ..models import ActionResult, Token
 
 from datetime import datetime, timezone
 import secrets
@@ -10,80 +10,39 @@ import secrets
 from ..browser import evaluate
 from .forms import draft_for, preview
 from ..models import (
-    AppointmentConfiguration,
     AppointmentSlot,
     AppointmentSlots,
     OneStopError,
-    PortalRecords,
 )
-from ..parser import pagination
-from .portal import record
 
 
 class AppointmentService:
     def __init__(self, session, forms):
         self.session, self.forms = session, forms
 
-    def list(self, limit: Limit = 20, offset: Offset = 0) -> PortalRecords:
-        "Read your native upcoming appointment list with appointment numbers, published dates/times and locations. This listing exposes no cancellation/rescheduling controls; no appointment is changed."
-        return self.session.workflow(self._list, limit, offset)
-
-    def _list(self, session, revision, limit, offset):
-        page = session.read("ntu_appointment_list", refresh=True)
-        raw = evaluate(
-            session._page,
-            r"""
-          const s=scope('ntu-upcoming-appointments');return {count:s.data.count,max:s.data.maxCount,
-            items:(s.data.app||[]).map(a=>pick(a,['sys_id','number','newstartwindow','location']))};
-        """,
-        )
-        records = [
-            record(
-                a.get("sys_id"),
-                a.get("number") or "Appointment",
-                start=a.get("newstartwindow"),
-                location=a.get("location"),
-            )
-            for a in raw["items"]
-        ]
-        capped = raw["count"] >= raw["max"]
-        return PortalRecords(
-            **page.metadata(),
-            **pagination(
-                len(records),
-                None if capped else raw["count"],
-                not capped and len(records) == raw["count"],
-                offset,
-                limit,
-            ),
-            records=records[offset : offset + limit],
-        )
-
-    def configuration(self, draft_id: Token) -> AppointmentConfiguration:
-        "Read the native appointment selector's configuration on a local catalog draft: enabled/mandatory flags, duration, booking horizon and weekdays. Use an appointment service's form_item_id to prepare the draft."
-        return self.session.workflow(self._configuration, draft_id)
-
-    def _configuration(self, session, revision, draft_id):
-        draft = draft_for(session, revision, draft_id)
+    def _rules(self, draft):
+        """Read the booking rules of the draft's enabled appointment selector."""
         data = evaluate(
             draft.page,
             r"""
           const s=scopes.find(s=>s.widget.id==='sn-appointment-booking-select');
-          if(!s)return {enabled:false,mandatory:false};
+          if(!s)return {enabled:false};
           const d=s.c.data.config?.service_config||{};
-          return {enabled:s.c.isConfigValid===true,mandatory:!!s.c.isAppointmentMandatory,
+          return {enabled:s.c.isConfigValid===true,
             duration:d.appointment_duration,days:d.future_bookable_max_days,weekdays:d.bookable_days};
         """,
         )
-        return AppointmentConfiguration(
-            draft_id=draft_id,
-            item_id=draft.item_id,
-            enabled=data["enabled"],
-            mandatory=data["mandatory"],
-            duration_minutes=int(data["duration"]) if data.get("duration") else None,
-            future_bookable_days=int(data["days"]) if data.get("days") else None,
-            bookable_weekdays=str(data["weekdays"]) if data.get("weekdays") else None,
-        )
+        if not data["enabled"]:
+            raise OneStopError(
+                "This draft does not contain an enabled native appointment selector."
+            )
+        return {
+            "duration_minutes": int(data["duration"]) if data.get("duration") else None,
+            "future_bookable_days": int(data["days"]) if data.get("days") else None,
+            "bookable_weekdays": str(data["weekdays"])
+            if data.get("weekdays")
+            else None,
+        }
 
     def _calendar(self, draft):
         exists = draft.page.locator("sn-app-booking-availibility").count()
@@ -102,7 +61,7 @@ class AppointmentService:
         draft_id: Token,
         date: Annotated[str, Field(pattern="^\\d{4}-\\d{2}-\\d{2}$")],
     ) -> AppointmentSlots:
-        "Read available appointment windows for one day using the draft's current native location/contact/reason configuration. Returned slot IDs are bound to this draft's latest lookup. No time is reserved or booked; availability can change until submission."
+        "Read available appointment windows for one day on a local draft of an appointment form, using the draft's current location/contact/reason answers. Also reports the booking rules: slot length, how many days ahead can be booked and which weekdays (1 = Monday). Pass a slot_id to book_appointment. Slot IDs are bound to this draft's latest lookup. No time is reserved; availability can change until booking."
         try:
             if datetime.strptime(date, "%Y-%m-%d").date().isoformat() != date:
                 raise ValueError
@@ -112,10 +71,7 @@ class AppointmentService:
 
     def _slots(self, session, revision, draft_id, day):
         draft = draft_for(session, revision, draft_id)
-        if not self._configuration(session, revision, draft_id).enabled:
-            raise OneStopError(
-                "This draft does not contain an enabled native appointment selector."
-            )
+        rules = self._rules(draft)
         self._calendar(draft)
         result = evaluate(
             draft.page,
@@ -163,13 +119,10 @@ class AppointmentService:
             draft_id=draft_id,
             date=day,
             timezone=result.get("timezone"),
+            **rules,
             slots=slots,
             retrieved_at=datetime.now(timezone.utc),
         )
-
-    def select(self, draft_id: Token, slot_id: Token) -> RequestDraft:
-        "Select a slot from this draft's latest availability lookup using the native appointment event. Updates the local form and validation preview only. Changing draft answers requires another availability lookup and selection."
-        return self.session.workflow(self._select, draft_id, slot_id)
 
     def _select(self, session, revision, draft_id, slot_id):
         draft = draft_for(session, revision, draft_id)
@@ -199,18 +152,13 @@ class AppointmentService:
         draft.appointment_selected = True
         return preview(draft)
 
-    def book(self, draft_id: Token, slot_id: Token | None = None) -> ActionResult:
-        "Book an appointment by optionally selecting a verified slot and submitting the prepared native catalog draft once. Complete all mandatory questions first. Reusing a completed draft returns its receipt. Check the portal before retrying an uncertain booking."
+    def book(self, draft_id: Token, slot_id: Token) -> ActionResult:
+        "Book an appointment: select a slot from get_appointment_slots on the prepared draft and submit the draft once. Complete all mandatory questions first. Reusing a completed draft returns its receipt. Check the portal before retrying an uncertain booking."
         return self.session.workflow(self._book, draft_id, slot_id)
 
     def _book(self, session, revision, draft_id, slot_id):
         draft = draft_for(session, revision, draft_id, editable=False)
         if draft.state == "submitted" and draft.receipt:
             return draft.receipt.model_copy(update={"outcome": "unchanged"})
-        if slot_id:
-            self._select(session, revision, draft_id, slot_id)
-        if not draft.appointment_selected:
-            raise OneStopError(
-                "Select a verified appointment slot on this draft first."
-            )
-        return self.forms._submit(session, revision, draft_id, "submit")
+        self._select(session, revision, draft_id, slot_id)
+        return self.forms._submit(session, revision, draft_id)
