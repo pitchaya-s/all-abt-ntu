@@ -267,6 +267,7 @@ One Stop request applications and appointment bookings run as standalone interac
 | [`ntu library search`](../services/library/cli/index.md#cmd-library-search) | Search NTU OneSearch for books, articles, journals and other catalogue resources. |
 | [`ntu library record`](../services/library/cli/index.md#cmd-library-record) | Read a OneSearch record's bibliographic metadata, descriptions, subjects, identifiers and published access links. |
 | [`ntu library availability`](../services/library/cli/index.md#cmd-library-availability) | Read published physical holdings with library, location, call number and status, plus institutional full-text service links and access notes. |
+| [`ntu library exam-papers`](../services/library/cli/index.md#cmd-library-exam-papers) | Search, read and download Past Year Exam Papers with Microsoft sign-in. |
 | [`ntu library facilities schedule`](../services/library/cli/index.md#cmd-library-facilities-schedule) | Read a day's LibFacilities room/seat time grid, room description and source status classes. |
 | [`ntu library facilities list`](../services/library/cli/index.md#cmd-library-facilities-list) | List NTU Library facility categories, library/floor maps and closure notices. |
 | [`ntu library map availability`](../services/library/cli/index.md#cmd-library-map-availability) | Read seat/room booking statuses for a library map at date YYYY-MM-DD and time HH:MM in Singapore. |

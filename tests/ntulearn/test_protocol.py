@@ -50,6 +50,7 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
                     "microsoft_auth_start",
                     "microsoft_auth_logout",
                     "intranet_download_file",
+                    "library_download_exam_paper",
                     "inplace_get_opportunity",
                     "inplace_read_file",
                     "inplace_download_file",

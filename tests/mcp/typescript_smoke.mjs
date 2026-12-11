@@ -183,7 +183,7 @@ for (const [folder, prefixName, count, calls] of [
     ["faculty_search", { interest_id: "11111111-1111-4111-8111-111111111111" }],
     ["faculty_list_interests", { query: "intelligence" }],
   ]],
-  ["library", "library_", 6, [
+  ["library", "library_", 9, [
     ["library_search", { query: "algorithms" }],
     ["library_get_record", { record_id: "almaExample001" }],
     ["library_get_record", { record_id: "cdi_example_article", context: "PC" }],
@@ -191,6 +191,8 @@ for (const [folder, prefixName, count, calls] of [
     ["library_list_facilities", {}],
     ["library_get_map_availability", { map_slug: "abcdef123456", date: "2026-10-24", time: "14:00" }],
     ["library_get_facility_schedule", { date: "2026-10-24", space_id: 100 }],
+    ["library_search_exam_papers", { course_code: "AC1104", semester: 2 }],
+    ["library_read_exam_paper", { paper_id: 21, max_pages: 1 }],
   ]],
 ]) {
   const directory = await mkdtemp(join(tmpdir(), "ntu-" + folder + "-client-"));

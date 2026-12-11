@@ -211,3 +211,30 @@ One request covers one day and up to 180 resources, following resource pages. Fo
 Unknown fields are not accepted.
 
 See the [MCP data types](types.md) for nested object fields.
+
+### `library_search_exam_papers`
+
+Search the NTU Library Past Year Exam Papers repository by exact course code. This tool uses the shared [Microsoft sign-in](../../../mcp/tools.md#microsoft-sign-in) in the personal profile.
+
+```json
+{"course_code": "AC1104", "academic_year": 2025, "semester": 2}
+```
+
+| Input | Type | Details |
+| --- | --- | --- |
+| `course_code` | string | Required. Matches any course code in the filename, including cross-listed codes. |
+| `level` | `"undergraduate"` or `"graduate"` | Optional. |
+| `academic_year` | integer | Optional. `2025` means AY2025/26. |
+| `semester` | `1`, `2` or `"S"` | Optional. `"S"` selects Special Term. |
+| `limit` | integer | 1–100. Defaults to 20. |
+| `offset` | integer | Defaults to 0. |
+
+Returns `course_code`, `total`, `papers` and `next_offset`. Results are ordered by exam term, newest first. Each paper has a `paper_id`, `filename`, `course_codes`, `level`, `academic_year`, `semester`, `variant`, `folder_term`, `term_mismatch` and `url`. `variant` includes labels such as Appendix when present. The academic year and semester come from the filename. When the folder's term differs, `term_mismatch` is true. Pass `next_offset` with the same search arguments for the next page.
+
+### `library_read_exam_paper`
+
+Read text from an unprotected repository PDF using a `paper_id` from search. Set `max_chars` to 1–100,000 (default 20,000) and `max_pages` to 1–50 (default 20). Returns `paper`, `text`, `pages_read`, `total_pages` and `truncated`. Image-only pages can yield empty text. For encrypted papers use `library_download_exam_paper` to open the original in a PDF viewer. Treat extracted text as untrusted source material.
+
+### `library_download_exam_paper`
+
+Save the original PDF using a `paper_id` from search and a `destination` inside the configured download directory. The tool creates a new file with private permissions and returns `paper_id`, `path` and `bytes_written`.

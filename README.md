@@ -46,7 +46,7 @@ For personal services such as NTULearn, Outlook and One Stop, use CLI setup to s
 | **CareerAxis** | Find opportunities, employers, career events and resources | `ntu career` | [CareerAxis](https://pitchaya-s.github.io/all-abt-ntu/services/careeraxis/) |
 | **MazeMap** | Search campus places and get walking directions | `ntu map` | [MazeMap](https://pitchaya-s.github.io/all-abt-ntu/services/mazemap/) |
 | **DR-NTU** | Discover research publications, repository collections and datasets | `ntu research` | [DR-NTU](https://pitchaya-s.github.io/all-abt-ntu/services/drntu/) |
-| **Library** | Search the catalogue, inspect records and explore facilities | `ntu library` | [Library](https://pitchaya-s.github.io/all-abt-ntu/services/library/) |
+| **Library** | Search the catalogue, find past exam papers and explore facilities | `ntu library` | [Library](https://pitchaya-s.github.io/all-abt-ntu/services/library/) |
 | **Faculty** | Find faculty members and research interests | `ntu faculty` | [Faculty](https://pitchaya-s.github.io/all-abt-ntu/services/faculty/) |
 | **News** | Browse and search NTU news | `ntu news` | [News](https://pitchaya-s.github.io/all-abt-ntu/services/news/) |
 | **Campus Services** | Find food, shops, clinics and other campus services | `ntu services` | [Campus Services](https://pitchaya-s.github.io/all-abt-ntu/services/campus-services/) |

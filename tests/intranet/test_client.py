@@ -65,13 +65,13 @@ class ClientTestCase(unittest.IsolatedAsyncioTestCase):
     def client(self, handler):
         site = Site(handler)
         patcher = patch(
-            "all_abt_ntu.services.intranet.transport.httpx.AsyncClient",
+            "all_abt_ntu.shared.microsoft.sharepoint.AsyncClient",
             lambda **kwargs: REAL(transport=httpx.MockTransport(site), **kwargs),
         )
         patcher.start()
         self.addCleanup(patcher.stop)
         sleep = patch(
-            "all_abt_ntu.services.intranet.transport.asyncio.sleep", AsyncMock()
+            "all_abt_ntu.shared.microsoft.sharepoint.asyncio.sleep", AsyncMock()
         )
         sleep.start()
         self.addCleanup(sleep.stop)

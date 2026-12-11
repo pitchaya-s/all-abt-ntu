@@ -52,6 +52,15 @@ _ORIGINAL_FAMILIES = frozenset(
 # Sign-in tools are not chosen on their own. They are on while a service that
 # signs in through them has a tool on.
 SIGN_IN_FAMILIES = {"microsoft": frozenset({"inplace", "intranet", "outlook"})}
+SIGN_IN_TOOLS = {
+    "microsoft": frozenset(
+        {
+            "library_search_exam_papers",
+            "library_read_exam_paper",
+            "library_download_exam_paper",
+        }
+    )
+}
 
 
 def family_of(name: str) -> str:
@@ -59,9 +68,12 @@ def family_of(name: str) -> str:
 
 
 def sign_in_note(family: str) -> str:
-    *others, last = [
+    dependents = [
         FAMILY_LABELS.get(name, name) for name in sorted(SIGN_IN_FAMILIES[family])
     ]
+    if family == "microsoft":
+        dependents.append("Library exam paper")
+    *others, last = dependents
     services = f"{', '.join(others)} or {last}" if others else last
     return f"{FAMILY_LABELS.get(family, family)} tools are on whenever any {services} tool is on."
 
@@ -181,7 +193,11 @@ def effective_disabled(config: dict, profile: str, registered=None) -> set[str]:
         members = {name for name in names if family_of(name) == family}
         # Saved choices never apply to them; tools.write still does.
         disabled -= members - writes
-        if all(name in disabled for name in names if family_of(name) in services):
+        if all(
+            name in disabled
+            for name in names
+            if family_of(name) in services or name in SIGN_IN_TOOLS.get(family, ())
+        ):
             disabled |= members
     return disabled
 

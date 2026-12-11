@@ -56,11 +56,11 @@ See the [NTULearn guide](../services/ntulearn/mcp/index.md) for details, paramet
 
 | Tool | Purpose | Credentials |
 | --- | --- | --- |
-| `microsoft_auth_start` | Open Microsoft sign-in through Outlook, which the Student Intranet and InPlace reuse. When Microsoft asks for Authenticator approval, return the prompt and number to show the user. Accepts optional `remember` (default `false`) | Yes |
+| `microsoft_auth_start` | Open the shared Microsoft sign-in for Outlook, the Student Intranet, InPlace and Library exam papers. Return the prompt and number when Microsoft asks for Authenticator approval. Accepts optional `remember` (default `false`) | Yes |
 | `microsoft_auth_status` | Report the local sign-in state, any pending approval prompt, and whether an account has a saved profile | Yes |
 | `microsoft_auth_logout` | Remove the saved Microsoft profile | Yes |
 
-These tools are not chosen separately: they are on whenever any Student Intranet, InPlace or Outlook tool is on, and off when every one of them is off. With `tools.write` set to `false`, only `microsoft_auth_status` stays on. A response can contain `state`, `method`, `approval_number`, `prompt`, `next_step`, `remembered`, and an `error` message. `remembered` describes the saved profile. Microsoft can require a fresh sign-in before that profile can be used again.
+These tools turn on when you enable a Student Intranet, InPlace, Outlook or Library exam paper tool. With `tools.write` set to `false`, only `microsoft_auth_status` stays on. A response can contain `state`, `method`, `approval_number`, `prompt`, `next_step`, `remembered`, and an `error` message. `remembered` describes the saved profile. Microsoft can require a fresh sign-in before that profile can be used again.
 
 When the state is `approval_required`, the client shows the user `prompt`, which includes the number to enter in Microsoft Authenticator when Microsoft displays one. `next_step` tells the AI client to show the prompt and end its turn, because many clients display nothing while tools are still being called. The sign-in keeps waiting for three minutes from when the prompt appears. After the user says they approved, the client calls `microsoft_auth_status`, which waits up to 20 seconds for the sign-in to finish and then reports the result. The number is useful only together with the user's phone. Other verification methods, such as a code or CAPTCHA, cannot be completed through MCP and are reported with their `method` and an `error`.
 
@@ -204,6 +204,9 @@ See the [DR-NTU guide](../services/drntu/mcp/index.md) for details, parameters, 
 | [`library_list_facilities`](../services/library/mcp/index.md#library_list_facilities) | Library facilities, floor maps, and closure notices | No |
 | [`library_get_map_availability`](../services/library/mcp/index.md#library_get_map_availability) | Seat and room statuses at a Singapore date and time | No |
 | [`library_get_facility_schedule`](../services/library/mcp/index.md#library_get_facility_schedule) | Daily room and seat time grids and facility descriptions | Yes |
+| [`library_search_exam_papers`](../services/library/mcp/index.md#library_search_exam_papers) | Find past exam papers and appendices by course code and term | Yes |
+| [`library_read_exam_paper`](../services/library/mcp/index.md#library_read_exam_paper) | Read text from an exam paper PDF | Yes |
+| [`library_download_exam_paper`](../services/library/mcp/index.md#library_download_exam_paper) | Save an exam paper PDF to a new local file | Yes |
 
 See the [Library guide](../services/library/mcp/index.md) for details, parameters, and limitations.
 

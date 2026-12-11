@@ -38,6 +38,20 @@ record = detail(
 map_availability = listing(
     "Facility availability", "spaces", ("name", "status", "space_id")
 )
+exam_papers = listing(
+    "Past Year Exam Papers",
+    "papers",
+    ("paper_id", "filename", "level", "folder_term", "term_mismatch"),
+)
+exam_paper_download = detail("Saved exam paper", ("path", "bytes_written"))
+
+
+def exam_paper_text(console, data):
+    console.print(data["paper"]["filename"])
+    console.print(f"Read {data['pages_read']} of {data['total_pages']} pages.")
+    console.print(data["text"] or "The selected pages have no extractable text.")
+    if data["truncated"]:
+        console.print("The text was limited by the requested page or character count.")
 
 
 def availability(console, data):

@@ -565,13 +565,18 @@ class ToolConfigTests(unittest.TestCase):
         # Choices that earlier versions saved for sign-in tools no longer apply.
         self.seed(
             "personal",
-            {"microsoft_auth_logout"},
+            {
+                "microsoft_auth_logout",
+                "library_search_exam_papers",
+                "library_read_exam_paper",
+                "library_download_exam_paper",
+            },
             enabled={"outlook_auth_start", "microsoft_auth_status"},
         )
         listing = self.call("tools", "list")
         self.assertNotIn("microsoft (", listing)
         self.assertIn(
-            "Microsoft sign-in tools are on whenever any InPlace, Student Intranet or Outlook tool is on.",
+            "Microsoft sign-in tools are on whenever any InPlace, Student Intranet, Outlook or Library exam paper tool is on.",
             listing,
         )
         self.assertEqual(states(), dict.fromkeys(sign_in, True))
@@ -594,6 +599,21 @@ class ToolConfigTests(unittest.TestCase):
                 "microsoft_auth_logout": False,
             },
         )
+
+    def test_microsoft_sign_in_follows_exam_papers_and_skips_one_search(self):
+        names = ("library_search", "library_search_exam_papers", "microsoft_auth_start")
+        self.seed("personal", {"library_search_exam_papers"})
+        with patch(
+            "all_abt_ntu.cli.tools.commands.registered_tools",
+            side_effect=catalogue(lambda profile: names),
+        ):
+            listing = self.call("tools", "list", "--all")
+            self.assertIn("[x] library_search", listing)
+            self.assertIn("[ ] microsoft_auth_start", listing)
+            self.call("tools", "enable", "library_search_exam_papers")
+            self.assertIn(
+                "[x] microsoft_auth_start", self.call("tools", "list", "--all")
+            )
 
     def test_explicitly_enabling_personal_family_includes_its_actions(self):
         with patch(

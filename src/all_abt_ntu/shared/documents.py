@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from importlib.util import find_spec
 from pathlib import Path
 from xml.etree import ElementTree
@@ -14,6 +15,13 @@ from .errors import OperationError
 
 class DocumentError(OperationError):
     """A document that cannot be read, with a message safe to show."""
+
+
+class _EncryptedPDF(ValueError):
+    """An encrypted PDF detected inside the extractor worker."""
+
+
+_ENCRYPTED_PDF_EXIT = 2
 
 
 TEXT_EXTENSIONS = {
@@ -49,7 +57,7 @@ def _extract(path, max_chars, max_pages):
 
         reader = PdfReader(path)
         if reader.is_encrypted:
-            raise ValueError("Encrypted documents are not supported.")
+            raise _EncryptedPDF
         total_pages = len(reader.pages)
         parts = []
         size = 0
@@ -169,13 +177,27 @@ def extract(path, max_chars=20000, max_pages=20):
             ],
             capture_output=True,
             timeout=30,
-            check=True,
         )
+        if result.returncode == _ENCRYPTED_PDF_EXIT:
+            raise DocumentError(
+                "This PDF is encrypted. Download the original file and open it in a PDF viewer."
+            )
+        result.check_returncode()
         return json.loads(result.stdout)
     except (subprocess.SubprocessError, ValueError):
         raise DocumentError(
             "The document could not be extracted within the format, memory, or 30-second time limit. Download it to read locally."
         ) from None
+
+
+def extract_bytes(body: bytes, extension: str, max_chars: int, max_pages: int):
+    """Stage an in-memory response privately for the document worker."""
+    if extension not in SUPPORTED_EXTENSIONS:
+        raise DocumentError("The file type is unsupported for inline reading.")
+    with tempfile.TemporaryDirectory() as directory:
+        source = Path(directory) / ("document" + extension)
+        source.write_bytes(body)
+        return extract(source, max_chars, max_pages)
 
 
 if __name__ == "__main__":
@@ -189,5 +211,7 @@ if __name__ == "__main__":
         print(
             json.dumps(_extract(Path(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])))
         )
+    except _EncryptedPDF:
+        sys.exit(_ENCRYPTED_PDF_EXIT)
     except Exception:
         sys.exit(1)

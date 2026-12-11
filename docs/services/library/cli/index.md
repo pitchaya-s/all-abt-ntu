@@ -19,11 +19,27 @@ Choose a command for its arguments, examples and result fields. Use `ntu library
 | [`ntu library search`](index.md#cmd-library-search) | Search NTU OneSearch for books, articles, journals and other catalogue resources. |
 | [`ntu library record`](index.md#cmd-library-record) | Read a OneSearch record's bibliographic metadata, descriptions, subjects, identifiers and published access links. |
 | [`ntu library availability`](index.md#cmd-library-availability) | Read published physical holdings with library, location, call number and status, plus institutional full-text service links and access notes. |
+| [`ntu library exam-papers`](index.md#cmd-library-exam-papers) | Search, read and download Past Year Exam Papers with Microsoft sign-in. |
 | [`ntu library facilities schedule`](index.md#cmd-library-facilities-schedule) | Read a day's LibFacilities room/seat time grid, room description and source status classes. |
 | [`ntu library facilities list`](index.md#cmd-library-facilities-list) | List NTU Library facility categories, library/floor maps and closure notices. |
 | [`ntu library map availability`](index.md#cmd-library-map-availability) | Read seat/room booking statuses for a library map at date YYYY-MM-DD and time HH:MM in Singapore. |
 
 ## Command details
+
+<a id="cmd-library-exam-papers"></a>
+### `ntu library exam-papers`
+
+Sign in once with `ntu auth microsoft login`, then search by exact course code. Copy a `paper_id` from the result into the read or download command.
+
+```sh
+ntu library exam-papers search AC1104 --academic-year 2025 --semester 2
+ntu library exam-papers read PAPER_ID --max-pages 3
+ntu library exam-papers download PAPER_ID paper.pdf
+```
+
+Search accepts `--level undergraduate` or `--level graduate`. The first year of AY2025/26 is `2025`, and `--semester S` selects Special Term. Use `--limit` and `--offset` to page through matches, and `--json` for structured results. Read accepts `--max-chars` and `--max-pages`. Download confirms the action and creates a new file at the destination you specify.
+
+See the [MCP reference](../mcp/index.md#library_search_exam_papers) for result fields.
 
 <a id="cmd-library-search"></a>
 ### `ntu library search`

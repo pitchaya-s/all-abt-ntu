@@ -39,7 +39,7 @@ The intranet's **AI Summary**, **My Bookmarks** and **My Favourite E-Services** 
 
 ## Code layout
 
-`IntranetClient` provides every operation for the CLI and the personal MCP. It is built from `transport.py` (cookies, requests, retries, the site list), `reading.py` (pages, documents, downloads) and `events.py`. `scope.py` holds the address rules, `parser.py` turns SharePoint responses and page bodies into the models in `models.py`, and `OutlookSession.site_cookies` hands over the cookies. `Application` owns the client.
+`IntranetClient` provides every operation for the CLI and the personal MCP. `transport.py` handles intranet search and subsite discovery over the shared SharePoint transport in `shared/microsoft/sharepoint.py`. `reading.py` reads pages and documents, and `events.py` reads calendars. `scope.py` holds the address rules, `parser.py` normalizes responses, and `Application` owns the client.
 
 ## Tests
 

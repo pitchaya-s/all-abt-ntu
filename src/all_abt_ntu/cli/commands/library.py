@@ -10,7 +10,8 @@ from ..services import invoke
 from ..renderers import library as views
 
 app = typer.Typer(
-    no_args_is_help=True, help="Search library resources and explore facilities."
+    no_args_is_help=True,
+    help="Search library resources, find exam papers, and explore facilities.",
 )
 g_facilities = group(default=True)
 app.add_typer(
@@ -18,6 +19,12 @@ app.add_typer(
 )
 g_map = group(default=False)
 app.add_typer(g_map, name="map", help="Check public facility map availability.")
+g_exam_papers = group(default=False)
+app.add_typer(
+    g_exam_papers,
+    name="exam-papers",
+    help="Find and open past exam papers with Microsoft sign-in.",
+)
 
 
 @app.command("search")
@@ -206,3 +213,87 @@ def cmd_facilities_schedule(
 
 
 g_facilities.command("list")(cmd_facilities_default)
+
+
+@g_exam_papers.command("search")
+def cmd_exam_papers_search(
+    course_code: Annotated[
+        str, typer.Argument(help="Exact course code, such as AC1104.")
+    ],
+    level: Annotated[
+        Optional[Literal["undergraduate", "graduate"]],
+        typer.Option(help="Limit matches to this programme level."),
+    ] = None,
+    academic_year: Annotated[
+        Optional[int],
+        typer.Option("--academic-year", "-y", help="First year of the academic year."),
+    ] = None,
+    semester: Annotated[
+        Optional[Literal[1, 2, "S"]],
+        typer.Option("--semester", "-s", help="Semester 1, 2, or special term S."),
+    ] = None,
+    limit: int = typer.Option(20, "--limit", "-l", help="Maximum number of results."),
+    offset: int = typer.Option(0, "--offset", help="Number of results to skip."),
+    json_output: bool = typer.Option(
+        False, "--json", "-j", help="Write JSON to stdout."
+    ),
+):
+    """Find past NTU exam papers and appendices by exact course code."""
+    with application_scope() as application:
+        return invoke(
+            application.library_exam_papers.search,
+            {
+                "course_code": course_code,
+                "level": level,
+                "academic_year": academic_year,
+                "semester": semester,
+                "limit": limit,
+                "offset": offset,
+            },
+            json_output,
+            presenter=views.exam_papers,
+        )
+
+
+@g_exam_papers.command("read")
+def cmd_exam_paper_read(
+    paper_id: Annotated[
+        int, typer.Argument(help="Paper ID returned by exam-papers search.")
+    ],
+    max_chars: Annotated[
+        int, typer.Option(help="Maximum characters of PDF text.")
+    ] = 20000,
+    max_pages: Annotated[int, typer.Option(help="Maximum PDF pages to read.")] = 20,
+    json_output: bool = typer.Option(
+        False, "--json", "-j", help="Write JSON to stdout."
+    ),
+):
+    """Read text from a past exam paper PDF."""
+    with application_scope() as application:
+        return invoke(
+            application.library_exam_papers.read,
+            {"paper_id": paper_id, "max_chars": max_chars, "max_pages": max_pages},
+            json_output,
+            presenter=views.exam_paper_text,
+        )
+
+
+@g_exam_papers.command("download")
+def cmd_exam_paper_download(
+    paper_id: Annotated[
+        int, typer.Argument(help="Paper ID returned by exam-papers search.")
+    ],
+    destination: Annotated[str, typer.Argument(help="A new local file path.")],
+    json_output: bool = typer.Option(
+        False, "--json", "-j", help="Write JSON to stdout."
+    ),
+):
+    """Save a past exam paper PDF to a new local file."""
+    with application_scope() as application:
+        return invoke(
+            application.library_exam_papers.download,
+            {"paper_id": paper_id, "destination": destination},
+            json_output,
+            side_effect=True,
+            presenter=views.exam_paper_download,
+        )

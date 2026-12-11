@@ -5,14 +5,16 @@ from __future__ import annotations
 import re
 from urllib.parse import quote, unquote, urlsplit
 
+from all_abt_ntu.shared.microsoft.sharepoint import HOST as HOST, odata_path
+
 from .models import IntranetError
 
-HOST = "entuedu.sharepoint.com"
 SITE_PATH = "/sites/Student"
 # A call that names a path outside these roots is refused. The same search over
 # the whole tenant also returns files outside the intranet, so every result is
 # checked against them too.
 ROOTS = (SITE_PATH,)
+literal = odata_path
 _SHARING = re.compile(r"^/:[a-z]:/[a-z](?=/)", re.I)
 _CONTROL = re.compile(r"[\x00-\x1f\x7f\\]")
 
@@ -67,16 +69,6 @@ def server_path(value: str, *, relative_to: str = SITE_PATH) -> str:
         )
     # Use the canonical spelling of the root so one site has one name.
     return SITE_PATH + normal[len(SITE_PATH) :]
-
-
-def literal(path: str) -> str:
-    """Encode a server-relative path for a quoted string in a REST function call."""
-    return quote(path.replace("'", "''"), safe="/()-_.~!,")
-
-
-def literal_web(path: str) -> str:
-    """Encode a web path for the address of a request."""
-    return quote(path, safe="/()-_.~!,")
 
 
 def absolute(path: str) -> str:

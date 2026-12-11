@@ -6,9 +6,10 @@ import asyncio
 import re
 from datetime import date
 from typing import TYPE_CHECKING, Annotated
-from urllib.parse import parse_qs, urlsplit
 
 from pydantic import Field
+
+from all_abt_ntu.shared.microsoft.sharepoint import SKIP_TOKEN, next_skip_token
 
 from . import parser, scope
 from .arguments import DateText, Kind, SiteName
@@ -28,8 +29,6 @@ from .reading import Reading
 
 if TYPE_CHECKING:
     from all_abt_ntu.services.outlook.browser.session import OutlookSession
-
-_CURSOR = re.compile(r"[A-Za-z0-9=&_.:%+\-]{1,400}")
 
 
 def _words(query: str) -> str:
@@ -245,7 +244,7 @@ class IntranetClient(Events, Reading):
                 f"substringof('{scope.odata_string(title_contains)}',Title)"
             )
         if cursor:
-            if not _CURSOR.fullmatch(cursor):
+            if not SKIP_TOKEN.fullmatch(cursor):
                 raise IntranetError(
                     "cursor must be a next_cursor value from an earlier call."
                 )
@@ -254,7 +253,7 @@ class IntranetClient(Events, Reading):
             web, f"web/GetList('{scope.literal(web + '/SitePages')}')/items", params
         )
         pages = [entry for entry in map(parser.page_entry, data["value"]) if entry]
-        token = parse_next(data.get("odata.nextLink"))
+        token = next_skip_token(data.get("odata.nextLink"))
         return PageList(site=scope.absolute(web), pages=pages, next_cursor=token)
 
     async def list_documents(
@@ -287,10 +286,3 @@ class IntranetClient(Events, Reading):
             total=total,
             truncated=total > limit,
         )
-
-
-def parse_next(link: str | None) -> str | None:
-    if not link:
-        return None
-    token = parse_qs(urlsplit(link).query).get("$skiptoken", [None])[0]
-    return token if token and _CURSOR.fullmatch(token) else None

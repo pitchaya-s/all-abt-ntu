@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import asyncio
-import tempfile
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Annotated
 
 from pydantic import Field
 
-from all_abt_ntu.shared.documents import SUPPORTED_EXTENSIONS, DocumentError, extract
+from all_abt_ntu.shared.documents import (
+    SUPPORTED_EXTENSIONS,
+    DocumentError,
+    extract_bytes,
+)
 from all_abt_ntu.shared.local_files import download_path
+from all_abt_ntu.shared.microsoft.sharepoint import MAX_FILE_BYTES as _MAX_FILE
 from all_abt_ntu.shared.private_files import private_opener
 
 from . import parser, scope
@@ -21,7 +25,7 @@ from .models import (
     IntranetError,
     PageContent,
 )
-from .transport import _MAX_FILE, SharePoint
+from .transport import SharePoint
 
 
 class Reading(SharePoint):
@@ -68,7 +72,9 @@ class Reading(SharePoint):
             raise IntranetError("That is a page or a folder, not a file.")
         web = await self._web_of(path)
         body = await self._get(
-            f"https://{scope.HOST}{scope.literal_web(web)}/_api/web/GetFileByServerRelativeUrl('{scope.literal(path)}')/$value",
+            self._api_url(
+                web, f"web/GetFileByServerRelativeUrl('{scope.literal(path)}')/$value"
+            ),
             limit=limit,
         )
         return name, body
@@ -97,15 +103,14 @@ class Reading(SharePoint):
                 "Reading PDFs needs the personal extra. Install 'all-abt-ntu[cli,personal]', or 'all-abt-ntu[mcp,personal]' for the MCP server."
             )
         name, body = await self._file(url, _MAX_FILE)
-        with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / ("document" + suffix)
-            source.write_bytes(body)
-            try:
-                result = await asyncio.to_thread(extract, source, max_chars, max_pages)
-            except DocumentError:
-                raise IntranetError(
-                    "The document could not be read within the format and time limits. Save it with intranet_download_file."
-                ) from None
+        try:
+            result = await asyncio.to_thread(
+                extract_bytes, body, suffix, max_chars, max_pages
+            )
+        except DocumentError:
+            raise IntranetError(
+                "The document could not be read within the format and time limits. Save it with intranet_download_file."
+            ) from None
         return DocumentText(
             url=scope.absolute(scope.server_path(url)),
             name=name,

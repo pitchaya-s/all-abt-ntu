@@ -101,6 +101,17 @@ class Application:
         )
 
     @property
+    def library_exam_papers(self):
+        from all_abt_ntu.services.library.exam_papers import ExamPapersClient
+
+        return self._get(
+            "library_exam_papers",
+            lambda: ExamPapersClient(self.outlook_session),
+            ExamPapersClient.close,
+            asynchronous=True,
+        )
+
+    @property
     def research(self):
         from all_abt_ntu.services.drntu.rest.client import RepositoryClient
 
