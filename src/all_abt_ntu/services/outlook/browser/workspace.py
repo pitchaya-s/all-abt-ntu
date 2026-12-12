@@ -10,9 +10,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from all_abt_ntu.shared.local_files import download_path, read_upload, upload_directory
+import anyio
+
+from all_abt_ntu.shared.local_files import (
+    download_path,
+    open_download,
+    read_upload,
+    upload_directory,
+)
 from all_abt_ntu.shared.microsoft.login import _https_host
-from all_abt_ntu.shared.private_files import private_opener
 
 from ..models import OutlookAction, OutlookArea, OutlookWorkspace
 from .controls import wait_visible
@@ -197,22 +203,19 @@ async def save_download(
     async with page.expect_download(timeout=20_000) as downloaded:
         await control.click(timeout=8000)
     download = await downloaded.value
-    created = False
     try:
         if filename is not None and download.suggested_filename != filename:
             raise OutlookError(
                 "Outlook offered a different file than the requested attachment."
             )
         source = await download.path()
-        with (
-            source.open("rb") as contents,
-            open(destination, "xb", opener=private_opener) as output,
-        ):
-            created = True
-            shutil.copyfileobj(contents, output)
+
+        def copy() -> None:
+            with source.open("rb") as contents, open_download(destination) as output:
+                shutil.copyfileobj(contents, output)
+
+        await anyio.to_thread.run_sync(copy)
     except OSError:
-        if created:
-            destination.unlink(missing_ok=True)
         raise OutlookError(
             "Outlook could not save the download to the chosen path."
         ) from None

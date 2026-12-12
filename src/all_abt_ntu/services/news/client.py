@@ -1,24 +1,21 @@
 import re
+from typing import Annotated, Literal
 from urllib.parse import urlencode
 from uuid import UUID
 
+from pydantic import Field
+
 from all_abt_ntu.public_http_client import PublicHTTPClient
-from all_abt_ntu.shared.sitefinity import form_options, query_text
+from all_abt_ntu.shared.sitefinity import FilterID, Query, form_options, query_text
 
 from . import parser
-from .models import Categories, NewsError
+from .models import Article, Categories, NewsError, SearchResults
 
 DIRECTORY = "https://www.ntu.edu.sg/news/"
 API = DIRECTORY + "GetStories/"
 ARTICLE_URL = (
     r"https://www\.ntu\.edu\.sg/news/detail/[A-Za-z0-9][A-Za-z0-9_.-]{0,499}/?"
 )
-
-
-from typing import Annotated
-from typing import Literal
-from pydantic import Field
-from .models import Article, SearchResults
 
 
 class NewsClient:
@@ -45,14 +42,8 @@ class NewsClient:
 
     def search(
         self,
-        query: Annotated[str, Field(max_length=200)] = "",
-        category_id: Annotated[
-            str,
-            Field(
-                pattern="^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-            ),
-        ]
-        | None = None,
+        query: Query = "",
+        category_id: FilterID | None = None,
         sort: Literal["latest", "oldest"] = "latest",
         page: Annotated[int, Field(ge=1, le=10000, strict=True)] = 1,
         refresh: bool = False,

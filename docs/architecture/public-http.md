@@ -1,6 +1,8 @@
 # Public HTTP reads
 
-Faculty, news, campus services, OneSearch, MazeMap, and DR-NTU use `all_abt_ntu/public_http_client.py` for pooled public HTTPS reads. Each service keeps a five-minute response cache bounded to 64 entries and 16 MB, reuses connections, limits concurrent requests, and spaces request starts. The client follows only HTTPS redirects to that service's allowlisted hosts, rejects cookies, bounds responses to 8 MB, and makes at most one retry for transient network errors, HTTP 429, or selected 5xx responses. It honors short `Retry-After` delays and returns an error rather than retrying before a longer delay.
+Faculty, news, campus services, OneSearch, MazeMap, and DR-NTU use `all_abt_ntu/public_http_client.py` for pooled public HTTPS reads. Each service keeps a five-minute response cache bounded to 64 entries and 16 MB, reuses connections, limits concurrent requests, and spaces request starts. The client follows HTTPS redirects to the service's allowed hosts, rejects cookies, and requests uncompressed responses to enforce the 8 MB body limit. It retries once at most for transient network errors, HTTP 429, or selected 5xx responses. A `Retry-After` outside the retry budget ends the lookup with an error.
+
+The pool opens on the first upstream request. Campus service searches also reuse parsed pages when the response bytes match. The HTTP response cache determines freshness and handles refresh requests.
 
 Set these variables before starting the server to tune the public-read scheduler:
 

@@ -1,38 +1,17 @@
+from typing import Annotated
 from urllib.parse import urlencode
 from uuid import UUID
 
+from pydantic import Field
+
 from all_abt_ntu.public_http_client import PublicHTTPClient
+from all_abt_ntu.shared.sitefinity import FilterID, Query, query_text
 
 from . import parser
-from .models import FacultyError, Interests
+from .models import FacultyError, Interests, SearchResults
 
 DIRECTORY = "https://www.ntu.edu.sg/research/faculty-directory/"
 API = DIRECTORY + "GetAcademicProfiles/"
-
-
-def query_text(value):
-    if (
-        not isinstance(value, str)
-        or len(value) > 200
-        or any(ord(c) < 32 or ord(c) == 127 for c in value)
-    ):
-        raise FacultyError(
-            "query must be at most 200 characters without control characters; omit it to browse."
-        )
-    return value.strip()
-
-
-from typing import Annotated
-from pydantic import Field
-from .models import SearchResults
-
-Query = Annotated[str, Field(max_length=200)]
-InterestID = Annotated[
-    str,
-    Field(
-        pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-    ),
-]
 
 
 class FacultyClient:
@@ -55,7 +34,7 @@ class FacultyClient:
         refresh: bool = False,
     ) -> Interests:
         "List current faculty research-interest labels and filter IDs from NTU's directory form. Optional query matches labels by case-insensitive substring. Follow next_offset for remaining labels, then pass one interest_id to faculty_search."
-        query = query_text(query).casefold()
+        query = query_text(query, error=FacultyError).casefold()
         options, snapshot = self._interests(refresh)
         options = [item for item in options if query in item.name.casefold()]
         end = offset + limit
@@ -84,12 +63,12 @@ class FacultyClient:
     def search(
         self,
         query: Query = "",
-        interest_id: InterestID | None = None,
+        interest_id: FilterID | None = None,
         page: Annotated[int, Field(ge=1, le=10000, strict=True)] = 1,
         refresh: bool = False,
     ) -> SearchResults:
         "Search NTU's public faculty directory by name, optionally filtered by one research interest. Omit query to browse. Copy interest_id from faculty_list_interests. Returns names, schools, public emails, appointments, interests, abbreviated biographies and profile links. Pages start at 1, with up to ten profiles; follow next_page."
-        query = query_text(query)
+        query = query_text(query, error=FacultyError)
         if interest_id is not None:
             try:
                 interest_id = str(UUID(interest_id))

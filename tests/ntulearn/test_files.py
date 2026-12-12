@@ -61,6 +61,10 @@ class FileTests(unittest.IsolatedAsyncioTestCase):
             stream = DecodedStreamObject()
             stream.set_data(b"BT /F1 12 Tf 10 100 Td (Example PDF) Tj ET")
             page[NameObject("/Contents")] = stream
+            writer.write(pdf)
+            exact = extract(pdf, max_chars=len("Example PDF"))
+            self.assertEqual(exact["text"], "Example PDF")
+            self.assertFalse(exact["truncated"])
             writer.add_blank_page(200, 200)
             writer.write(pdf)
             result = extract(pdf, max_pages=1)

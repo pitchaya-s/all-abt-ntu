@@ -2,10 +2,21 @@
 
 from html.parser import HTMLParser
 import json
+from typing import Annotated
 from urllib.parse import urljoin, urlsplit
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+from .errors import InvalidInput, OperationError
+
+Query = Annotated[str, Field(max_length=200)]
+FilterID = Annotated[
+    str,
+    Field(
+        pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    ),
+]
 
 
 class FilterOption(BaseModel):
@@ -36,7 +47,11 @@ def lines(value):
         return None
     parser = Text()
     parser.feed(value)
-    return [" ".join(line.split()) for line in "".join(parser.parts).splitlines() if line.strip()]
+    return [
+        " ".join(line.split())
+        for line in "".join(parser.parts).splitlines()
+        if line.strip()
+    ]
 
 
 def text(value):
@@ -44,9 +59,13 @@ def text(value):
     return " ".join(parts) if parts else None
 
 
-def query_text(value):
-    if not isinstance(value, str) or len(value) > 200 or any(ord(c) < 32 or ord(c) == 127 for c in value):
-        raise ValueError("query must contain at most 200 characters without control characters.")
+def query_text(value: str, *, error: type[OperationError] = InvalidInput) -> str:
+    if (
+        not isinstance(value, str)
+        or len(value) > 200
+        or any(ord(c) < 32 or ord(c) == 127 for c in value)
+    ):
+        raise error("Use at most 200 search characters without control characters.")
     return value.strip()
 
 
@@ -55,22 +74,34 @@ def link(value):
         return None
     url = urljoin("https://www.ntu.edu.sg/", value)
     parsed = urlsplit(url)
-    if (parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password
-            or parsed.port not in (None, 80, 443)):
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.port not in (None, 80, 443)
+    ):
         raise ValueError("Unsupported website link.")
     return url
 
 
 def page_data(body, page, page_size):
     data = json.loads(body)
-    if (not isinstance(data, dict) or not isinstance(data.get("items"), list)
-            or type(data.get("totalItems")) is not int or data["totalItems"] < 0
-            or type(data.get("totalPages")) is not int or data["totalPages"] < 0):
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get("items"), list)
+        or type(data.get("totalItems")) is not int
+        or data["totalItems"] < 0
+        or type(data.get("totalPages")) is not int
+        or data["totalPages"] < 0
+    ):
         raise ValueError("Unexpected website listing envelope.")
     total = data["totalItems"]
-    if (data["totalPages"] != (total + page_size - 1) // page_size
-            or len(data["items"]) != min(page_size, max(0, total - (page - 1) * page_size))
-            or any(not isinstance(item, dict) for item in data["items"])):
+    if (
+        data["totalPages"] != (total + page_size - 1) // page_size
+        or len(data["items"]) != min(page_size, max(0, total - (page - 1) * page_size))
+        or any(not isinstance(item, dict) for item in data["items"])
+    ):
         raise ValueError("Inconsistent website pagination.")
     return data
 
@@ -85,7 +116,11 @@ class FormOptions(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
-        if tag == "input" and attrs.get("name") == self.field and attrs.get("value") != "all":
+        if (
+            tag == "input"
+            and attrs.get("name") == self.field
+            and attrs.get("value") != "all"
+        ):
             self.inputs[attrs["id"]] = str(UUID(attrs["value"]))
         elif tag == "label" and attrs.get("for") in self.inputs:
             self.label = (self.inputs[attrs["for"]], [])
@@ -99,7 +134,11 @@ class FormOptions(HTMLParser):
             identifier, parts = self.label
             self.label = None
             name = " ".join("".join(parts).split())
-            if not name or identifier in self.options and self.options[identifier].name != name:
+            if (
+                not name
+                or identifier in self.options
+                and self.options[identifier].name != name
+            ):
                 raise ValueError("Missing or conflicting website filter labels.")
             self.options[identifier] = FilterOption(id=identifier, name=name)
 
@@ -108,7 +147,11 @@ def form_options(body, field):
     html = body.decode("utf-8")
     parser = FormOptions(field)
     parser.feed(html)
-    if (not parser.options or set(parser.inputs.values()) != parser.options.keys()
-            or parser.label is not None or "</html>" not in html.lower()):
+    if (
+        not parser.options
+        or set(parser.inputs.values()) != parser.options.keys()
+        or parser.label is not None
+        or "</html>" not in html.lower()
+    ):
         raise ValueError("Incomplete website filter form.")
     return sorted(parser.options.values(), key=lambda item: item.name.casefold())

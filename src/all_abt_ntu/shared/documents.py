@@ -59,7 +59,7 @@ def _extract(path, max_chars, max_pages):
         if reader.is_encrypted:
             raise _EncryptedPDF
         total_pages = len(reader.pages)
-        parts = []
+        parts: list[str] = []
         size = 0
         pages_read = 0
         for page in reader.pages[:max_pages]:
@@ -67,14 +67,13 @@ def _extract(path, max_chars, max_pages):
             if stream is not None and len(stream.get_data()) > 10_000_000:
                 raise ValueError("PDF page is too large to extract safely.")
             part = page.extract_text() or ""
+            size += len(part) + (1 if parts else 0)
             parts.append(part)
-            size += len(part) + 1
             pages_read += 1
             if size > max_chars:
-                truncated = True
                 break
         value = "\n".join(parts)
-        truncated = truncated or pages_read < total_pages
+        truncated = pages_read < total_pages
     elif extension in {".docx", ".pptx", ".xlsx"}:
         with ZipFile(path) as archive:
             entries = archive.infolist()
@@ -90,9 +89,9 @@ def _extract(path, max_chars, max_pages):
                     for part in re.split(r"(\d+)", entry.filename)
                 ]
 
-            selected = [
+            selected = (
                 entry
-                for entry in sorted(entries, key=order)
+                for entry in entries
                 if (
                     entry.filename == "word/document.xml"
                     or entry.filename.startswith(
@@ -105,10 +104,10 @@ def _extract(path, max_chars, max_pages):
                     )
                     and entry.filename.endswith(".xml")
                 )
-            ]
+            )
             shared = []
             parts = []
-            for entry in selected:
+            for entry in sorted(selected, key=order):
                 raw = archive.read(entry)
                 root = ElementTree.fromstring(
                     raw, parser=ElementTree.XMLParser(target=_NoDTD())
@@ -124,7 +123,12 @@ def _extract(path, max_chars, max_pages):
                         for cell in row:
                             value = "".join(cell.itertext())
                             if cell.get("t") == "s":
-                                value = shared[int(value)]
+                                index = int(value)
+                                if not 0 <= index < len(shared):
+                                    raise ValueError(
+                                        "Invalid spreadsheet string index."
+                                    )
+                                value = shared[index]
                             cells.append(value)
                         parts.append("\t".join(cells))
                 else:

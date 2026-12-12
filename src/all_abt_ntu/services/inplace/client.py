@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from datetime import date, datetime, timedelta
 
 from . import parser
@@ -35,6 +34,7 @@ _MAX_DAYS = 366
 class InPlaceClient(Files):
     async def get_overview(self) -> Overview:
         """Show your InPlace home page: to-do items, notifications, and counts of opportunities and confirmed placements and applications. Times are Singapore time."""
+        revision = await self._account_revision()
         (
             todos,
             more,
@@ -42,7 +42,7 @@ class InPlaceClient(Files):
             placements,
             applications,
             opportunities,
-        ) = await asyncio.gather(
+        ) = await self._read_concurrently(
             self._json(STUDENT_API + "dashboard/me/todos"),
             self._json(ALLOCATIONS_API + "student/dashboard/todos"),
             self._json(STUDENT_API + "notifications"),
@@ -50,6 +50,7 @@ class InPlaceClient(Files):
             self._json(OPPORTUNITY_API + "candidate/dashboard/confirmed/counts"),
             self._counts(),
         )
+        self._check_account(revision)
         return Overview(
             to_dos=parser.to_dos(todos, more),
             notifications=[
@@ -75,12 +76,14 @@ class InPlaceClient(Files):
             raise InPlaceError("Use a placement status from inplace_list_filters.")
         code = _PLACEMENT_STATUSES[status]
         params = {"experienceStatus": code} if code else None
-        placements, applications = await asyncio.gather(
+        revision = await self._account_revision()
+        placements, applications = await self._read_concurrently(
             self._json(ALLOCATIONS_API + "student/placements/confirmed", params),
             self._json(
                 OPPORTUNITY_API + "candidate/opportunity/applications/confirmed", params
             ),
         )
+        self._check_account(revision)
         return Placements(
             status=status,
             placements=parser.placements(placements),
@@ -97,7 +100,7 @@ class InPlaceClient(Files):
             last = (
                 date.fromisoformat(end_date) if end_date else first + timedelta(days=90)
             )
-        except ValueError:
+        except (ValueError, OverflowError):
             raise InPlaceError("Use real dates as YYYY-MM-DD.") from None
         if last < first or (last - first).days > _MAX_DAYS:
             raise InPlaceError(

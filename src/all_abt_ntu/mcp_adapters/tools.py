@@ -4,7 +4,7 @@ import inspect
 from dataclasses import dataclass
 from contextlib import nullcontext
 from functools import WRAPPER_ASSIGNMENTS, wraps
-from typing import Any, Optional, Protocol, get_type_hints
+from typing import TYPE_CHECKING, Any, Optional, Protocol, get_type_hints
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
@@ -19,13 +19,30 @@ from all_abt_ntu.shared.errors import (
 from all_abt_ntu.shared.local_files import confined_downloads
 from all_abt_ntu.shared.http import request_budget
 
+if TYPE_CHECKING:
+    from all_abt_ntu.application import Application
+
 
 class InvalidArguments(ToolError):
     """The call was rejected by its input schema before the tool ran."""
 
 
 class NTUMCPServer(MCPServer):
+    ntu_application: "Application"
+
+    async def list_tools(self):
+        tools = await super().list_tools()
+        for tool in tools:
+            tool.input_schema = {**tool.input_schema, "additionalProperties": False}
+        return tools
+
     async def call_tool(self, name, arguments, context=None):
+        schema = self._tool_input_schema(name)
+        fields = schema.get("properties", {}) if schema is not None else {}
+        if schema is not None and arguments.keys() - fields.keys():
+            raise InvalidArguments(
+                "Invalid arguments. Check the accepted fields and types."
+            )
         try:
             return await super().call_tool(name, arguments, context)
         except ToolError as error:
@@ -33,10 +50,6 @@ class NTUMCPServer(MCPServer):
                 error.__cause__, ValidationError
             ):
                 raise
-            tool = next(
-                (tool for tool in await self.list_tools() if tool.name == name), None
-            )
-            fields = tool.input_schema.get("properties", {}) if tool else {}
             raise InvalidArguments(invalid_arguments(error.__cause__, fields)) from None
 
 
@@ -75,7 +88,7 @@ def bind_argument(function, argument):
             return function(argument, *args, **kwargs)
 
     hints = get_type_hints(function, include_extras=True)
-    bound.__signature__ = signature.replace(
+    signature = signature.replace(
         parameters=[
             parameter.replace(
                 annotation=hints.get(parameter.name, parameter.annotation)
@@ -84,6 +97,7 @@ def bind_argument(function, argument):
         ],
         return_annotation=hints.get("return", signature.return_annotation),
     )
+    setattr(bound, "__signature__", signature)
     bound.__annotations__ = {
         name: annotation
         for name, annotation in hints.items()

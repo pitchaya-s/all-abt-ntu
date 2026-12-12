@@ -4,8 +4,8 @@ import asyncio
 import inspect
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
+from typing import TYPE_CHECKING, Iterator
 
-import click
 import typer
 from pydantic import ValidationError, validate_call
 
@@ -18,12 +18,19 @@ from all_abt_ntu.shared.errors import (
 from .common import fail
 from .config import ConfigError, service_environment
 
-SESSION_LOOP = ContextVar("session_loop", default=None)
-SESSION_APPLICATION = ContextVar("session_application", default=None)
+if TYPE_CHECKING:
+    from all_abt_ntu.application import Application
+
+SESSION_LOOP: ContextVar[asyncio.AbstractEventLoop | None] = ContextVar(
+    "session_loop", default=None
+)
+SESSION_APPLICATION: ContextVar["Application | None"] = ContextVar(
+    "session_application", default=None
+)
 
 
 @contextmanager
-def application_scope():
+def application_scope() -> Iterator["Application"]:
     current = SESSION_APPLICATION.get()
     if current is not None:
         yield current
@@ -43,13 +50,7 @@ def application_scope():
         try:
             with application.operation():
                 yield application
-        except (
-            click.ClickException,
-            click.exceptions.Exit,
-            typer.BadParameter,
-            typer.Exit,
-            typer.Abort,
-        ):
+        except (typer.BadParameter, typer.Exit, typer.Abort):
             raise
         except OperationError as error:
             fail(error)
@@ -58,12 +59,14 @@ def application_scope():
         finally:
             try:
                 loop.run_until_complete(application.close())
-                loop.run_until_complete(loop.shutdown_asyncgens())
-                loop.run_until_complete(loop.shutdown_default_executor())
             finally:
-                loop.close()
-                SESSION_LOOP.reset(loop_token)
-                SESSION_APPLICATION.reset(app_token)
+                try:
+                    loop.run_until_complete(loop.shutdown_asyncgens())
+                    loop.run_until_complete(loop.shutdown_default_executor())
+                finally:
+                    loop.close()
+                    SESSION_LOOP.reset(loop_token)
+                    SESSION_APPLICATION.reset(app_token)
 
 
 async def execute(function, arguments, *, side_effect=False):

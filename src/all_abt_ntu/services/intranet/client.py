@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
 import re
 from datetime import date
-from typing import TYPE_CHECKING, Annotated
+from typing import Annotated
 
 from pydantic import Field
 
@@ -27,9 +26,6 @@ from .models import (
 )
 from .reading import Reading
 
-if TYPE_CHECKING:
-    from all_abt_ntu.services.outlook.browser.session import OutlookSession
-
 
 def _words(query: str) -> str:
     """Search words that cannot close the scope the query is placed in."""
@@ -40,10 +36,6 @@ def _words(query: str) -> str:
 
 
 class IntranetClient(Events, Reading):
-    def __init__(self, session: "OutlookSession") -> None:
-        super().__init__(session)
-        self._keywords: dict[int, str] = {}
-
     async def search(
         self,
         query: Annotated[str, Field(min_length=1, max_length=200)],
@@ -116,7 +108,8 @@ class IntranetClient(Events, Reading):
 
     async def list_filters(self) -> FilterValues:
         """List the values the other intranet tools accept: the site paths for search and listing, the kinds and file types search can filter on, and the categories, schools and offices of the E-Services catalogue."""
-        sites, catalogue, data = await asyncio.gather(
+        revision = await self._account_revision()
+        sites, (catalogue, _), data = await self._read_concurrently(
             self._sites(),
             self._catalogue(),
             self._search(
@@ -126,6 +119,7 @@ class IntranetClient(Events, Reading):
                 properties="Title",
             ),
         )
+        self._check_account(revision)
 
         def distinct(values) -> list[str]:
             return sorted(
@@ -143,8 +137,8 @@ class IntranetClient(Events, Reading):
 
     # ---- e-services and navigation -------------------------------------------
 
-    async def _catalogue(self) -> list[EService]:
-        async def load() -> list[EService]:
+    async def _catalogue(self) -> tuple[list[EService], dict[int, str]]:
+        async def load() -> tuple[list[EService], dict[int, str]]:
             data = await self._json(
                 scope.SITE_PATH,
                 "web/lists/getByTitle('E-Services%20Page%20Application%20List')/items",
@@ -157,8 +151,10 @@ class IntranetClient(Events, Reading):
                 (parser.eservice(item), parser.clean(item.get("Keywords")))
                 for item in data["value"]
             ]
-            self._keywords = {entry.id: words for entry, words in items}
-            return [entry for entry, _ in items if entry.name]
+            return (
+                [entry for entry, _ in items if entry.name],
+                {entry.id: words for entry, words in items},
+            )
 
         return await self._cached("catalogue", 900, load)
 
@@ -172,7 +168,7 @@ class IntranetClient(Events, Reading):
         offset: Annotated[int, Field(ge=0, le=1000, strict=True)] = 0,
     ) -> EServiceList:
         """List the Student Intranet's E-Services catalogue of student applications and systems, with the address each entry links to. Filter by words in the name, description or keywords, by category, by school code such as CCDS, or by office code such as OAS; intranet_list_filters gives the values. The addresses are listed as the intranet has them and are not opened."""
-        catalogue = await self._catalogue()
+        catalogue, keywords = await self._catalogue()
 
         def has(values: list[str], wanted: str | None) -> bool:
             return wanted is None or wanted.casefold() in (
@@ -190,7 +186,7 @@ class IntranetClient(Events, Reading):
                 needle is None
                 or needle in entry.name.casefold()
                 or needle in entry.description.casefold()
-                or needle in self._keywords.get(entry.id, "").casefold()
+                or needle in keywords.get(entry.id, "").casefold()
             )
         ]
         page = matches[offset : offset + limit]
@@ -204,7 +200,8 @@ class IntranetClient(Events, Reading):
 
     async def get_navigation(self) -> Navigation:
         """Read the Student Intranet's menus: the top menu, and the side menu with the E-Services categories, colleges and schools, and clubs and societies. Each entry has its address."""
-        top, side = await asyncio.gather(
+        revision = await self._account_revision()
+        top, side = await self._read_concurrently(
             self._json(
                 scope.SITE_PATH,
                 "web/navigation/TopNavigationBar",
@@ -214,6 +211,7 @@ class IntranetClient(Events, Reading):
                 scope.SITE_PATH, "web/navigation/QuickLaunch", {"$expand": "Children"}
             ),
         )
+        self._check_account(revision)
         return Navigation(
             top=parser.navigation(top["value"]),
             side=[

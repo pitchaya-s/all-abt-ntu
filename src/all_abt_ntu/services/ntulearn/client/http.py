@@ -21,6 +21,7 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 from all_abt_ntu.shared.http import (
     TRANSIENT_STATUS,
     REDIRECT_STATUS,
+    NoCookies,
     remaining_time,
     retry_after_seconds,
 )
@@ -143,11 +144,11 @@ class LearnHTTP:
             transport=external_transport,
             trust_env=False,
         )
+        self.external_client.cookies.jar.set_policy(NoCookies())
         self.scheduler = RequestScheduler(
             config.request_concurrency,
             config.request_interval_seconds,
         )
-        self._external_lock = asyncio.Lock()
         self._auth_generation: int | None = None
         self._auth_cookies: tuple[Any, ...] = ()
 
@@ -246,31 +247,17 @@ class LearnHTTP:
     ) -> AsyncIterator[httpx.Response]:
         host = urlsplit(url).hostname or NTULEARN_HOST
         try:
-            if client is self.external_client:
-                async with self._external_lock:
-                    client.cookies.clear()
-                    try:
-                        async with self.scheduler.slot(host):
-                            async with client.stream(
-                                "GET", url, headers=headers
-                            ) as response:
-                                self._observe_cooldown(host, response)
-                                yield response
-                    finally:
-                        # A vendor response cannot set cookies for another
-                        # external request, even when its domain is shared.
-                        client.cookies.clear()
-            else:
-                async with self.scheduler.slot(host):
-                    if (
-                        expected_generation is not None
-                        and expected_generation != self._auth_generation
-                    ):
-                        raise AuthGenerationChanged
-                    async with client.stream(
-                        "GET", url, headers=headers, params=params
-                    ) as response:
-                        self._observe_cooldown(host, response)
+            async with self.scheduler.slot(host):
+                if (
+                    expected_generation is not None
+                    and expected_generation != self._auth_generation
+                ):
+                    raise AuthGenerationChanged
+                async with client.stream(
+                    "GET", url, headers=headers, params=params
+                ) as response:
+                    self._observe_cooldown(host, response)
+                    if client is self.client:
                         if (
                             expected_generation is not None
                             and expected_generation != self._auth_generation
@@ -278,7 +265,7 @@ class LearnHTTP:
                             self._restore_auth_cookies()
                             raise AuthGenerationChanged
                         self._snapshot_auth_cookies()
-                        yield response
+                    yield response
         except httpx.HTTPError:
             raise LearnError(
                 "NTULearn connection failed or timed out; retry later."

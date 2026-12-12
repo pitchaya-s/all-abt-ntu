@@ -24,7 +24,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked --extra cli --extra mcp --extra personal
       - run: uv run --no-sync playwright install --with-deps chromium
-      - run: uvx ruff==0.17.4 check --select F,E9 src tests tools
+      - run: uvx ruff==0.17.4 check --select F,E9 src tests tools api
       - run: uv run --no-sync python tools/check_format_baseline.py
       - name: Build documentation
         if: matrix.python == '3.12'
@@ -32,9 +32,9 @@ jobs:
       - name: Check locked dependency advisories
         if: matrix.python == '3.12'
         run: uv run --no-sync python tools/check_dependency_advisories.py
-      - name: Check repository types against existing diagnostics
+      - name: Check repository types
         if: matrix.python == '3.12'
-        run: uv run --no-sync --with mypy==2.4.1 python tools/check_mypy_baseline.py
+        run: uv run --no-sync --with mypy==2.4.1 mypy --follow-imports=silent --check-untyped-defs src
       - name: Run offline tests
         env:
           NTU_TEST_REQUIRE_CHROMIUM: '1'

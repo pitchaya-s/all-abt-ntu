@@ -15,6 +15,8 @@ from all_abt_ntu.cli.cli import create_app
 from all_abt_ntu.server import create_server
 from all_abt_ntu.services.library.exam_papers import ExamPaperError, ExamPapersClient
 from all_abt_ntu.shared.documents import DocumentError
+from all_abt_ntu.shared.microsoft.profile import MicrosoftProfile
+from tests.shared.credential_fixtures import stored_credentials
 
 from .exam_fixtures import COOKIES, HOST, ROOT, file_row, mocked_http, pdf_fixture
 
@@ -59,7 +61,7 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
                 200, json={"value": [old, substring], "odata.nextLink": cursor}
             )
 
-        session = AsyncMock()
+        session = AsyncMock(account_revision=AsyncMock(return_value="revision"))
         session.site_cookies.return_value = COOKIES
         client = ExamPapersClient(session)
         self.addAsyncCleanup(client.close)
@@ -88,7 +90,7 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
     async def test_repeating_upstream_cursor_fails_instead_of_reporting_an_empty_search(
         self,
     ):
-        session = AsyncMock()
+        session = AsyncMock(account_revision=AsyncMock(return_value="revision"))
         session.site_cookies.return_value = COOKIES
         client = ExamPapersClient(session)
         self.addAsyncCleanup(client.close)
@@ -101,7 +103,7 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
                 await client.search("CZ1104")
 
     async def test_unsafe_file_resolution_stops_after_list_item_lookup(self):
-        session = AsyncMock()
+        session = AsyncMock(account_revision=AsyncMock(return_value="revision"))
         session.site_cookies.return_value = COOKIES
         client = ExamPapersClient(session)
         self.addAsyncCleanup(client.close)
@@ -131,7 +133,7 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
                 return httpx.Response(200, json=row)
             return httpx.Response(200, content=body)
 
-        session = AsyncMock()
+        session = AsyncMock(account_revision=AsyncMock(return_value="revision"))
         session.site_cookies.return_value = COOKIES
         client = ExamPapersClient(session)
         self.addAsyncCleanup(client.close)
@@ -173,6 +175,8 @@ class InterfaceTests(unittest.IsolatedAsyncioTestCase):
             server = create_server("personal", application=app)
             with (
                 mocked_http(handler),
+                stored_credentials(),
+                patch.object(MicrosoftProfile, "remembered", return_value=True),
                 patch.object(
                     app.outlook_session, "site_cookies", AsyncMock(return_value=COOKIES)
                 ),
@@ -231,6 +235,8 @@ class InterfaceTests(unittest.IsolatedAsyncioTestCase):
                 os.environ, {"XDG_CONFIG_HOME": directory, "APPDATA": directory}
             ),
             mocked_http(lambda request: httpx.Response(200, json={"value": [row]})),
+            stored_credentials(),
+            patch.object(MicrosoftProfile, "remembered", return_value=True),
             patch(
                 "all_abt_ntu.services.outlook.browser.session.OutlookSession.site_cookies",
                 AsyncMock(return_value=COOKIES),

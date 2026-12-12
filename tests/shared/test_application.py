@@ -1,3 +1,4 @@
+import asyncio
 import os
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -9,6 +10,36 @@ from tests.shared.credential_fixtures import MemoryKeyring, stored_credentials
 
 
 class CredentialTests(unittest.IsolatedAsyncioTestCase):
+    async def test_close_joins_in_progress_cleanup_even_when_a_waiter_is_cancelled(
+        self,
+    ):
+        from all_abt_ntu.application import Application
+
+        app = Application()
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def close():
+            entered.set()
+            await release.wait()
+
+        resource = app.learn_session
+        cleanup = AsyncMock(side_effect=close)
+        with patch.object(resource, "close", cleanup):
+            first = asyncio.create_task(app.close())
+            await asyncio.wait_for(entered.wait(), 5)
+            first.cancel()
+            second = asyncio.create_task(app.close())
+            await asyncio.sleep(0)
+            self.assertFalse(second.done())
+            self.assertFalse(first.done())
+            release.set()
+            with self.assertRaises(asyncio.CancelledError):
+                await first
+            await second
+        cleanup.assert_awaited_once()
+        await resource.close()
+
     async def test_invalid_stars_setting_does_not_disable_unrelated_tools(self):
         from mcp import Client
         from all_abt_ntu.server import create_server

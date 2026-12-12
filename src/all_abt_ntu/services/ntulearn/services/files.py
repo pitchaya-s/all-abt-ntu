@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from all_abt_ntu.shared.documents import SUPPORTED_EXTENSIONS, DocumentError, extract
-from all_abt_ntu.shared.local_files import download_path
+from all_abt_ntu.shared.local_files import confined_downloads, download_path
 
 from ..client.client import identifier, model
 from ..client.embedded_files import DOCUMENT, EMBEDDED_ID
@@ -51,13 +51,14 @@ async def read_file_content(
             )
         with TemporaryDirectory(prefix="ntulearn-read-") as directory:
             path = Path(directory) / ("attachment" + extension)
-            download = await client._download_file_to(
-                course_id,
-                content_id,
-                attachment_id,
-                path,
-                max_bytes=MAX_INLINE_FILE_BYTES,
-            )
+            with confined_downloads(False):
+                download = await client._download_file_to(
+                    course_id,
+                    content_id,
+                    attachment_id,
+                    path,
+                    max_bytes=MAX_INLINE_FILE_BYTES,
+                )
             extraction = asyncio.create_task(
                 asyncio.to_thread(extract, path, max_chars, max_pages)
             )

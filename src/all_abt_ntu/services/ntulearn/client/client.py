@@ -31,7 +31,7 @@ from ..models import (
     LearnError,
 )
 from ..parser.response import records, required, text
-from .embedded_files import DOCUMENT, EMBEDDED_ID, embedded_files
+from .embedded_files import DOCUMENT, EMBEDDED_ID, EmbeddedFile, embedded_files
 from .http import LearnHTTPError
 from .session import Session
 
@@ -288,7 +288,7 @@ class LearnClient:
             return None
 
         path = f"{PREFIX}/courses/{course_id}/contents/{content_id}/children"
-        files = {}
+        files: dict[str, EmbeddedFile] = {}
         offset = 0
         for _ in range(_MAX_DOCUMENT_CHILD_PAGES):
             rows, next_offset, page = await self.list_records(

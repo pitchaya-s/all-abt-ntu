@@ -24,6 +24,28 @@ class ServiceTests(unittest.TestCase):
         self.fetch = patch.object(self.client.http, "get", side_effect=fake_get).start()
         self.addCleanup(patch.stopall)
 
+    def test_search_reuses_unchanged_parses_and_copies_returned_locations(self):
+        with patch.object(parser, "page_data", wraps=parser.page_data) as parse:
+            first = self.client.search(limit=1)
+            original_name = first.locations[0].name
+            first.locations[0].name = "Edited by caller"
+            repeated = self.client.search(limit=1)
+            self.assertEqual(parse.call_count, first.pages_checked)
+            self.assertEqual(repeated.locations[0].name, original_name)
+
+            def updated(url, refresh=False):
+                body, snapshot = fake_get(url, refresh)
+                if "page=1" in url:
+                    payload = json.loads(body)
+                    payload["items"][0]["title"] = "Updated by provider"
+                    body = json.dumps(payload).encode()
+                return body, snapshot
+
+            with patch.object(self.client.http, "get", side_effect=updated):
+                fresh = self.client.search(limit=1, refresh=True)
+            self.assertEqual(parse.call_count, first.pages_checked + 1)
+            self.assertEqual(fresh.locations[0].name, "Updated by provider")
+
     def test_keyword_search_covers_later_pages_and_location_filter(self):
         result = self.client.search("clinic")
         self.assertEqual(

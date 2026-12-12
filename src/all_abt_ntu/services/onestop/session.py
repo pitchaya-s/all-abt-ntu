@@ -3,7 +3,6 @@
 import re
 import time
 from collections import OrderedDict
-from contextvars import copy_context
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -17,7 +16,7 @@ from all_abt_ntu.shared.credentials import (
     read_credentials,
 )
 
-from .models import AuthStatus, OneStopError
+from .models import AuthStatus, OneStopError, RequestKind, RequestState
 
 BASE = "https://ntuadminonestop.service-now.com"
 PORTAL = BASE + "/ntussp"
@@ -25,7 +24,7 @@ SYS_ID = re.compile(r"[0-9a-f]{32}")
 # NTU builds some catalog forms slowly: the Qualifying English Test form takes
 # about 30 seconds to settle, so a 30-second limit always failed on it.
 PAGE_LOAD_MS = 60000
-LIST_PAGES = {
+LIST_PAGES: dict[tuple[RequestKind, RequestState], str] = {
     ("case", "open"): "my_open_incidents",
     ("case", "closed"): "my_closed_incidents",
     ("request", "open"): "my_open_requests",
@@ -186,12 +185,14 @@ class OneStopSession(PinnedBrowser):
     def _run(self, function, *args):
         if get_ident() == self._worker_id:
             return function(*args)
-        # Carry the caller's settings, time budget and download limits across.
-        return super()._run(copy_context().run, self._invoke, function, args)
+        return super()._run(self._invoke, function, args)
 
     def _invoke(self, function, args):
         self._worker_id = get_ident()
-        return function(*args)
+        try:
+            return function(*args)
+        finally:
+            self._worker_id = None
 
     def workflow(self, function, *args):
         """Serialize a whole portal workflow, including its ownership checks."""

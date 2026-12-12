@@ -35,24 +35,26 @@ class PublicServer(NTUMCPServer):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._expensive_calls = {name: deque() for name in EXPENSIVE_TOOLS}
+        self._expensive_calls: dict[str, deque[tuple[float, object]]] = {
+            name: deque() for name in EXPENSIVE_TOOLS
+        }
         self._rate_lock = Lock()
         self._clock = time.monotonic
 
     async def call_tool(self, name, arguments, context=None):
         reserved = None
         if name in self._expensive_calls:
-            now = self._clock()
             with self._rate_lock:
+                now = self._clock()
                 calls = self._expensive_calls[name]
-                while calls and calls[0] <= now - 60:
+                while calls and calls[0][0] <= now - 60:
                     calls.popleft()
                 if len(calls) >= 10:
                     raise ToolError(
                         "This public tool is temporarily rate-limited; try again in a minute."
                     )
-                calls.append(now)
-                reserved = now
+                reserved = (now, object())
+                calls.append(reserved)
         try:
             return await super().call_tool(name, arguments, context)
         except InvalidArguments:

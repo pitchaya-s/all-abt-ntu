@@ -13,6 +13,7 @@ from .models import (
     CatalogItem,
     CatalogItemDetails,
     CatalogItems,
+    CatalogKind,
     Categories,
     Category,
     Choice,
@@ -80,7 +81,7 @@ def _catalog_item(item):
     item_id = sys_id(item["sys_id"])
     item_type = item.get("type")
     content_type = item.get("content_type")
-    kind = "form"
+    kind: CatalogKind = "form"
     if content_type == "external":
         kind = "external"
         url = safe_url(item.get("url"))
@@ -111,7 +112,12 @@ def _catalog_item(item):
         and u.path in {"/ntussp", "/ntussp/"}
         and q.get("id") == ["sc_cat_item"]
     ):
-        form_id = sys_id(q["sys_id"][0])
+        identifiers = q.get("sys_id", [])
+        if len(identifiers) != 1:
+            raise OneStopError(
+                "One Stop returned a catalog form link without a unique ID."
+            )
+        form_id = sys_id(identifiers[0])
         kind = "form"
     return CatalogItem(
         item_id=item_id,

@@ -13,6 +13,9 @@ Limit = Annotated[int, Field(ge=1, le=100, strict=True)]
 Offset = Annotated[int, Field(ge=0, strict=True)]
 Message = Annotated[str, Field(min_length=1, max_length=20000)]
 ActionOutcome = Literal["completed", "unchanged", "uncertain", "requires_user_action"]
+CatalogKind = Literal["form", "external", "knowledge", "content"]
+RequestKind = Literal["case", "request"]
+RequestState = Literal["open", "closed"]
 
 
 class OneStopError(OperationError):
@@ -66,7 +69,7 @@ class CatalogItem(Model):
     item_id: str
     title: str
     summary: str | None
-    kind: Literal["form", "external", "knowledge", "content"]
+    kind: CatalogKind
     url: str
     form_item_id: str | None
 
@@ -134,8 +137,8 @@ class KnowledgeArticle(Snapshot):
 
 class RequestSummary(Model):
     request_id: str
-    kind: Literal["case", "request"]
-    state_group: Literal["open", "closed"]
+    kind: RequestKind
+    state_group: RequestState
     title: str
     number: str | None
     state: str | None
@@ -146,8 +149,8 @@ class RequestSummary(Model):
 
 
 class ListCoverage(Model):
-    kind: Literal["case", "request"]
-    state_group: Literal["open", "closed"]
+    kind: RequestKind
+    state_group: RequestState
     available_count: int
     source_count: int
     source_count_is_lower_bound: bool

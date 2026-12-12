@@ -2,24 +2,30 @@
 
 import typer
 
-from .manage import auth, cli_setup, config_app, mcp, update
-from .commands import register
 from all_abt_ntu.shared.version import VERSION
 
+from .commands import SERVICE_COMMANDS, register
 
-def create_app():
-    """Build the CLI without reading settings until a command needs them."""
+
+def create_app(*, command: str | None = None):
+    """Load a selected command group or build the full tree for discovery."""
     app = typer.Typer(
         invoke_without_command=True,
         help="NTU services, local configuration, and MCP server.",
         context_settings={"help_option_names": ["-h", "--help"]},
     )
-    app.add_typer(mcp, name="mcp")
-    app.add_typer(auth, name="auth")
-    app.add_typer(cli_setup, name="cli")
-    app.add_typer(config_app, name="config")
-    app.command("update")(update)
-    register(app)
+    if command is not None and command in SERVICE_COMMANDS:
+        register(app, (command,))
+    else:
+        from .manage import auth, cli_setup, config_app, mcp, update
+
+        app.add_typer(mcp, name="mcp")
+        app.add_typer(auth, name="auth")
+        app.add_typer(cli_setup, name="cli")
+        app.add_typer(config_app, name="config")
+        app.command("update")(update)
+        if command not in {"mcp", "auth", "cli", "config", "update"}:
+            register(app)
 
     @app.callback()
     def root(
@@ -38,5 +44,5 @@ def create_app():
     return app
 
 
-def main():
-    create_app()()
+def main(*, command: str | None = None):
+    create_app(command=command)()

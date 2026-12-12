@@ -33,14 +33,26 @@ def main() -> int:
     try:
         with urlopen(request, timeout=30) as response:
             results = json.load(response)["results"]
-        if len(results) != len(pins):
+        if not isinstance(results, list) or len(results) != len(pins):
             raise ValueError("OSV returned an incomplete response")
+        advisory_ids = []
+        for result in results:
+            if not isinstance(result, dict):
+                raise ValueError("OSV returned a malformed release result")
+            advisories = result.get("vulns", [])
+            if not isinstance(advisories, list) or any(
+                not isinstance(advisory, dict)
+                or not isinstance(advisory.get("id"), str)
+                or not advisory["id"]
+                for advisory in advisories
+            ):
+                raise ValueError("OSV returned malformed advisory records")
+            advisory_ids.append([advisory["id"] for advisory in advisories])
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"Could not check dependency advisories: {error}", file=sys.stderr)
         return 1
     affected = 0
-    for (name, version), result in zip(pins, results):
-        advisories = [advisory["id"] for advisory in result.get("vulns", [])]
+    for (name, version), advisories in zip(pins, advisory_ids, strict=True):
         if advisories:
             affected += 1
             print(f"{name} {version}: {', '.join(advisories)}", file=sys.stderr)

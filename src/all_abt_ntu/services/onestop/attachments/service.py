@@ -5,12 +5,11 @@ from ..models import ActionResult, ID
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
-import os
 from urllib.parse import urlencode
 
 from pydantic import TypeAdapter
 
-from all_abt_ntu.shared.local_files import download_path
+from all_abt_ntu.shared.local_files import download_path, write_download
 
 from ..browser import action_result, commit, evaluate
 from ..services.forms import draft_for
@@ -263,17 +262,7 @@ class AttachmentService:
         finally:
             response.dispose()
         try:
-            fd = os.open(
-                path,
-                os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
-                0o600,
-            )
-            try:
-                with os.fdopen(fd, "wb") as out:
-                    out.write(body)
-            except Exception:
-                path.unlink(missing_ok=True)
-                raise
+            write_download(path, body)
         except OSError:
             raise OneStopError(
                 "The new download file could not be written; existing files are never overwritten."

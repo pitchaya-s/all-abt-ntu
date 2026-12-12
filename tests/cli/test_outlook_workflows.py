@@ -18,6 +18,19 @@ from all_abt_ntu.services.outlook.browser.session import OutlookError
 
 
 class OutlookWorkflowTests(unittest.TestCase):
+    def test_shell_keeps_running_after_a_command_error(self):
+        with patch(
+            "all_abt_ntu.cli.commands.outlook.session_scope", return_value=nullcontext()
+        ):
+            result = CliRunner().invoke(
+                create_app(),
+                ["outlook", "shell"],
+                input="unknown-command\n--help\nexit\n",
+            )
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertIn("unknown-command", result.stderr)
+        self.assertIn("Work with Outlook mail", result.stdout)
+
     def test_mail_action_commands_dispatch_to_confirmed_outlook_operations(self):
         runner = CliRunner()
         app = create_app()

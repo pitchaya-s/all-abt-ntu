@@ -52,7 +52,7 @@ def _number(value, label, required=False):
         if isinstance(value, bool) or not math.isfinite(number):
             raise ValueError
         return number
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise OmnibusError(f"NTU Omnibus returned an invalid {label}.") from None
 
 
@@ -177,7 +177,7 @@ def pickup_stops(data, route_code):
         "List",
         label="pickup-stop",
     )
-    stops = {}
+    stops: dict[str, Stop] = {}
     for item in rows:
         code = _required_text(item, "Busstopcode", "stop code")
         stop = Stop(

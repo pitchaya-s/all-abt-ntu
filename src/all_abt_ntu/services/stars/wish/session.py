@@ -146,8 +146,9 @@ class WishSessionManager(PinnedBrowser):
 
     def _browser_page(self):
         if self._page is None:
-            self._open()
-            self._page.on("response", self._record_browser_response)
+            page = self._open()
+            page.on("response", self._record_browser_response)
+            return page
         return self._page
 
     def _check_browser_status(self, description: str) -> None:

@@ -189,8 +189,7 @@ def schedule_host_retry(url, response, *, fallback, may_retry, retry_limit):
 class RejectedResponse(Exception):
     """Why a response was refused. Each service words its own message.
 
-    `reason` is "url", "redirect" (no Location), "redirects" (too many),
-    "content_type" or "size".
+    `reason` identifies the failed policy check.
     """
 
     def __init__(self, reason, content_type=None):
@@ -222,6 +221,8 @@ def read_response(
     `error_bodies`, and never when `retry` says to try again.
     """
     current_url = url
+    headers = httpx.Headers(headers)
+    headers["Accept-Encoding"] = "identity"
     for _ in range(MAX_REDIRECTS + 1):
         if not allowed_https_url(current_url, hosts):
             raise RejectedResponse("url")
@@ -240,16 +241,20 @@ def read_response(
                 location = response.headers.get("location")
                 if not location:
                     raise RejectedResponse("redirect")
-                current_url = urljoin(current_url, location)
-                if not allowed_https_url(current_url, hosts):
+                try:
+                    next_url = urljoin(current_url, location)
+                except ValueError:
+                    raise RejectedResponse("url") from None
+                if not allowed_https_url(next_url, hosts):
                     raise RejectedResponse("url")
-                if status in {301, 302, 303} and method not in {"GET", "HEAD"}:
-                    method, content = "GET", None
-                    headers = {
-                        name: value
-                        for name, value in (headers or {}).items()
-                        if name.casefold() not in {"content-length", "content-type"}
-                    }
+                if method not in {"GET", "HEAD"}:
+                    if status in {301, 302, 303}:
+                        method, content = "GET", None
+                        headers.pop("content-length", None)
+                        headers.pop("content-type", None)
+                    elif urlsplit(current_url)[2:4] != urlsplit(next_url)[2:4]:
+                        raise RejectedResponse("url")
+                current_url = next_url
                 continue
 
             if status >= 400:
@@ -272,8 +277,13 @@ def read_response(
                 if content_type not in content_types:
                     raise RejectedResponse("content_type", content_type)
             length = response.headers.get("content-length")
-            if length and length.isdigit() and int(length) > max_bytes:
-                raise RejectedResponse("size")
+            if length and length.isascii() and length.isdigit():
+                digits = length.lstrip("0") or "0"
+                if len(digits) > len(str(max_bytes)) or int(digits) > max_bytes:
+                    raise RejectedResponse("size")
+            encoding = response.headers.get("content-encoding", "identity")
+            if encoding.strip().lower() not in {"", "identity"}:
+                raise RejectedResponse("encoding")
             body = bytearray()
             for chunk in response.iter_bytes():
                 remaining_time()
@@ -282,17 +292,6 @@ def read_response(
                 body.extend(chunk)
             return status, response.headers, bytes(body), False
     raise RejectedResponse("redirects")
-
-
-class _Redirects:
-    def __init__(self, hosts):
-        self.hosts = frozenset(host.lower() for host in hosts)
-
-    def validate(self, url):
-        if not allowed_https_url(url, self.hosts):
-            raise PublicRequestError(
-                "The public service returned an unexpected URL or redirect; retrieval stopped."
-            )
 
 
 class PublicHTTPClient:
@@ -306,33 +305,50 @@ class PublicHTTPClient:
     ):
         self.service = service
         self.content_types = frozenset(value.lower() for value in content_types)
-        self.redirects = _Redirects(hosts)
+        self._hosts = frozenset(host.lower() for host in hosts)
         self._timeout = public_timeout()
         self._max_retry_delay = max_retry_delay()
-        self.client = httpx.Client(
-            timeout=httpx.Timeout(self._timeout, connect=min(10.0, self._timeout)),
-            follow_redirects=False,
-            transport=transport,
-            headers={
-                "User-Agent": "all-abt-ntu-mcp/0.1 (public NTU lookup)",
-                "Accept": ", ".join(sorted(self.content_types)),
-            },
-        )
-        self.client.cookies.jar.set_policy(NoCookies())
+        self._transport = transport
+        self._client: httpx.Client | None = None
+        self._finalizer: weakref.finalize | None = None
         self._lock = Lock()
         self._cache: OrderedDict[str, tuple[float, bytes, datetime]] = OrderedDict()
         self._inflight: dict[tuple[str, bool], Future[tuple[bytes, datetime]]] = {}
         self._latest_started: dict[str, int] = {}
         self._next_sequence = 0
         self._closed = False
-        self._finalizer = weakref.finalize(self, self.client.close)
+
+    @property
+    def client(self) -> httpx.Client:
+        with self._lock:
+            if self._client is None:
+                # Shutdown waits for reads that already reserved a flight.
+                if self._closed and not self._inflight:
+                    raise PublicRequestError(
+                        f"The {self.service} HTTP client is closed."
+                    )
+                self._client = httpx.Client(
+                    timeout=httpx.Timeout(
+                        self._timeout, connect=min(10.0, self._timeout)
+                    ),
+                    follow_redirects=False,
+                    transport=self._transport,
+                    headers={
+                        "User-Agent": "all-abt-ntu-mcp/0.1 (public NTU lookup)",
+                        "Accept": ", ".join(sorted(self.content_types)),
+                    },
+                )
+                self._client.cookies.jar.set_policy(NoCookies())
+                self._finalizer = weakref.finalize(self, self._client.close)
+            return self._client
 
     def get(self, url, refresh=False):
         with request_budget():
             return self._get(url, refresh)
 
     def _get(self, url, refresh):
-        self.redirects.validate(url)
+        if not allowed_https_url(url, self._hosts):
+            raise self._rejection(RejectedResponse("url"))
         key = (url, bool(refresh))
         with self._lock:
             if self._closed:
@@ -348,15 +364,15 @@ class PublicHTTPClient:
                 self._cache.move_to_end(url)
                 return cached[1], self._snapshot(url, cached[2], cached=True)
             flight = self._inflight.get(key)
-            owner = flight is None
-            if owner:
+            sequence = None
+            if flight is None:
                 flight = Future()
                 self._inflight[key] = flight
                 self._next_sequence += 1
                 sequence = self._next_sequence
                 self._latest_started[url] = sequence
 
-        if not owner:
+        if sequence is None:
             try:
                 body, retrieved = flight.result(timeout=remaining_time())
             except FutureTimeoutError:
@@ -456,7 +472,7 @@ class PublicHTTPClient:
             status, _, body, retry = read_response(
                 self.client,
                 url,
-                hosts=self.redirects.hosts,
+                hosts=self._hosts,
                 content_types=self.content_types,
                 max_bytes=MAX_RESPONSE_BYTES,
                 timeout=self._timeout,
@@ -484,6 +500,7 @@ class PublicHTTPClient:
                 "url": "The public service returned an unexpected URL or redirect; retrieval stopped.",
                 "redirect": f"{self.service} returned an incomplete redirect; retrieval stopped.",
                 "redirects": f"{self.service} returned too many redirects; retrieval stopped.",
+                "encoding": f"{self.service} returned an unsupported response encoding.",
             }[rejected.reason]
         )
 
@@ -494,7 +511,12 @@ class PublicHTTPClient:
             self._closed = True
             flights = tuple(self._inflight.values())
         wait(flights)
+        if self._client is None:
+            if self._transport is not None:
+                self._transport.close()
+            return
         try:
-            self.client.close()
+            self._client.close()
         finally:
-            self._finalizer.detach()
+            if self._finalizer is not None:
+                self._finalizer.detach()

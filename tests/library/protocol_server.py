@@ -3,10 +3,12 @@ from unittest.mock import AsyncMock, patch
 import httpx
 
 from all_abt_ntu.application import Application
+from all_abt_ntu.shared.microsoft.profile import MicrosoftProfile
 from tests.library.exam_fixtures import COOKIES, file_row, mocked_http, pdf_fixture
 from tests.library.fixtures import fake_get
 from tests.library.facility_fixtures import fake_facility_get, fake_schedule
 from all_abt_ntu.server import main
+from tests.shared.credential_fixtures import stored_credentials
 
 
 if __name__ == "__main__":
@@ -26,6 +28,8 @@ if __name__ == "__main__":
         return httpx.Response(404)
 
     with (
+        stored_credentials(),
+        patch.object(MicrosoftProfile, "remembered", return_value=True),
         patch.object(application.library.http, "get", side_effect=fake_get),
         patch.object(
             application.library_facilities.http, "get", side_effect=fake_facility_get

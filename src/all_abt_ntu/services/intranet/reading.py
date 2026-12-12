@@ -7,6 +7,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Annotated
 
+import anyio
 from pydantic import Field
 
 from all_abt_ntu.shared.documents import (
@@ -14,9 +15,8 @@ from all_abt_ntu.shared.documents import (
     DocumentError,
     extract_bytes,
 )
-from all_abt_ntu.shared.local_files import download_path
+from all_abt_ntu.shared.local_files import download_path, write_download
 from all_abt_ntu.shared.microsoft.sharepoint import MAX_FILE_BYTES as _MAX_FILE
-from all_abt_ntu.shared.private_files import private_opener
 
 from . import parser, scope
 from .models import (
@@ -47,10 +47,12 @@ class Reading(SharePoint):
             raise IntranetError(
                 "That is not a page. Open files with intranet_read_document."
             )
+        revision = await self._account_revision()
         data = await self._json(
             await self._web_of(path),
             f"web/GetFileByServerRelativeUrl('{scope.literal(path)}')/ListItemAllFields",
             {"$select": "Title,CanvasContent1,WikiField,Modified"},
+            revision=revision,
         )
         text, links = parser.page_body(
             data.get("CanvasContent1"), data.get("WikiField"), base=scope.SITE_PATH
@@ -70,12 +72,14 @@ class Reading(SharePoint):
         name = path.rsplit("/", 1)[-1]
         if path.lower().endswith(".aspx") or "." not in name:
             raise IntranetError("That is a page or a folder, not a file.")
+        revision = await self._account_revision()
         web = await self._web_of(path)
         body = await self._get(
             self._api_url(
                 web, f"web/GetFileByServerRelativeUrl('{scope.literal(path)}')/$value"
             ),
             limit=limit,
+            revision=revision,
         )
         return name, body
 
@@ -138,8 +142,7 @@ class Reading(SharePoint):
             raise IntranetError("Choose a new local file path for the download.")
         _, body = await self._file(url, _MAX_FILE)
         try:
-            with open(target, "xb", opener=private_opener) as output:
-                output.write(body)
+            await anyio.to_thread.run_sync(write_download, target, body)
         except OSError:
             raise IntranetError("The file could not be saved at that path.") from None
         return DownloadResult(

@@ -9,7 +9,7 @@ from urllib.parse import urljoin, urlsplit
 
 import anyio
 
-from all_abt_ntu.shared.private_files import private_opener
+from all_abt_ntu.shared.local_files import open_download
 
 from ...models import LearnError
 
@@ -53,7 +53,6 @@ async def download_kaltura_file(
         "Origin": f"{player.scheme}://{player.netloc}",
     }
     current = url
-    created = False
     total = 0
     try:
         for _ in range(4):
@@ -114,10 +113,8 @@ async def download_kaltura_file(
                         raise LearnError(
                             "This video exceeds the requested size limit; no video was saved."
                         )
-                    async with await anyio.open_file(
-                        destination, "xb", opener=private_opener
-                    ) as output:
-                        created = True
+                    with open_download(destination) as file:
+                        output = anyio.wrap_file(file)
                         async for chunk in response.aiter_bytes():
                             total += len(chunk)
                             if total > max_bytes:
@@ -125,10 +122,10 @@ async def download_kaltura_file(
                                     "This video exceeds the requested size limit; the partial file was removed."
                                 )
                             await output.write(chunk)
-                    if total == 0:
-                        raise LearnError(
-                            "Kaltura returned an empty video file; no video was saved."
-                        )
+                        if total == 0:
+                            raise LearnError(
+                                "Kaltura returned an empty video file; no video was saved."
+                            )
                     return total
 
             if redirect is None:
@@ -140,7 +137,7 @@ async def download_kaltura_file(
         raise LearnError(
             "Kaltura returned too many video redirects; no video was saved."
         )
-    except BaseException:
-        if created:
-            destination.unlink(missing_ok=True)
-        raise
+    except OSError:
+        raise LearnError(
+            "Could not save the video. Check the destination and available space; no partial file was kept."
+        ) from None

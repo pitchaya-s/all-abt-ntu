@@ -1,28 +1,21 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
+from functools import lru_cache
+from typing import Annotated
 from urllib.parse import urlencode
 from uuid import UUID
 
-from all_abt_ntu.public_http_client import PublicHTTPClient
-from all_abt_ntu.shared.sitefinity import form_options, query_text
+from pydantic import Field
+
+from all_abt_ntu.public_http_client import MAX_CACHE_ENTRIES, PublicHTTPClient
+from all_abt_ntu.shared.sitefinity import FilterID, Query, form_options, query_text
 
 from . import parser
 from .models import Filters, SearchResults, ServiceError
 
 DIRECTORY = "https://www.ntu.edu.sg/life-at-ntu/leisure-and-dining/general-directory/"
 API = DIRECTORY + "GetLocations/"
-
-
-from typing import Annotated
-from pydantic import Field
-
-Query = Annotated[str, Field(max_length=200)]
-FilterID = Annotated[
-    str,
-    Field(
-        pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-    ),
-]
+_MAX_CACHEABLE_PAGE_BYTES = 64_000
 
 
 class ServiceClient:
@@ -32,6 +25,7 @@ class ServiceClient:
             ["www.ntu.edu.sg"],
             {"application/json", "text/html"},
         )
+        self._parse_page = lru_cache(maxsize=MAX_CACHE_ENTRIES)(parser.locations)
 
     def list_filters(self, refresh: bool = False) -> Filters:
         "List official campus service type and category labels with filter IDs. Pass a returned id as service_search.type_id or category_id. Taxonomy assignments may be incomplete; a filtered empty result does not establish no matching service exists."
@@ -50,7 +44,12 @@ class ServiceClient:
         }
         url = API + "?" + urlencode(params)
         with self.http.parsed_response(url, refresh) as (body, snapshot):
-            return (*parser.locations(body, page), snapshot)
+            parse = (
+                self._parse_page
+                if len(body) <= _MAX_CACHEABLE_PAGE_BYTES
+                else parser.locations
+            )
+            return (*parse(body, page), snapshot)
 
     def search(
         self,
@@ -81,7 +80,10 @@ class ServiceClient:
                     raise ServiceError(
                         "Unknown category_id; use service_list_filters for current IDs."
                     )
-        rows, total, pages, snapshot = self._page(type_id, category_id, 1, refresh)
+        first_page, total, pages, snapshot = self._page(
+            type_id, category_id, 1, refresh
+        )
+        rows = list(first_page)
         snapshots = [snapshot.copy()]
         if pages > 50:
             raise ServiceError(
@@ -140,7 +142,7 @@ class ServiceClient:
         ]
         end = offset + limit
         return SearchResults(
-            locations=matches[offset:end],
+            locations=[location.model_copy() for location in matches[offset:end]],
             total_count=len(matches),
             directory_count=total,
             pages_checked=max(1, pages),

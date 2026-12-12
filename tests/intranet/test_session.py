@@ -69,6 +69,18 @@ class SiteCookieTests(unittest.IsolatedAsyncioTestCase):
             await self.call(session)
         self.extra.close.assert_awaited_once()
 
+    async def test_a_changed_account_is_rejected_before_opening_a_site_page(self):
+        session = self.session([])
+        with self.assertRaisesRegex(OutlookError, "account changed"):
+            await session.site_cookies(
+                ENTRY,
+                hosts={"entuedu.sharepoint.com"},
+                ready=AsyncMock(),
+                names=("FedAuth",),
+                expected_revision="old-revision",
+            )
+        session._workspace.page.context.new_page.assert_not_awaited()
+
     async def test_a_failed_sign_in_closes_the_page_too(self):
         session = self.session([])
         with (

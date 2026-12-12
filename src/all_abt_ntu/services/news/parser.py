@@ -52,7 +52,7 @@ class ArticleParser(HTMLParser):
         self.stack = []
         self.article_depth = None
         self.active = {}
-        self.parts = {"title": [], "date": [], "body": []}
+        self.parts: dict[str, list[str]] = {"title": [], "date": [], "body": []}
         self.closed = set()
 
     def handle_starttag(self, tag, attrs):

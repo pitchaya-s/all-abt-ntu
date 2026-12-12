@@ -82,9 +82,9 @@ def setting_entry(section: str, name: str, value, *, parse: bool = False):
     valid = type(value) is kind or (kind is float and type(value) is int)
     if valid and kind in (int, float):
         valid = (
-            (kind is int or math.isfinite(value))
-            and (minimum is None or value >= minimum)
+            (minimum is None or value >= minimum)
             and (maximum is None or value <= maximum)
+            and (kind is int or math.isfinite(value))
         )
     if valid and kind is str:
         valid = "\0" not in value
@@ -210,22 +210,19 @@ def service_environment(config: dict | None = None):
 def save_config(config: dict) -> Path:
     validate_env_settings(config["env"])
     path = config_path()
+    temporary = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(
             mode="w", encoding="utf-8", dir=path.parent, delete=False
         ) as file:
             temporary = Path(file.name)
-            try:
-                json.dump(config, file, indent=2, sort_keys=True)
-                file.write("\n")
-            except BaseException:
-                temporary.unlink(missing_ok=True)
-                raise
-        try:
-            os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+            json.dump(config, file, indent=2, sort_keys=True)
+            file.write("\n")
+        os.replace(temporary, path)
     except OSError as error:
         raise ConfigError(f"Cannot save configuration at {path}: {error}") from error
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
     return path

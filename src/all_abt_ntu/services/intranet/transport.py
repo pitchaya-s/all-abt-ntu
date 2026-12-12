@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import time
-from typing import TYPE_CHECKING, Any, Awaitable, Callable
+from typing import TYPE_CHECKING
 
 from all_abt_ntu.shared.microsoft.sharepoint import SharePointTransport
 
@@ -25,17 +24,6 @@ class SharePoint(SharePointTransport):
             name="Student Intranet",
             error=IntranetError,
         )
-        self._cache: dict[str, tuple[float, Any]] = {}
-
-    async def _cached(
-        self, key: str, ttl: float, make: Callable[[], Awaitable[Any]]
-    ) -> Any:
-        stored = self._cache.get(key)
-        if stored is not None and time.monotonic() - stored[0] < ttl:
-            return stored[1]
-        value = await make()
-        self._cache[key] = (time.monotonic(), value)
-        return value
 
     async def _search(
         self,
@@ -78,8 +66,16 @@ class SharePoint(SharePointTransport):
                         and site.path.lower() != scope.SITE_PATH.lower()
                     ):
                         sites[site.path.lower()] = site
-                if start + len(rows) >= total or not rows:
+                if start + len(rows) >= total:
                     break
+                if len(rows) < 100:
+                    raise IntranetError(
+                        "The Student Intranet ended its site listing early."
+                    )
+            else:
+                raise IntranetError(
+                    "The Student Intranet site listing exceeds the retrieval limit."
+                )
             return sorted(sites.values(), key=lambda site: site.path.lower())
 
         return await self._cached("sites", 3600, load)

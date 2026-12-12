@@ -6,7 +6,6 @@ from pathlib import Path
 import shlex
 from typing import Annotated
 
-import click
 from pydantic import TypeAdapter, ValidationError
 from rich.console import Console
 import typer
@@ -900,8 +899,6 @@ def shell():
                 typer.echo("The Outlook shell is already open.", err=True)
                 continue
             try:
-                app(args=arguments, prog_name="outlook", standalone_mode=False)
-            except click.ClickException as error:
-                error.show()
-            except (click.Abort, KeyboardInterrupt):
+                app(args=arguments, prog_name="outlook")
+            except (SystemExit, typer.Abort, KeyboardInterrupt):
                 pass

@@ -1,8 +1,10 @@
 """Owned, lazy NTU service resources for one CLI or MCP application."""
 
-from contextlib import AsyncExitStack
+import asyncio
+from contextlib import AsyncExitStack, contextmanager
 from threading import RLock
-from contextlib import contextmanager
+
+import anyio
 
 from all_abt_ntu.shared.settings import resolved_settings, settings_scope
 
@@ -15,21 +17,20 @@ class Application:
         self._resources = {}
         self._lock = RLock()
         self._exit = AsyncExitStack()
-        self._closed = False
+        self._closing: asyncio.Task[None] | None = None
 
     def _get(self, name, factory, close=None, *, asynchronous=False):
         with self._lock:
-            if self._closed:
+            if self._closing is not None:
                 raise RuntimeError("This application has already been closed.")
             if name not in self._resources:
                 with settings_scope(self._settings):
                     resource = factory()
                 if close is not None:
-                    callback = lambda: close(resource)
                     if asynchronous:
-                        self._exit.push_async_callback(callback)
+                        self._exit.push_async_callback(close, resource)
                     else:
-                        self._exit.callback(callback)
+                        self._exit.callback(close, resource)
                 self._resources[name] = resource
             return self._resources[name]
 
@@ -255,9 +256,14 @@ class Application:
             "stars_personal", WishSessionManager, lambda session: session.close()
         )
 
-    async def close(self):
+    async def close(self) -> None:
         with self._lock:
-            if self._closed:
-                return
-            self._closed = True
-        await self._exit.aclose()
+            if self._closing is None:
+                self._closing = asyncio.create_task(self._exit.aclose())
+            closing = self._closing
+        with anyio.CancelScope(shield=True):
+            try:
+                await asyncio.shield(closing)
+            except asyncio.CancelledError:
+                await closing
+                raise

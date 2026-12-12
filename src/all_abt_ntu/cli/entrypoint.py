@@ -18,14 +18,14 @@ def _missing(extra, purpose):
     raise SystemExit(1)
 
 
-def _run_cli(*, mcp_management=False):
+def _run_cli(*, command=None, mcp_management=False):
     if find_spec("typer") is None or find_spec("rich") is None:
         _missing("cli,mcp" if mcp_management else "cli", "This command")
     if mcp_management and find_spec("mcp") is None:
         _missing("cli,mcp", "MCP setup and tool management")
     from .cli import main
 
-    main()
+    main(command=command)
 
 
 def _run_mcp(arguments):
@@ -38,7 +38,7 @@ def _run_mcp(arguments):
     parser.add_argument("arguments", nargs=argparse.REMAINDER)
     options = parser.parse_args(arguments)
     if options.command:
-        _run_cli(mcp_management=True)
+        _run_cli(command="mcp", mcp_management=True)
         return
     if options.arguments:
         parser.error("unexpected arguments: " + " ".join(options.arguments))
@@ -73,4 +73,4 @@ def main():
                 "all-abt-ntu[mcp] for ntu mcp."
             )
     else:
-        _run_cli()
+        _run_cli(command=arguments[0])

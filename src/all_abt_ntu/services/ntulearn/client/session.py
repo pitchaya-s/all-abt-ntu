@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from all_abt_ntu.shared.credentials import credential_status
+from all_abt_ntu.shared.local_files import download_parent
 
 from ..models import AuthStatus, Download, LearnError
 from .auth import Authenticator, SessionExpired
@@ -248,7 +249,17 @@ class Session:
                     path, staged, max_bytes, expected_generation
                 )
                 # Publish the complete file without replacing a concurrent download.
-                os.link(staged, target)
+                with download_parent(target) as parent:
+                    if parent is None:
+                        os.link(staged, target)
+                    else:
+                        os.link(
+                            staged.relative_to(target.parent),
+                            target.name,
+                            src_dir_fd=parent,
+                            dst_dir_fd=parent,
+                            follow_symlinks=False,
+                        )
         except OSError:
             raise LearnError(
                 "Could not save the download. Check the destination and available space; existing files were not overwritten."

@@ -2,8 +2,6 @@
 
 import asyncio
 
-from mcp.server import MCPServer
-
 from all_abt_ntu import public_server
 from all_abt_ntu.mcp_adapters.tools import NTUMCPServer
 from all_abt_ntu.shared.version import VERSION
@@ -23,7 +21,7 @@ PERSONAL_INSTRUCTIONS = (
 )
 
 
-def create_server(profile: str = "public", *, application=None) -> MCPServer:
+def create_server(profile: str = "public", *, application=None) -> NTUMCPServer:
     if profile not in PROFILES:
         raise ValueError(f"Unknown server profile: {profile!r}")
     instructions = public_server.INSTRUCTIONS
@@ -63,7 +61,7 @@ def create_server(profile: str = "public", *, application=None) -> MCPServer:
         from all_abt_ntu.mcp_adapters.catalog import register_personal
         from all_abt_ntu.mcp_adapters.tools import MCPAdapter
 
-        register_personal(MCPAdapter(server, getattr(server, "ntu_application")))
+        register_personal(MCPAdapter(server, server.ntu_application))
     return server
 
 
@@ -88,6 +86,6 @@ def main(
                         server.remove_tool(tool.name)
             await server.run_stdio_async()
         finally:
-            await getattr(server, "ntu_application").close()
+            await server.ntu_application.close()
 
     asyncio.run(serve())

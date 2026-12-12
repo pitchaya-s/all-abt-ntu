@@ -93,10 +93,15 @@ class Events(SharePoint):
                 else datetime.now(parser.SINGAPORE).date()
             )
             last = date.fromisoformat(end_date) if end_date else None
-        except ValueError:
-            raise IntranetError("Dates are written YYYY-MM-DD.") from None
+            end_boundary = _day_start(last + timedelta(days=1)) if last else None
+            start_boundary = _day_start(first)
+        except (ValueError, OverflowError):
+            raise IntranetError(
+                "Use valid dates in YYYY-MM-DD within the supported calendar."
+            ) from None
         if last is not None and last < first:
             raise IntranetError("end_date is before start_date.")
+        revision = await self._account_revision()
         lists, unreadable = await self._event_lists()
         if site:
             wanted = scope.server_path(site).lower()
@@ -105,11 +110,9 @@ class Events(SharePoint):
                 for path, owner in lists.items()
                 if owner[0].lower() == wanted
             }
-        condition = f"EndDate ge datetime'{_day_start(first)}'"
-        if last is not None:
-            condition += (
-                f" and EventDate lt datetime'{_day_start(last + timedelta(days=1))}'"
-            )
+        condition = f"EndDate ge datetime'{start_boundary}'"
+        if end_boundary is not None:
+            condition += f" and EventDate lt datetime'{end_boundary}'"
         slots = asyncio.Semaphore(6)
 
         async def one(path: str, owner: tuple[str, str]):
@@ -124,12 +127,14 @@ class Events(SharePoint):
                         "$orderby": "EventDate asc",
                         "$top": str(limit),
                     },
+                    revision=revision,
                 )
             return [parser.event(item, title, path) for item in data["value"]]
 
         outcomes = await asyncio.gather(
             *(one(path, owner) for path, owner in lists.items()), return_exceptions=True
         )
+        self._check_account(revision)
         failures = [o for o in outcomes if isinstance(o, BaseException)]
         if lists and len(failures) == len(outcomes):
             raise _first_error(failures)

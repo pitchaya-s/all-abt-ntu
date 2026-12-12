@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import asyncio
 import re
-import tempfile
 from email.message import Message
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Annotated
 
+import anyio
 import httpx
 from pydantic import Field
 
-from all_abt_ntu.shared.documents import SUPPORTED_EXTENSIONS, DocumentError, extract
-from all_abt_ntu.shared.local_files import download_path
-from all_abt_ntu.shared.private_files import private_opener
+from all_abt_ntu.shared.documents import (
+    SUPPORTED_EXTENSIONS,
+    DocumentError,
+    extract_bytes,
+)
+from all_abt_ntu.shared.local_files import download_path, write_download
 
 from . import parser
 from .arguments import FILE_ID, FileId
@@ -101,6 +104,7 @@ class Files(Opportunities):
             raise InPlaceError(
                 "Use a file_id from inplace_list_documents or inplace_get_opportunity."
             )
+        revision = await self._account_revision()
         kind, _, rest = file_id.partition(":")
         if kind == "attachment":
             opportunity_id, _, document_id = rest.partition(":")
@@ -132,7 +136,7 @@ class Files(Opportunities):
             raise InPlaceError(
                 "That file is not among your shared documents or the opportunity's attachments."
             )
-        reply = await self._request(url, limit=MAX_FILE)
+        reply = await self._request(url, limit=MAX_FILE, expected_revision=revision)
         if reply.body is None:
             raise InPlaceError(
                 "InPlace returned no file: it has nothing to fill this document in with for your account yet."
@@ -156,15 +160,14 @@ class Files(Opportunities):
             raise InPlaceError(
                 "Reading PDFs needs the personal extra. Install 'all-abt-ntu[cli,personal]', or 'all-abt-ntu[mcp,personal]' for the MCP server."
             )
-        with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / ("document" + suffix)
-            source.write_bytes(body)
-            try:
-                result = await asyncio.to_thread(extract, source, max_chars, max_pages)
-            except DocumentError:
-                raise InPlaceError(
-                    "The file could not be read within the format and time limits. Save it with inplace_download_file."
-                ) from None
+        try:
+            result = await asyncio.to_thread(
+                extract_bytes, body, suffix, max_chars, max_pages
+            )
+        except DocumentError:
+            raise InPlaceError(
+                "The file could not be read within the format and time limits. Save it with inplace_download_file."
+            ) from None
         return FileText(
             file_id=file_id,
             name=name,
@@ -185,8 +188,7 @@ class Files(Opportunities):
             raise InPlaceError("Choose a new local file path for the download.")
         name, body = await self._file(file_id)
         try:
-            with open(target, "xb", opener=private_opener) as output:
-                output.write(body)
+            await anyio.to_thread.run_sync(write_download, target, body)
         except OSError:
             raise InPlaceError("The file could not be saved at that path.") from None
         return DownloadResult(

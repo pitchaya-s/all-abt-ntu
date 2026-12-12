@@ -24,4 +24,4 @@ An AI client can see personal information returned by tools it is allowed to cal
 
 A client connected over MCP chooses tool arguments, including file paths, so the server limits where those paths can point. Downloads requested through MCP are saved only inside the configured download directory, and One Stop and Outlook uploads read only regular files placed directly inside that service's upload directory. See [Local files](../mcp/configuration.md#local-files) for the defaults and settings. CLI downloads are not restricted because you type the destination yourself.
 
-Downloads never overwrite an existing file. On POSIX systems, NTULearn and One Stop create new download files with owner-only permissions. The files inherit applicable directory access and local filesystem rules. Use a private directory for downloaded personal data.
+Downloads never overwrite an existing file. On POSIX systems, tools create download files with owner-only permissions and open confined destination directories without following symbolic links at write time. The files inherit applicable directory access and local filesystem rules. Use a private directory for downloaded personal data.

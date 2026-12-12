@@ -17,11 +17,17 @@ from ..models import (
     Facility,
     LibraryError,
     MapAvailability,
+    MapSpaceStatus,
     SpaceStatus,
 )
 
 BASE = "https://libcalendar.ntu.edu.sg"
 SGT = ZoneInfo("Asia/Singapore")
+_MAP_STATUSES: dict[int, MapSpaceStatus] = {
+    10: "available",
+    5: "available_later",
+    1: "unavailable",
+}
 
 
 class DirectoryParser(HTMLParser):
@@ -114,7 +120,7 @@ def map_availability(body, slug, at, snapshot):
     records = script_json(html, "linkModelsByShapeId")
     if not isinstance(records, dict) or not records:
         raise LibraryError("LibFacilities returned an empty or invalid map model.")
-    spaces = {}
+    spaces: dict[int, SpaceStatus] = {}
     for value in records.values():
         if value["type"] != 2:
             continue
@@ -122,9 +128,7 @@ def map_availability(body, slug, at, snapshot):
             space_id=value["id"],
             name=value["title"],
             source_status=value["status"],
-            status={10: "available", 5: "available_later", 1: "unavailable"}.get(
-                value["status"], "unknown"
-            ),
+            status=_MAP_STATUSES.get(value["status"], "unknown"),
         )
         if item.space_id in spaces and spaces[item.space_id] != item:
             raise LibraryError("LibFacilities returned conflicting map statuses.")

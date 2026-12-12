@@ -42,23 +42,19 @@ class ClientTests(unittest.TestCase):
         c = FixtureClient()
         now = datetime(2026, 10, 26, tzinfo=timezone.utc)
         with (
-            patch(
-                "all_abt_ntu.services.omnibus.client.stops.monotonic", return_value=100
-            ),
+            patch("all_abt_ntu.services.omnibus.client.monotonic", return_value=100),
             patch.object(c, "_now", return_value=now),
         ):
             first = c.list_stops("", "Blue", 20, 0)
         with (
-            patch(
-                "all_abt_ntu.services.omnibus.client.stops.monotonic", return_value=101
-            ),
+            patch("all_abt_ntu.services.omnibus.client.monotonic", return_value=101),
             patch.object(c, "_now", return_value=now + timedelta(seconds=1)),
         ):
             mixed = c.list_stops("", None, 20, 0)
         self.assertFalse(mixed.cached)
         self.assertEqual(mixed.retrieved_at, first.retrieved_at)
         with patch(
-            "all_abt_ntu.services.omnibus.client.stops.monotonic",
+            "all_abt_ntu.services.omnibus.client.monotonic",
             return_value=100 + _STOP_CACHE_TTL_SECONDS - 1,
         ):
             repeated = c.list_stops("", "Blue", 20, 0)
@@ -67,7 +63,7 @@ class ClientTests(unittest.TestCase):
         later = now + timedelta(seconds=_STOP_CACHE_TTL_SECONDS)
         with (
             patch(
-                "all_abt_ntu.services.omnibus.client.stops.monotonic",
+                "all_abt_ntu.services.omnibus.client.monotonic",
                 return_value=100 + _STOP_CACHE_TTL_SECONDS,
             ),
             patch.object(c, "_now", return_value=later),
@@ -136,12 +132,10 @@ class ClientTests(unittest.TestCase):
                 with self.assertRaises(OmnibusError):
                     c.list_stops("", "Blue", 20, 0)
             self.assertFalse(c._stop_cache)
-        with patch(
-            "all_abt_ntu.services.omnibus.client.stops.monotonic", return_value=100
-        ):
+        with patch("all_abt_ntu.services.omnibus.client.monotonic", return_value=100):
             c.list_stops("", "Blue", 20, 0)
         with patch(
-            "all_abt_ntu.services.omnibus.client.stops.monotonic",
+            "all_abt_ntu.services.omnibus.client.monotonic",
             return_value=100 + _STOP_CACHE_TTL_SECONDS,
         ):
             with patch.object(c, "_post", side_effect=OmnibusError("offline")):

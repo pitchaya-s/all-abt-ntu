@@ -10,6 +10,7 @@ Query = Annotated[str, Field(min_length=1, max_length=500)]
 RecordID = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,299}$")]
 FacilityID = Annotated[int, Field(ge=1, le=9_999_999_999, strict=True)]
 Day = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+MapSpaceStatus = Literal["available", "available_later", "unavailable", "unknown"]
 
 
 class LibraryError(OperationError):
@@ -111,7 +112,7 @@ class Facilities(Snapshot):
 class SpaceStatus(Model):
     space_id: int
     name: str
-    status: Literal["available", "available_later", "unavailable", "unknown"]
+    status: MapSpaceStatus
     source_status: int
 
 

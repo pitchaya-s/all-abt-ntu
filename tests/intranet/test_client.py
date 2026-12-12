@@ -11,6 +11,7 @@ import httpx
 
 from all_abt_ntu.services.intranet.client import IntranetClient
 from all_abt_ntu.services.intranet.models import IntranetError
+from all_abt_ntu.services.outlook.browser.session import OutlookError
 from all_abt_ntu.shared.local_files import confined_downloads
 
 from .fixtures import ESERVICES, hit, search_response
@@ -36,8 +37,15 @@ SITES = search_response(
 class FakeSession:
     def __init__(self):
         self.calls = 0
+        self.revision = "initial"
 
-    async def site_cookies(self, entry_url, *, hosts, ready, names):
+    async def account_revision(self):
+        if self.revision is None:
+            raise OutlookError("No NTU credentials are stored.")
+        return self.revision
+
+    async def site_cookies(self, entry_url, *, hosts, ready, names, expected_revision):
+        assert expected_revision == self.revision
         self.calls += 1
         return {"FedAuth": f"fa{self.calls}", "rtFa": f"rt{self.calls}"}
 
@@ -180,6 +188,28 @@ class SearchTests(ClientTestCase):
 
 
 class AccessTests(ClientTestCase):
+    async def test_account_change_refreshes_site_discovery_and_its_cookies(self):
+        client, site = self.client(lambda request: json_response(SITES))
+        await client.list_sites()
+        self.session.revision = "replacement"
+        await client.list_sites()
+        self.assertEqual(
+            [request.headers["cookie"] for request in site.requests],
+            ["FedAuth=fa1; rtFa=rt1", "FedAuth=fa2; rtFa=rt2"],
+        )
+        self.session.revision = None
+        with self.assertRaisesRegex(IntranetError, "No NTU credentials"):
+            await client.list_sites()
+        self.assertEqual(len(site.requests), 2)
+
+    async def test_a_long_retry_after_does_not_trigger_an_early_retry(self):
+        client, site = self.client(
+            lambda request: httpx.Response(429, headers={"Retry-After": "60"})
+        )
+        with self.assertRaisesRegex(IntranetError, "status 429"):
+            await client._json("/sites/Student", "web/x")
+        self.assertEqual(len(site.requests), 1)
+
     async def test_a_refused_request_renews_the_cookies_once_when_they_are_old(self):
         client, site = self.client(lambda r: json_response({"value": []}))
         await client._json("/sites/Student", "web/x")

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import stat
@@ -42,8 +43,17 @@ class FakeSession:
     def __init__(self, lifetime=3600):
         self.calls = 0
         self.lifetime = lifetime
+        self.revision = "initial"
 
-    async def site_bearer(self, entry_url, *, hosts, api_hosts, choice):
+    async def account_revision(self):
+        if self.revision is None:
+            raise OutlookError("No NTU credentials are stored.")
+        return self.revision
+
+    async def site_bearer(
+        self, entry_url, *, hosts, api_hosts, choice, expected_revision
+    ):
+        assert expected_revision == self.revision
         self.calls += 1
         self.arguments = (entry_url, set(hosts), set(api_hosts), choice)
         return token(f"t{self.calls}", self.lifetime)
@@ -103,6 +113,45 @@ SHARED = at(STUDENT, "documents/shared")
 
 
 class AccessTests(ClientTestCase):
+    async def test_replacing_or_deleting_credentials_invalidates_cached_results(self):
+        client, portal = self.client({COUNTS_AT: COUNTS})
+        await client._counts()
+        await client._counts()
+        self.assertEqual(len(portal.requests), 1)
+
+        self.session.revision = "replacement"
+        await client._counts()
+        self.assertEqual(self.session.calls, 2)
+        self.assertTrue(portal.requests[-1].headers["authorization"].endswith(".t2"))
+
+        self.session.revision = None
+        with self.assertRaisesRegex(InPlaceError, "No NTU credentials"):
+            await client._counts()
+        self.assertEqual(len(portal.requests), 2)
+
+    async def test_an_inflight_read_cannot_repopulate_the_cache_for_a_new_account(self):
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def handler(request):
+            if request.headers["authorization"].endswith(".t1"):
+                entered.set()
+                await release.wait()
+            return httpx.Response(200, json=COUNTS)
+
+        client, portal = self.client({COUNTS_AT: handler})
+        old = asyncio.create_task(client._counts())
+        try:
+            await asyncio.wait_for(entered.wait(), 5)
+            self.session.revision = "replacement"
+            fresh = await client._counts()
+        finally:
+            release.set()
+        with self.assertRaisesRegex(InPlaceError, "account changed"):
+            await old
+        self.assertEqual(await client._counts(), fresh)
+        self.assertEqual(len(portal.requests), 2)
+
     async def test_the_token_comes_from_the_shared_browser_and_is_sent_as_a_bearer(
         self,
     ):

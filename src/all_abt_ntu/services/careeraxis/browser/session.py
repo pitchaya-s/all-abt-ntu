@@ -5,6 +5,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 import re
 import time
+from typing import Any
 from urllib.parse import urlsplit
 
 from all_abt_ntu.shared.browser import PinnedBrowser
@@ -441,11 +442,8 @@ class CareerAxisSession(PinnedBrowser):
         self, page, projection, key, target_count, *, section=None, accept=None
     ):
         """Collect native pages before applying the caller's page size; supports append and replace UIs."""
-        records = OrderedDict()
-        read = lambda: (
-            page.evaluate(projection, section) if section else page.evaluate(projection)
-        )
-        data = read()
+        records: dict[str, dict[str, Any]] = {}
+        data = page.evaluate(projection, section)
         for native_page in range(1, 51):
             for item in data[key]:
                 if accept is None or accept(item):
@@ -468,7 +466,7 @@ class CareerAxisSession(PinnedBrowser):
                 self._wait_for_portal_results(page, section, previous_urls=previous)
             else:
                 self._wait_for_job_results(page, previous_urls=previous)
-            data = read()
+            data = page.evaluate(projection, section)
         data[key] = list(records.values())
         data["no_results"] = not records and (
             accept is not None or data.get("no_results") is True

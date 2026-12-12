@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import re
-from contextlib import suppress
 from typing import TYPE_CHECKING, Annotated, Literal
 from urllib.parse import quote
 
+import anyio
 from pydantic import BaseModel, Field
 
 from all_abt_ntu.shared.documents import extract_bytes
 from all_abt_ntu.shared.errors import InvalidInput, OperationError
-from all_abt_ntu.shared.local_files import download_path
+from all_abt_ntu.shared.local_files import download_path, write_download
 from all_abt_ntu.shared.microsoft.sharepoint import (
     HOST,
     MAX_FILE_BYTES,
@@ -20,7 +20,6 @@ from all_abt_ntu.shared.microsoft.sharepoint import (
     next_skip_token,
     odata_path,
 )
-from all_abt_ntu.shared.private_files import private_opener
 
 if TYPE_CHECKING:
     from all_abt_ntu.services.outlook.browser.session import OutlookSession
@@ -158,6 +157,7 @@ class ExamPapersClient(SharePointTransport):
         """Find NTU Library past exam papers and appendices by exact course code, including cross-listed codes. Filter by undergraduate or graduate level, academic year (2025 means AY2025/26), or semester (1, 2 or S for Special Term). Pass next_offset for more results and paper_id to open a PDF. Uses the shared Microsoft sign-in."""
         if not re.fullmatch(_CODE, course_code):
             raise InvalidInput("Enter an NTU course code such as AC1104.")
+        revision = await self._account_revision()
         code = course_code.upper()
         params = {
             "$select": _FIELDS,
@@ -168,7 +168,7 @@ class ExamPapersClient(SharePointTransport):
         matches: dict[int, ExamPaper] = {}
         seen_tokens: set[str] = set()
         for _ in range(_MAX_SEARCH_PAGES):
-            data = await self._json(_SITE, _ITEMS, params)
+            data = await self._json(_SITE, _ITEMS, params, revision=revision)
             rows = data.get("value") if isinstance(data, dict) else None
             if not isinstance(rows, list):
                 raise ExamPaperError(
@@ -218,7 +218,10 @@ class ExamPapersClient(SharePointTransport):
     async def _file(self, paper_id: int) -> tuple[ExamPaper, bytes]:
         if type(paper_id) is not int or paper_id < 1:
             raise InvalidInput("Use a paper ID from the exam paper search.")
-        row = await self._json(_SITE, f"{_ITEMS}({paper_id})", {"$select": _FIELDS})
+        revision = await self._account_revision()
+        row = await self._json(
+            _SITE, f"{_ITEMS}({paper_id})", {"$select": _FIELDS}, revision=revision
+        )
         paper = _paper(row) if isinstance(row, dict) else None
         if paper is None or paper.paper_id != paper_id:
             raise ExamPaperError("That ID does not identify an exam paper PDF.")
@@ -228,6 +231,7 @@ class ExamPapersClient(SharePointTransport):
                 _SITE, f"web/GetFileByServerRelativePath(decodedUrl='{path}')/$value"
             ),
             limit=MAX_FILE_BYTES,
+            revision=revision,
         )
         if b"%PDF-" not in body[:1024]:
             raise ExamPaperError("SharePoint did not return an exam paper PDF.")
@@ -259,17 +263,9 @@ class ExamPapersClient(SharePointTransport):
         if not target.parent.is_dir() or target.exists() or target.is_symlink():
             raise InvalidInput("Choose a new local file path for the exam paper.")
         _, body = await self._file(paper_id)
-        if download_path(destination) != target:
-            raise ExamPaperError("The exam paper destination changed during download.")
-        created = False
         try:
-            with open(target, "xb", opener=private_opener) as output:
-                created = True
-                output.write(body)
+            await anyio.to_thread.run_sync(write_download, target, body)
         except OSError:
-            if created:
-                with suppress(OSError):
-                    target.unlink()
             raise ExamPaperError(
                 "The exam paper could not be saved at that path."
             ) from None

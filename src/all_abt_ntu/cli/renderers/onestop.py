@@ -43,7 +43,7 @@ attachments_download = download
 def catalog_categories(console, data):
     root = Tree("Catalog categories")
     categories = data.get("categories") or []
-    branches = {}
+    branches: dict[str, Tree] = {}
 
     def add(item, visiting):
         ident = item.get("category_id")

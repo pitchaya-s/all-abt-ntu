@@ -1,6 +1,6 @@
 import time
 import unittest
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timedelta, timezone
 from threading import Barrier, Event
 from unittest.mock import patch
@@ -44,6 +44,60 @@ class PublicHTTPTests(unittest.TestCase):
         )
         self.addCleanup(client.close)
         return client
+
+    def test_http_pool_opens_on_first_request_and_is_reused(self):
+        def respond(request):
+            return httpx.Response(200, json={"ok": True})
+
+        with patch(
+            "all_abt_ntu.public_http_client.httpx.Client", wraps=httpx.Client
+        ) as factory:
+            idle = self.make_client(respond)
+            with patch.object(idle._transport, "close") as close:
+                idle.close()
+                close.assert_called_once_with()
+            factory.assert_not_called()
+
+            active = self.make_client(respond)
+            with self.skip_wait():
+                active.get(URL)
+                active.get(URL + "?another=1")
+            factory.assert_called_once()
+            self.assertFalse(active.client.is_closed)
+            active.close()
+            self.assertTrue(active.client.is_closed)
+
+    def test_close_waits_for_a_read_that_has_not_opened_its_pool_yet(self):
+        client = self.make_client(lambda request: httpx.Response(200, json={}))
+        entered, closing, release = Event(), Event(), Event()
+        fetch = client._fetch
+
+        def paused_fetch(url):
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError("The test did not release the read.")
+            return fetch(url)
+
+        def draining(flights):
+            closing.set()
+            return wait(flights)
+
+        with (
+            patch.object(client, "_fetch", side_effect=paused_fetch),
+            patch("all_abt_ntu.public_http_client.wait", side_effect=draining),
+            ThreadPoolExecutor(max_workers=2) as workers,
+        ):
+            read = workers.submit(client.get, URL)
+            try:
+                self.assertTrue(entered.wait(5))
+                close = workers.submit(client.close)
+                self.assertTrue(closing.wait(5))
+                self.assertFalse(close.done())
+            finally:
+                release.set()
+            self.assertEqual(read.result(timeout=5)[0], b"{}")
+            close.result(timeout=5)
+        self.assertTrue(client.client.is_closed)
 
     def test_cache_refresh_expiry_and_no_auth_headers(self):
         requests = []
@@ -127,6 +181,7 @@ class PublicHTTPTests(unittest.TestCase):
             self.assertIn(URL, client._cache)
 
     def test_only_allowed_https_redirects_are_followed(self):
+        client = self.make_client(lambda request: self.fail("Unexpected request"))
         for url in [
             "http://example.org/feed",
             "https://evil.example/feed",
@@ -134,9 +189,7 @@ class PublicHTTPTests(unittest.TestCase):
             "https://user@example.org/feed",
         ]:
             with self.assertRaises(PublicRequestError):
-                PublicHTTPClient(
-                    "test", ["example.org"], {"application/json"}
-                ).redirects.validate(url)
+                client.get(url)
 
         requests = []
 
@@ -197,6 +250,28 @@ class PublicHTTPTests(unittest.TestCase):
             ):
                 client.get(URL)
             self.assertFalse(client._cache)
+
+    def test_encoded_public_response_is_rejected_before_reading_the_body(self):
+        class UnreadStream(httpx.SyncByteStream):
+            def __iter__(self):
+                raise AssertionError("Encoded response body was read.")
+
+        def respond(request):
+            self.assertEqual(request.headers["accept-encoding"], "identity")
+            return httpx.Response(
+                200,
+                headers={
+                    "content-type": "application/json",
+                    "content-encoding": "gzip",
+                },
+                stream=UnreadStream(),
+            )
+
+        client = self.make_client(respond)
+        with self.assertRaisesRegex(
+            PublicRequestError, "unsupported response encoding"
+        ):
+            client.get(URL)
 
     def test_transient_failures_retry_once_without_leaking_details(self):
         for status, attempts in ((503, 2), (403, 1)):

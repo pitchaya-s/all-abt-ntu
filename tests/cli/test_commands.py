@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import ANY, AsyncMock, PropertyMock, patch
 
-import click
+from rich.text import Text
 from typer.main import get_command
 from typer.testing import CliRunner
 
@@ -381,7 +381,7 @@ class UnifiedCLITests(unittest.TestCase):
             self.assertIn("Default action", result.output)
             self.assertIn("--limit", result.output)
         result = self.runner.invoke(self.app, ["map", "search", "-h"])
-        help_text = click.unstyle(result.output)
+        help_text = Text.from_ansi(result.output).plain
         self.assertIn("--refresh", help_text)
         self.assertNotIn("--no-refresh", help_text)
 

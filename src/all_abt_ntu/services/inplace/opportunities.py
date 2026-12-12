@@ -43,6 +43,7 @@ class Opportunities(InPlaceAPI):
 
     async def list_filters(self) -> Filters:
         """List the opportunity types and tags that inplace_list_opportunities filters by, with the values its other filters and inplace_list_placements accept."""
+        revision = await self._account_revision()
         counts = await self._counts()
 
         async def load_tags():
@@ -50,9 +51,11 @@ class Opportunities(InPlaceAPI):
                 await self._json(OPPORTUNITY_API + "candidate/opportunities/keywords")
             )
 
+        tags = await self._cached("tags", 3600, load_tags)
+        self._check_account(revision)
         return Filters(
             opportunity_types=counts.types,
-            tags=await self._cached("tags", 3600, load_tags),
+            tags=tags,
             application_windows=list(get_args(ApplicationWindow)),
             application_statuses=list(parser.APPLICATION_STATUSES),
             placement_statuses=list(get_args(PlacementStatus)),
@@ -118,11 +121,14 @@ class Opportunities(InPlaceAPI):
             data = await self._json(
                 OPPORTUNITY_API + "candidate/dashboard/recommended", params
             )
+            if data is None:
+                return []
+            if not isinstance(data, list) or any(
+                not isinstance(item, dict) for item in data
+            ):
+                raise InPlaceError("InPlace returned an unexpected opportunity list.")
             return [
-                found
-                for item in (data if isinstance(data, list) else [])
-                if isinstance(item, dict)
-                and (found := parser.opportunity_summary(item))
+                found for item in data if (found := parser.opportunity_summary(item))
             ]
 
         items = await self._cached(("opportunities", tuple(params)), 120, load)
@@ -183,17 +189,11 @@ class Opportunities(InPlaceAPI):
         if not GUID.fullmatch(opportunity_id):
             raise InPlaceError("Use an opportunity_id from inplace_list_opportunities.")
         opportunity_id = opportunity_id.lower()
-        data = await self._post_json(
+        data = await self._json(
             OPPORTUNITY_API + f"candidate/opportunity/{opportunity_id}/shortlist",
-            {"opportunityId": opportunity_id, "shortListed": shortlisted},
+            payload={"opportunityId": opportunity_id, "shortListed": shortlisted},
         )
-        # Listings and counts read before the change no longer match it.
-        self._cache = {
-            key: value
-            for key, value in self._cache.items()
-            if key != "counts"
-            and not (isinstance(key, tuple) and key[0] == "opportunities")
-        }
+        self._clear_cache()
         if not isinstance(data, dict) or data.get("isSuccess") is not True:
             reason = parser.errors(data)
             raise InPlaceError(

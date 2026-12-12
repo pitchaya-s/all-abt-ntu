@@ -39,6 +39,7 @@ _REJECTIONS = {
     "redirects": "NTU returned too many redirects for {page}; retrieval stopped.",
     "content_type": "NTU returned {content_type!r}; expected HTML for {page}.",
     "size": "NTU's {page} page exceeded the 5 MB safety limit.",
+    "encoding": "NTU returned an unsupported response encoding for {page}.",
 }
 
 _READ_FORMS = frozenset(

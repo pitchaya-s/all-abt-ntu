@@ -9,11 +9,13 @@ from unittest.mock import patch
 from mcp.server.mcpserver.exceptions import ToolError
 
 from all_abt_ntu.mcp_adapters.tools import translate_errors
+from all_abt_ntu.services.library.facilities.session import FacilitySession
 from all_abt_ntu.services.outlook.browser.session import OutlookError
 from all_abt_ntu.shared.errors import OperationError
 from all_abt_ntu.shared.local_files import (
     confined_downloads,
     download_path,
+    open_download,
     read_upload,
     upload_directory,
 )
@@ -70,6 +72,55 @@ class DownloadPathTests(unittest.TestCase):
         with self.assertRaisesRegex(OperationError, "destination"):
             download_path("")
 
+    def test_browser_worker_inherits_mcp_download_scope(self):
+        session = FacilitySession()
+        self.addCleanup(session.close)
+        with confined_downloads():
+            self.assertEqual(
+                session._run(download_path, "ok.txt"), self.root / "ok.txt"
+            )
+            with self.assertRaisesRegex(OperationError, "downloads.dir"):
+                session._run(download_path, str(self.outside / "file.txt"))
+
+    def test_writer_removes_partial_output_without_replacing_files(self):
+        with confined_downloads():
+            target = download_path("notes.txt")
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                with open_download(target) as file:
+                    file.write(b"partial data")
+                    raise RuntimeError("interrupted")
+            self.assertFalse(target.exists())
+            target.write_bytes(b"complete")
+            with self.assertRaises(FileExistsError):
+                with open_download(target):
+                    self.fail("An existing file was opened for writing.")
+            self.assertEqual(target.read_bytes(), b"complete")
+
+    def test_writer_closes_descriptor_and_removes_file_if_stream_open_fails(self):
+        with confined_downloads():
+            target = download_path("notes.txt")
+            with patch(
+                "os.fdopen", side_effect=OSError("stream unavailable")
+            ) as open_stream:
+                with self.assertRaisesRegex(OSError, "stream unavailable"):
+                    with open_download(target):
+                        self.fail("A failed stream was opened.")
+            self.assertFalse(target.exists())
+            with self.assertRaises(OSError):
+                os.fstat(open_stream.call_args.args[0])
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW"), "Requires POSIX symlink checks")
+    def test_destination_parent_is_rechecked_at_file_creation(self):
+        with confined_downloads():
+            target = download_path("course/notes.txt")
+            target.parent.mkdir()
+            target.parent.rename(self.root / "old-course")
+            target.parent.symlink_to(self.outside, target_is_directory=True)
+            with self.assertRaises(OSError):
+                with open_download(target):
+                    self.fail("A replaced destination directory was opened.")
+        self.assertFalse((self.outside / target.name).exists())
+
     def test_every_mcp_tool_call_is_confined(self):
         def tool(destination: str) -> str:
             return str(download_path(destination))
@@ -113,6 +164,16 @@ class OutlookUploadTests(unittest.TestCase):
                             read_upload(path, folder, 100, OutlookError)
                 with self.assertRaisesRegex(OutlookError, "size limit"):
                     read_upload(str(approved / "report.txt"), folder, 3, OutlookError)
+
+    def test_directory_is_rejected_before_opening_a_file_stream(self):
+        with TemporaryDirectory() as directory:
+            approved = Path(directory)
+            child = approved / "folder"
+            child.mkdir()
+            with patch("os.fdopen", wraps=os.fdopen) as open_stream:
+                with self.assertRaisesRegex(OperationError, "not a regular file"):
+                    read_upload(str(child), approved, 100)
+            open_stream.assert_not_called()
 
 
 if __name__ == "__main__":

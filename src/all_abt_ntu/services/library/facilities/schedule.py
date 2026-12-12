@@ -67,7 +67,7 @@ def parse_slots(data, names, day):
             )
         )
     for item in spaces.values():
-        merged = []
+        merged: list[TimeSlot] = []
         for slot in sorted(item.slots, key=lambda s: s.start):
             if merged and slot.start < merged[-1].end:
                 raise LibraryError(

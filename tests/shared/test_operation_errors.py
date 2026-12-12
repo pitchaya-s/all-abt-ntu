@@ -14,6 +14,26 @@ from all_abt_ntu.shared.errors import InvalidInput, OperationError
 
 
 class OperationErrorTests(unittest.IsolatedAsyncioTestCase):
+    async def test_unknown_arguments_are_rejected_before_the_tool_runs(self):
+        server = NTUMCPServer("validation-test")
+        calls = []
+
+        @server.tool(name="change")
+        def change(enabled: bool = True) -> bool:
+            calls.append(enabled)
+            return enabled
+
+        async with Client(server) as client:
+            (tool,) = (await client.list_tools()).tools
+            self.assertFalse(tool.input_schema["additionalProperties"])
+            rejected = await client.call_tool("change", {"typo_in_field": False})
+            self.assertTrue(rejected.is_error)
+            self.assertNotIn("typo_in_field", rejected.content[0].text)
+            self.assertEqual(calls, [])
+            accepted = await client.call_tool("change", {"enabled": False})
+            self.assertFalse(accepted.is_error)
+            self.assertEqual(calls, [False])
+
     async def test_validation_identifies_field_without_echoing_value(self):
         server = NTUMCPServer("validation-test")
 

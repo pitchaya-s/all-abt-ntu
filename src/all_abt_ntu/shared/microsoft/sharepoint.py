@@ -9,15 +9,18 @@ import time
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from httpx import AsyncClient, Cookies, RequestError
+from httpx import AsyncClient, RequestError
 
 from ..errors import OperationError
 from ..http import (
     TRANSIENT_STATUS,
+    NoCookies,
     allowed_https_url,
+    remaining_time,
     request_timeout,
     retry_after_seconds,
 )
+from .account import AccountBoundClient
 from .login import SIGN_IN_HINT
 
 if TYPE_CHECKING:
@@ -51,7 +54,7 @@ def next_skip_token(link: object) -> str | None:
     return token if token and SKIP_TOKEN.fullmatch(token) else None
 
 
-class SharePointTransport:
+class SharePointTransport(AccountBoundClient):
     def __init__(
         self,
         session: OutlookSession,
@@ -61,12 +64,12 @@ class SharePointTransport:
         error: type[OperationError],
         entry_path: str | None = None,
     ) -> None:
-        self._session = session
+        super().__init__(session, error)
         self._root = site_path.lower()
         self._entry_url = f"https://{HOST}{quote(entry_path or site_path)}"
         self._name = name
-        self._error = error
         self._http: AsyncClient | None = None
+        self._cookies: str | None = None
         self._fetched = 0.0
         self._refresh_lock = asyncio.Lock()
 
@@ -83,25 +86,32 @@ class SharePointTransport:
         )
 
     async def close(self) -> None:
-        if self._http is not None:
-            await self._http.aclose()
-            self._http = None
+        client, self._http = self._http, None
+        self._clear_account()
+        if client is not None:
+            await client.aclose()
 
-    async def _refresh(self, stale: AsyncClient | None) -> None:
+    def _clear_account(self) -> None:
+        super()._clear_account()
+        self._cookies = None
+
+    async def _refresh(self, revision: str, stale: str | None) -> None:
         async with self._refresh_lock:
-            if self._http is not stale:
+            self._check_account(revision)
+            if self._cookies is not stale:
                 return
             try:
                 found = await self._session.site_cookies(
-                    self._entry_url, hosts={HOST}, ready=self._signed_in, names=_COOKIES
+                    self._entry_url,
+                    hosts={HOST},
+                    ready=self._signed_in,
+                    names=_COOKIES,
+                    expected_revision=revision,
                 )
             except OperationError as error:
                 raise self._error(str(error)) from None
-            jar = Cookies()
-            for name in _COOKIES:
-                jar.set(name, found[name], domain=HOST)
-            await self.close()
-            self._http = AsyncClient(cookies=jar, headers=_JSON, follow_redirects=False)
+            self._check_account(revision)
+            self._cookies = "; ".join(f"{name}={found[name]}" for name in _COOKIES)
             self._fetched = time.monotonic()
 
     @staticmethod
@@ -114,6 +124,7 @@ class SharePointTransport:
         params: dict[str, str] | None = None,
         *,
         limit: int = _MAX_JSON_BYTES,
+        revision: str | None = None,
     ) -> bytes:
         """Read one REST response, renewing cookies once if they have expired."""
         if not allowed_https_url(url, {HOST}):
@@ -127,32 +138,46 @@ class SharePointTransport:
         ):
             raise self._error(f"Only the {self._name} can be requested.")
 
+        current = await self._account_revision()
+        if revision is not None:
+            self._check_account(revision)
+        if self._http is None:
+            self._http = AsyncClient(headers=_JSON, follow_redirects=False)
+            self._http.cookies.jar.set_policy(NoCookies())
+        client = self._http
         renewed = False
         attempts = 0
         while True:
-            if self._http is None:
-                await self._refresh(None)
-            client = self._http
-            assert client is not None
+            self._check_account(current)
+            if self._cookies is None:
+                await self._refresh(current, None)
+            cookies, fetched = self._cookies, self._fetched
+            assert cookies is not None
             try:
                 async with client.stream(
-                    "GET", url, params=params, timeout=request_timeout(30)
+                    "GET",
+                    url,
+                    params=params,
+                    headers={"Cookie": cookies},
+                    timeout=request_timeout(30),
                 ) as response:
                     status = response.status_code
                     if status == 200:
                         body = bytearray()
                         async for chunk in response.aiter_bytes():
-                            body += chunk
-                            if len(body) > limit:
+                            remaining_time()
+                            if len(body) + len(chunk) > limit:
                                 raise self._error(
                                     "The response is larger than this tool reads."
                                 )
+                            body.extend(chunk)
+                        self._check_account(current)
                         return bytes(body)
                     retry_after = response.headers.get("retry-after")
             except RequestError:
                 raise self._error(f"The {self._name} could not be reached.") from None
             if status in (401, 403) or 300 <= status < 400:
-                if renewed or time.monotonic() - self._fetched < _FRESH:
+                if renewed or time.monotonic() - fetched < _FRESH:
                     if status in (401, 403):
                         raise self._error(
                             f"The {self._name} refused this request. The site or item may be restricted to other accounts."
@@ -161,7 +186,7 @@ class SharePointTransport:
                         f"The {self._name} needs a Microsoft sign-in. {SIGN_IN_HINT}"
                     )
                 renewed = True
-                await self._refresh(client)
+                await self._refresh(current, cookies)
                 continue
             if status == 404:
                 raise self._error(
@@ -169,16 +194,22 @@ class SharePointTransport:
                 )
             if status in TRANSIENT_STATUS and attempts < 2:
                 attempts += 1
-                await asyncio.sleep(
-                    min(retry_after_seconds(retry_after, 1.0 * attempts), 10.0)
-                )
-                continue
+                delay = retry_after_seconds(retry_after, float(attempts))
+                remaining = remaining_time()
+                if delay <= 10 and (remaining is None or delay < remaining):
+                    await asyncio.sleep(delay)
+                    continue
             raise self._error(f"The {self._name} answered with status {status}.")
 
     async def _json(
-        self, web: str, tail: str, params: dict[str, str] | None = None
+        self,
+        web: str,
+        tail: str,
+        params: dict[str, str] | None = None,
+        *,
+        revision: str | None = None,
     ) -> Any:
-        body = await self._get(self._api_url(web, tail), params)
+        body = await self._get(self._api_url(web, tail), params, revision=revision)
         try:
             return json.loads(body)
         except ValueError:

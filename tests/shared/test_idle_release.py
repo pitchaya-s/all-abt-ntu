@@ -99,6 +99,19 @@ class SessionIdleTests(unittest.IsolatedAsyncioTestCase):
         session._executor.submit(session._dispose_if_idle).result()
         self.assertIs(session._browser, browser)
 
+    def test_idle_period_starts_when_a_long_operation_finishes(self):
+        session = self.session(FacilitySession, 30)
+        session._browser = browser = Mock()
+        clock = Mock(return_value=100.0)
+
+        def operation():
+            clock.return_value = 131.0
+
+        with patch("all_abt_ntu.shared.browser.time", SimpleNamespace(monotonic=clock)):
+            session._run(operation)
+            session._executor.submit(session._dispose_if_idle).result()
+        self.assertIs(session._browser, browser)
+
     def test_closing_before_any_call_starts_no_worker(self):
         session = FacilitySession()
         session.close()

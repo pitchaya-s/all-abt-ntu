@@ -1,8 +1,10 @@
 """Browser checks and the lifecycle shared by the signed-in browser sessions."""
 
+from abc import ABC, abstractmethod
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
+from contextvars import copy_context
 from pathlib import Path
 from threading import Lock, RLock, Timer
 import time
@@ -96,7 +98,7 @@ def chromium_installed() -> bool:
         return False
 
 
-class PinnedBrowser:
+class PinnedBrowser(ABC):
     """One headless Chromium that a single worker thread owns.
 
     Playwright's sync API must stay on the thread that started it, so every
@@ -117,15 +119,15 @@ class PinnedBrowser:
         self._last_request = 0.0
         self._idle = IdleRelease(self._release_idle)
 
-    def _closed_error(self) -> Exception:
-        raise NotImplementedError
+    @abstractmethod
+    def _closed_error(self) -> Exception: ...
 
+    @abstractmethod
     def _failure(self, error: Exception) -> Exception:
         """A safe replacement for an unexpected error, which may hold page text."""
-        raise NotImplementedError
 
-    def _launch_failure(self, error: Exception) -> Exception:
-        raise NotImplementedError
+    @abstractmethod
+    def _launch_failure(self, error: Exception) -> Exception: ...
 
     def _pending_work(self) -> bool:
         """Whether closing the browser would discard something still wanted."""
@@ -133,6 +135,13 @@ class PinnedBrowser:
 
     def _run(self, function, *args, **kwargs):
         """Run on the worker thread. Only safe errors reach the caller."""
+
+        def run():
+            try:
+                return function(*args, **kwargs)
+            finally:
+                self._idle.touch()
+
         with self._lock:
             if self._closed:
                 raise self._closed_error()
@@ -140,8 +149,8 @@ class PinnedBrowser:
                 self._executor = ThreadPoolExecutor(
                     max_workers=1, thread_name_prefix=self._thread_name
                 )
-            future = self._executor.submit(function, *args, **kwargs)
-        self._idle.touch()
+            self._idle.touch()
+            future = self._executor.submit(copy_context().run, run)
         try:
             return future.result()
         except OperationError:
@@ -149,10 +158,10 @@ class PinnedBrowser:
         except Exception as error:
             raise self._failure(error) from None
 
-    def _open(self, *, headless: bool = True, **context_options) -> None:
+    def _open(self, *, headless: bool = True, **context_options) -> Any:
         """Start Chromium with one context and one page, on the worker thread."""
         if self._browser is not None:
-            return
+            return self._page
         try:
             from playwright.sync_api import sync_playwright
 
@@ -163,6 +172,7 @@ class PinnedBrowser:
         except Exception as error:
             self._dispose()
             raise self._launch_failure(error) from None
+        return self._page
 
     def _pace(self, interval: float = 0.5) -> None:
         time.sleep(max(0, interval - (time.monotonic() - self._last_request)))

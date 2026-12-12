@@ -93,6 +93,10 @@ def failed_request_url(error: httpx.RequestError, default: str) -> str:
 
 
 def allowed_https_url(url: str, hosts) -> bool:
+    if not isinstance(url, str) or any(
+        ord(char) < 32 or ord(char) == 127 for char in url
+    ):
+        return False
     try:
         parsed = urlsplit(url)
         return (

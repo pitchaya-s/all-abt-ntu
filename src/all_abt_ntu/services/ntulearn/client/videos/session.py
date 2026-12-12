@@ -295,10 +295,6 @@ class VideoSession:
                 bytes_written=size,
                 downloaded_at=datetime.now(timezone.utc),
             )
-        except OSError:
-            raise LearnError(
-                "Could not save the video. Check the destination and available space; no partial file was kept."
-            ) from None
         finally:
             await session._end_operation()
 

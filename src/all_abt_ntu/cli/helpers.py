@@ -7,7 +7,6 @@ from typing import Literal, Optional
 from zoneinfo import ZoneInfo
 
 import typer
-import click
 from typer.core import TyperGroup
 
 Profile = Optional[Literal["public", "personal"]]
@@ -42,7 +41,7 @@ class DefaultGroup(TyperGroup):
             formatter.write_text(
                 "Default action (when no subcommand is supplied): " + description
             )
-            default_context = click.Context(
+            default_context = default.context_class(
                 default, parent=ctx, info_name=ctx.info_name
             )
             default.format_options(default_context, formatter)
@@ -61,9 +60,11 @@ def group(*, default=False):
 def read_json_file(path):
     try:
         source = Path(path).expanduser()
-        if source.stat().st_size > 1024 * 1024:
+        with source.open("rb") as file:
+            body = file.read(1024 * 1024 + 1)
+        if len(body) > 1024 * 1024:
             raise ValueError("JSON file exceeds 1 MiB.")
-        return json.loads(source.read_text(encoding="utf-8"))
+        return json.loads(body.decode("utf-8"))
     except (OSError, UnicodeError, ValueError) as error:
         raise typer.BadParameter(f"Cannot read JSON file: {error}") from None
 

@@ -8,6 +8,7 @@ from ..schemas.rooms import (
     RoomCoverage,
     RoomIdentity,
     RoomLesson,
+    RoomType,
     minutes,
 )
 
@@ -23,7 +24,7 @@ def normalize_venue(value):
     return re.sub(r"(TR\+)0+(?=\d)", r"\1", value)
 
 
-def room_type(venue):
+def room_type(venue: str) -> RoomType | None:
     if not re.fullmatch(r"[A-Z0-9.+-]+", venue):
         return None
     if venue.startswith(("SEE-", "PAP-YR")):
@@ -48,7 +49,7 @@ def room_type(venue):
 @dataclass
 class Room:
     venue: str
-    kind: str
+    kind: RoomType
     aliases: set[str] = field(default_factory=set)
     lessons: dict = field(default_factory=dict)
 
@@ -85,7 +86,7 @@ def lesson_key(session):
 
 
 def build_catalogue(courses):
-    rooms = {}
+    rooms: dict[str, Room] = {}
     sessions = []
     course_codes = set()
     indexes = set()

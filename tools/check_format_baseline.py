@@ -22,6 +22,7 @@ def main() -> int:
             "src",
             "tests",
             "tools",
+            "api",
         ],
         cwd=ROOT,
         text=True,

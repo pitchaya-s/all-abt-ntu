@@ -205,6 +205,21 @@ class OutlookSession:
             self._listed.update(listed)
         return credentials
 
+    async def account_revision(self) -> str:
+        """Check the saved account before a service reuses its own HTTP state."""
+        async with self._lock:
+            credentials = await self._credentials()
+            if (
+                not self.signed_in
+                and not MicrosoftProfile(credentials.revision).remembered()
+            ):
+                raise OutlookError(
+                    self._status.error
+                    or self._status.prompt
+                    or f"Microsoft sign-in is required. {SIGN_IN_HINT}"
+                )
+            return credentials.revision
+
     def _challenge(self, method: str, number: str | None) -> None:
         if method != AUTHENTICATOR_APPROVAL:
             raise MicrosoftInteractionRequired(
@@ -260,6 +275,8 @@ class OutlookSession:
             self._status = MicrosoftAuthStatus(
                 state="signed_in", remembered=self._profile is not None
             )
+            self._loop = asyncio.get_running_loop()
+            self._idle.touch()
         except Exception as error:
             if not isinstance(error, (MicrosoftLoginError, MicrosoftProfileError)):
                 logging.getLogger(__name__).warning(
@@ -340,8 +357,22 @@ class OutlookSession:
     @asynccontextmanager
     async def operation(self) -> AsyncIterator[OutlookBrowser]:
         """Hold the authenticated browser for one Outlook operation."""
+        async with self._authenticated() as (workspace, _):
+            yield workspace
+
+    @asynccontextmanager
+    async def _authenticated(
+        self, expected_revision: str | None = None
+    ) -> AsyncIterator[tuple[OutlookBrowser, Credentials]]:
         async with self._lock:
             credentials = await self._credentials()
+            if (
+                expected_revision is not None
+                and credentials.revision != expected_revision
+            ):
+                raise OutlookError(
+                    "The saved NTU account changed during sign-in. Try again."
+                )
             if (
                 self._status.state == "signed_out"
                 and MicrosoftProfile(credentials.revision).remembered()
@@ -356,7 +387,7 @@ class OutlookSession:
                 )
             self._loop = asyncio.get_running_loop()
             self._idle.touch()
-            yield self._workspace
+            yield self._workspace, credentials
 
     @asynccontextmanager
     async def _site_page(
@@ -367,14 +398,14 @@ class OutlookSession:
         ready: Callable[[Page], Awaitable[bool]],
         choice: AccountChoice | None = None,
         prepare: Callable[[Page], None] | None = None,
+        expected_revision: str | None = None,
     ) -> AsyncIterator[Page]:
         """Sign another Microsoft-backed site in, in a new page of this browser.
 
         The page reuses this browser's sign-in, so the profile stays owned by one
         browser, and it is closed when the caller is done with it.
         """
-        async with self.operation() as browser:
-            credentials = await asyncio.to_thread(read_credentials)
+        async with self._authenticated(expected_revision) as (browser, credentials):
             page = await browser.page.context.new_page()
             try:
                 if prepare is not None:
@@ -400,11 +431,16 @@ class OutlookSession:
         hosts: Collection[str],
         ready: Callable[[Page], Awaitable[bool]],
         names: Collection[str],
+        expected_revision: str | None = None,
     ) -> dict[str, str]:
         """Sign another Microsoft-backed site in and return its named cookies; no other cookie leaves the browser."""
-        async with self._site_page(entry_url, hosts=hosts, ready=ready) as page:
+        async with self._site_page(
+            entry_url, hosts=hosts, ready=ready, expected_revision=expected_revision
+        ) as page:
             cookies = await page.context.cookies(entry_url)
-        found = {c["name"]: c["value"] for c in cookies if c["name"] in names}
+        found = {
+            c["name"]: c["value"] for c in cookies if c["name"] in names and c["value"]
+        }
         if len(found) < len(names):
             raise OutlookError("The site did not complete its Microsoft sign-in.")
         return found
@@ -416,6 +452,7 @@ class OutlookSession:
         hosts: Collection[str],
         api_hosts: Collection[str],
         choice: AccountChoice | None = None,
+        expected_revision: str | None = None,
     ) -> str:
         """Sign another Microsoft-backed site in and return the bearer token its page sends to its APIs.
 
@@ -442,7 +479,12 @@ class OutlookSession:
             page.on("request", seen)
 
         async with self._site_page(
-            entry_url, hosts=hosts, ready=ready, choice=choice, prepare=prepare
+            entry_url,
+            hosts=hosts,
+            ready=ready,
+            choice=choice,
+            prepare=prepare,
+            expected_revision=expected_revision,
         ):
             pass
         if not found:
