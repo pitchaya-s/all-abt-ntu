@@ -14,7 +14,27 @@ DC_ROOT = "{http://www.openarchives.org/OAI/2.0/oai_dc/}dc"
 LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 
 
-class _NoDTD(ET.TreeBuilder):
+_MAX_DEPTH = 64
+_MAX_ELEMENTS = 100_000
+
+
+class _BoundedTree(ET.TreeBuilder):
+    def __init__(self):
+        super().__init__()
+        self.depth = 0
+        self.count = 0
+
+    def start(self, tag, attrs):
+        self.count += 1
+        if self.depth > _MAX_DEPTH or self.count > _MAX_ELEMENTS:
+            raise RepositoryError("OAI-PMH XML exceeded the nesting or element limit.")
+        self.depth += 1
+        return super().start(tag, attrs)
+
+    def end(self, tag):
+        self.depth -= 1
+        return super().end(tag)
+
     def doctype(self, name, pubid, system):
         raise RepositoryError(
             "OAI-PMH XML contained a DTD; retrieval stopped without resolving entities."
@@ -46,17 +66,7 @@ def xml(element):
 
 def envelope(body, verb):
     try:
-        root = ET.fromstring(body, parser=ET.XMLParser(target=_NoDTD()))
-        pending = [(root, 0)]
-        count = 0
-        while pending:
-            node, depth = pending.pop()
-            count += 1
-            if depth > 64 or count > 100000:
-                raise RepositoryError(
-                    "OAI-PMH XML exceeded the nesting or element limit."
-                )
-            pending.extend((child, depth + 1) for child in node)
+        root = ET.fromstring(body, parser=ET.XMLParser(target=_BoundedTree()))
         if root.tag != NS + "OAI-PMH":
             raise ValueError
         response_date = datestamp(required(root, "responseDate"))

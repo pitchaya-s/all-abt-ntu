@@ -41,6 +41,7 @@ def parse_slots(data, names, day):
         for key, value in names.items()
     }
     start_of_day = datetime.combine(date.fromisoformat(day), datetime.min.time(), SGT)
+    end_of_day = start_of_day + timedelta(days=1)
     for row in data["slots"]:
         item_id = row["itemId"]
         if type(item_id) is not int or item_id <= 0:
@@ -49,16 +50,16 @@ def parse_slots(data, names, day):
             datetime.strptime(row[key], "%Y-%m-%d %H:%M:%S").replace(tzinfo=SGT)
             for key in ("start", "end")
         )
-        if not start_of_day <= start < end <= start_of_day + timedelta(days=1):
+        if not start_of_day <= start < end <= end_of_day:
             raise LibraryError(
                 "LibFacilities returned time slots outside the requested day."
             )
-        item = spaces.setdefault(
-            str(item_id), SpaceSchedule(item_id=str(item_id), name=None, slots=[])
-        )
+        key = str(item_id)
+        if key not in spaces:
+            spaces[key] = SpaceSchedule(item_id=key, name=None, slots=[])
         source_classes = row.get("className")
         # Match LibFacilities' formatEventsForFullCalendar; omitted className means available.
-        item.slots.append(
+        spaces[key].slots.append(
             TimeSlot(
                 start=start,
                 end=end,

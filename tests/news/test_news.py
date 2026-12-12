@@ -67,6 +67,22 @@ class NewsTests(unittest.TestCase):
         self.assertIsNone(second.next_offset)
         self.assertEqual(full.total_characters, len(full.text))
 
+    def test_inert_template_cannot_be_confused_with_the_visible_article(self):
+        body = ARTICLE.replace(
+            b"<article",
+            b'<template><article class="article-detail__article">'
+            b'<h1 class="article-detail__title">Hidden title</h1>'
+            b'<div class="article-detail__body">Hidden article</div>'
+            b"</article></template><article",
+            1,
+        )
+        self.assertNotEqual(body, ARTICLE)
+        snapshot = fake_get(ARTICLE_URL)[1]
+        self.assertEqual(
+            parser.article(body, snapshot, 0, 1000),
+            parser.article(ARTICLE, snapshot, 0, 1000),
+        )
+
     def test_unexpected_pages_and_unsafe_urls_fail(self):
         for url in [
             "https://evil.example/news/detail/example",

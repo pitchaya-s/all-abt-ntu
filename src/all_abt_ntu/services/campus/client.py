@@ -93,35 +93,35 @@ class ServiceClient:
             with ThreadPoolExecutor(
                 max_workers=min(2, pages - 1), thread_name_prefix="ntu-directory"
             ) as pool:
-                later_pages = [
-                    pool.submit(
-                        copy_context().run,
-                        self._page,
-                        type_id,
-                        category_id,
-                        page,
-                        refresh,
-                    )
-                    for page in range(2, pages + 1)
-                ]
-                for future in later_pages:
-                    items, count, page_count, current = future.result()
-                    snapshots.append(current.copy())
-                    if count != total or page_count != pages:
-                        for item in snapshots:
-                            if item.get("source_url"):
+                for start in range(2, pages + 1, 2):
+                    batch = [
+                        pool.submit(
+                            copy_context().run,
+                            self._page,
+                            type_id,
+                            category_id,
+                            page,
+                            refresh,
+                        )
+                        for page in range(start, min(start + 2, pages + 1))
+                    ]
+                    for future in batch:
+                        items, count, page_count, current = future.result()
+                        snapshots.append(current)
+                        if count != total or page_count != pages:
+                            for item in snapshots:
                                 self.http.invalidate(
                                     item["source_url"],
-                                    retrieved_at=item.get("retrieved_at"),
+                                    retrieved_at=item["retrieved_at"],
                                 )
-                        raise ServiceError(
-                            "The directory changed during retrieval; retry with refresh=true."
+                            raise ServiceError(
+                                "The directory changed during retrieval. Retry with refresh=true."
+                            )
+                        rows.extend(items)
+                        snapshot["retrieved_at"] = min(
+                            snapshot["retrieved_at"], current["retrieved_at"]
                         )
-                    rows.extend(items)
-                    snapshot["retrieved_at"] = min(
-                        snapshot["retrieved_at"], current["retrieved_at"]
-                    )
-                    snapshot["cached"] = snapshot["cached"] and current["cached"]
+                        snapshot["cached"] = snapshot["cached"] and current["cached"]
         if (
             len(rows) != total
             or len({(item.name, item.address) for item in rows}) != total

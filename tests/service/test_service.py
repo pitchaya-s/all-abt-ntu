@@ -171,6 +171,29 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parser.locations(b"<html>Maintenance</html>", 1)
 
+    def test_inconsistent_page_stops_later_batches_from_being_requested(self):
+        def page(_type, _category, number, _refresh):
+            total = 119 if number == 2 else 120
+            return (
+                [],
+                total,
+                10,
+                {
+                    "source_url": f"https://www.ntu.edu.sg/?page={number}",
+                    "retrieved_at": datetime(2026, 1, 1, tzinfo=timezone.utc),
+                    "cached": True,
+                },
+            )
+
+        with (
+            patch.object(self.client, "_page", side_effect=page) as fetch,
+            self.assertRaisesRegex(ServiceError, "changed"),
+        ):
+            self.client.search()
+        self.assertEqual(
+            sorted(call.args[2] for call in fetch.call_args_list), [1, 2, 3]
+        )
+
     def test_refresh_invalid_inputs_and_errors(self):
         self.client.search(refresh=True)
         self.assertTrue(all(call.args[1] for call in self.fetch.call_args_list))

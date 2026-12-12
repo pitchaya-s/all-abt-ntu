@@ -241,7 +241,7 @@ class OmnibusClient(OmnibusSession):
                 _, retrieved_at, stops, stop_urls = entry
                 if not stops:
                     uncovered.append(code)
-                records.extend(stop.model_copy(deep=True) for stop in stops)
+                records.extend(stops)
                 urls.extend(stop_urls)
                 retrieved_times.append(retrieved_at)
         return (
@@ -271,7 +271,7 @@ class OmnibusClient(OmnibusSession):
             retrieved_at=retrieved_at,
             source_urls=urls,
             cached=cached,
-            stops=page,
+            stops=[stop.model_copy() for stop in page],
             total_count=len(filtered),
             next_offset=next_offset,
             routes_without_stop_data=uncovered,

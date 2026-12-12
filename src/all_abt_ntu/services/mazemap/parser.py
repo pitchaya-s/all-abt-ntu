@@ -19,6 +19,8 @@ def text(value):
         raise MapError(
             "MazeMap returned an unexpected text field; no place data was inferred."
         )
+    if "<" not in value and "&" not in value:
+        return value.strip()
     parser = _Text()
     parser.feed(value)
     return "".join(parser.parts).strip()
@@ -73,6 +75,8 @@ def place(value) -> Place:
     if not isinstance(names, list):
         raise MapError("MazeMap returned invalid place aliases.")
     name = text(value["title"])
+    aliases = dict.fromkeys(map(text, names))
+    aliases.pop(name, None)
     categories = value.get("typeNames")
     if categories is None:
         categories = [item["name"] for item in records(value.get("types", []))]
@@ -89,7 +93,7 @@ def place(value) -> Place:
         campus_id=value["campusId"],
         name=name,
         identifier=value.get("identifier"),
-        aliases=list(dict.fromkeys(text(n) for n in names if text(n) != name)),
+        aliases=list(aliases),
         building_id=value.get("buildingId") or value.get("bldId"),
         building_name=building_name,
         floor_id=value.get("floorId"),

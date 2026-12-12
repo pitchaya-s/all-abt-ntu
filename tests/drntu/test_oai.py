@@ -18,6 +18,16 @@ class OAITests(unittest.TestCase):
         self.get = patch.object(self.client, "get", side_effect=fake_get).start()
         self.addCleanup(patch.stopall)
 
+    def test_parser_bounds_the_tree_before_adding_the_next_element(self):
+        body = envelope("Identify", "<repositoryName>Example</repositoryName>")
+        for limit in ("_MAX_ELEMENTS", "_MAX_DEPTH"):
+            with (
+                self.subTest(limit=limit),
+                patch.object(parser, limit, 1),
+                self.assertRaisesRegex(RepositoryError, "nesting or element limit"),
+            ):
+                parser.envelope(body, "Identify")
+
     def test_discovery_formats_and_extension_xml(self):
         info = oai.identify(self.client)
         self.assertEqual(info.repository_name, "Synthetic NTU repository")

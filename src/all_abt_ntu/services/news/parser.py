@@ -21,6 +21,8 @@ VOID = {
     "wbr",
 }
 BLOCKS = {"p", "div", "li", "h1", "h2", "h3", "h4", "blockquote", "tr", "br"}
+HIDDEN = {"script", "style", "template", "noscript"}
+MAX_DEPTH = 256
 
 
 def search_results(body, snapshot, page):
@@ -51,14 +53,23 @@ class ArticleParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.stack = []
         self.article_depth = None
+        self.hidden_depth = None
         self.active = {}
         self.parts: dict[str, list[str]] = {"title": [], "date": [], "body": []}
         self.closed = set()
 
     def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        classes = attrs.get("class", "").split()
         depth = len(self.stack)
+        if tag not in VOID:
+            if depth >= MAX_DEPTH:
+                raise NewsError("The NTU article exceeded the HTML nesting limit.")
+            self.stack.append(tag)
+        if self.hidden_depth is not None:
+            return
+        if tag in HIDDEN:
+            self.hidden_depth = depth
+            return
+        classes = (dict(attrs).get("class") or "").split()
         if "article-detail__article" in classes:
             if self.article_depth is not None or "article" in self.closed:
                 raise NewsError(
@@ -81,8 +92,6 @@ class ArticleParser(HTMLParser):
                 self.active[role] = depth
             if "body" in self.active and tag in BLOCKS:
                 self.parts["body"].append("\n")
-        if tag not in VOID:
-            self.stack.append(tag)
 
     def handle_startendtag(self, tag, attrs):
         self.handle_starttag(tag, attrs)
@@ -90,9 +99,7 @@ class ArticleParser(HTMLParser):
             self.handle_endtag(tag)
 
     def handle_data(self, value):
-        if not any(
-            tag in ("script", "style", "template", "noscript") for tag in self.stack
-        ):
+        if self.hidden_depth is None:
             for role in self.active:
                 self.parts[role].append(value)
 
@@ -100,6 +107,13 @@ class ArticleParser(HTMLParser):
         if tag not in self.stack:
             return
         depth = len(self.stack) - 1 - self.stack[::-1].index(tag)
+        del self.stack[depth:]
+        if self.hidden_depth is not None:
+            hidden_depth = self.hidden_depth
+            if depth <= hidden_depth:
+                self.hidden_depth = None
+            if depth >= hidden_depth:
+                return
         if "body" in self.active and tag in BLOCKS:
             self.parts["body"].append("\n")
         for role, start in list(self.active.items()):
@@ -113,7 +127,6 @@ class ArticleParser(HTMLParser):
                 raise NewsError("NTU returned an incomplete article element.")
             self.article_depth = None
             self.closed.add("article")
-        del self.stack[depth:]
 
 
 def article(body, snapshot, offset, max_chars):

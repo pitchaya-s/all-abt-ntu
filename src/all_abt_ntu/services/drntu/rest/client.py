@@ -3,7 +3,6 @@
 import json
 from contextlib import contextmanager
 from urllib.parse import urlencode
-from pydantic import ValidationError
 
 from all_abt_ntu.public_http_client import PublicHTTPClient, PublicRequestError
 
@@ -54,7 +53,7 @@ class RepositoryClient:
             raise RepositoryError(str(error)) from None
         try:
             data = json.loads(body)
-        except (ValueError, UnicodeError):
+        except ValueError:
             self.http.invalidate(url, retrieved_at=snapshot.get("retrieved_at"))
             raise RepositoryError(
                 f"{service} returned invalid JSON; no repository data was inferred."
@@ -69,7 +68,7 @@ class RepositoryClient:
         data, snapshot = self.get(*args, **kwargs)
         try:
             yield data, snapshot
-        except (AttributeError, KeyError, TypeError, ValidationError):
+        except (AttributeError, KeyError, TypeError, ValueError):
             self.http.invalidate(
                 snapshot["source_url"], retrieved_at=snapshot.get("retrieved_at")
             )

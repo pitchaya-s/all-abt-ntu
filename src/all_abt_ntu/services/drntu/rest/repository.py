@@ -72,22 +72,23 @@ def get_item(client, item_id: UUID, refresh: bool = False) -> Item:
         data,
         snapshot,
     ):
-        summary = parser.summary(data)
-        if summary.item_id != item_id:
+        actual_id, url = parser.item_reference(data)
+        if actual_id != item_id:
             raise RepositoryError("DR-NTU returned a different item ID.")
         meta = parser.metadata(data)
+        title = data["name"]
         # Keep alternate/multilingual titles; omit the one title already returned above.
         if (
             len(meta.get("dc.title", [])) == 1
-            and meta["dc.title"][0].value == summary.title
+            and meta["dc.title"][0].value == title
             and meta["dc.title"][0].language is None
         ):
             del meta["dc.title"]
         return Item(
             item_id=item_id,
-            title=summary.title,
-            entity_type=summary.entity_type,
-            url=summary.url,
+            title=title,
+            entity_type=data.get("entityType"),
+            url=url,
             last_modified=data.get("lastModified"),
             withdrawn=data.get("withdrawn"),
             metadata=meta,
