@@ -18,6 +18,20 @@ from all_abt_ntu.services.outlook.browser.session import OutlookError
 
 
 class OutlookWorkflowTests(unittest.TestCase):
+    def test_interact_rejects_unreadable_and_oversized_json_before_sign_in(self):
+        with (
+            TemporaryDirectory() as local,
+            patch("all_abt_ntu.cli.commands.outlook._call") as dispatch,
+        ):
+            path = Path(local) / "action.json"
+            app = create_app(command="outlook")
+            for body in (b"\xff", b" " * (1024 * 1024 + 1)):
+                path.write_bytes(body)
+                result = CliRunner().invoke(app, ["outlook", "interact", str(path)])
+                self.assertEqual(result.exit_code, 2, result.output)
+                self.assertIn("Cannot read JSON file", result.stderr)
+            dispatch.assert_not_called()
+
     def test_shell_keeps_running_after_a_command_error(self):
         with patch(
             "all_abt_ntu.cli.commands.outlook.session_scope", return_value=nullcontext()

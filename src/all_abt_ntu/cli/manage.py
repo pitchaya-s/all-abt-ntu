@@ -161,11 +161,11 @@ def update(
 
     try:
         upgraded = not no_upgrade and upgrade()
+        exit_code = review_with_installed_version(profile) if upgraded else None
     except (ConfigError, RuntimeError) as error:
         fail(error)
-    if upgraded:
-        # The running process still holds the old code and tool list.
-        raise typer.Exit(review_with_installed_version())
+    if exit_code is not None:
+        raise typer.Exit(exit_code)
     if find_spec("mcp") is None:
         print("MCP support is not installed, so there are no MCP tools to review.")
         return
@@ -294,8 +294,9 @@ def auth_login(
     from all_abt_ntu.shared.microsoft.login import MicrosoftLoginError
 
     try:
-        asyncio.run(verify_login(read_credentials()))
-    except (CredentialError, MicrosoftLoginError) as error:
+        with service_environment():
+            asyncio.run(verify_login(read_credentials()))
+    except (ConfigError, CredentialError, MicrosoftLoginError) as error:
         fail(error)
     typer.echo("Outlook sign-in verified.")
 

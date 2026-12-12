@@ -16,8 +16,8 @@ from all_abt_ntu.services.outlook.models import (
     OutlookEvent,
 )
 
-from ..common import fail
 from ..execution import application_scope, execute as call_operation, run
+from ..helpers import read_json_file
 from ..session import session_scope
 from ..services import invoke
 from ..renderers.common import table
@@ -187,7 +187,7 @@ def _call(
 
         async def execute():
             await sign_in_terminal(application.outlook_session)
-            return await call_operation(method, arguments)
+            return await call_operation(method, arguments, side_effect=side_effect)
 
         execute.__doc__ = method.__doc__
         action = arguments.get("action")
@@ -367,14 +367,9 @@ def send(
     json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
 ):
     """Send a reviewed plain-text Outlook email."""
-    try:
-        body = body_file.read_text(encoding="utf-8")
-    except (OSError, UnicodeError):
-        fail(ValueError("Choose a readable UTF-8 message body file."))
-        return
     _call(
         "send_message",
-        {"to": to, "subject": subject, "body": body},
+        {"to": to, "subject": subject, "body": _read_body(body_file)},
         json_output,
         side_effect=True,
     )
@@ -573,15 +568,7 @@ def compose(
         except ValidationError:
             raise typer.BadParameter("Enter valid recipient email addresses.") from None
         subject = typer.prompt("Subject", default="", show_default=False, err=True)
-        if body_file is None:
-            body = _prompt_body()
-        else:
-            try:
-                body = body_file.read_text(encoding="utf-8")
-            except (OSError, UnicodeError):
-                raise typer.BadParameter(
-                    "Choose a readable UTF-8 message body file."
-                ) from None
+        body = _prompt_body() if body_file is None else _read_body(body_file)
         preview = Console(stderr=True, markup=False)
         preview.print("Review Outlook message")
         preview.print("To", ", ".join(recipients))
@@ -869,12 +856,11 @@ def interact(
 ):
     """Use a control in Outlook's current workspace. Use the shell for multi-step actions."""
     try:
-        action = OutlookAction.model_validate_json(
-            action_file.read_text(encoding="utf-8")
-        )
-    except (OSError, ValidationError):
-        fail(ValueError("Choose a readable file containing one valid Outlook action."))
-        return
+        action = OutlookAction.model_validate(read_json_file(action_file))
+    except ValidationError:
+        raise typer.BadParameter(
+            "The file must contain one valid Outlook action."
+        ) from None
     _call("workspace_action", {"action": action}, json_output, side_effect=True)
 
 

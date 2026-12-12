@@ -51,13 +51,14 @@ def visible_settings(settings: dict) -> dict:
 
 def setting_entry(section: str, name: str, value, *, parse: bool = False):
     if section == "other":
+        environment_name = name.upper() if os.name == "nt" else name
         if parse and secret_setting(name):
             raise ConfigError(
                 "This setting can contain a secret. Use the keyring or the documented process environment option."
             )
         if (
             not _ENV_NAME.fullmatch(name)
-            or name in _CONFIG_LOCATION_VARS
+            or environment_name in _CONFIG_LOCATION_VARS
             or not isinstance(value, str)
             or "\0" in value
         ):
@@ -89,7 +90,10 @@ def setting_entry(section: str, name: str, value, *, parse: bool = False):
     if valid and kind is str:
         valid = "\0" not in value
         if (section, name) in _DIRECTORY_SETTINGS and value:
-            valid = Path(value).expanduser().is_absolute()
+            try:
+                valid = valid and Path(value).expanduser().is_absolute()
+            except RuntimeError:
+                valid = False
     if not valid:
         raise ConfigError(f"Invalid value for {section}.{name}.")
     return variable, str(value).lower() if kind is bool else str(value)

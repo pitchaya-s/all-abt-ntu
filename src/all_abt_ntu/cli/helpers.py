@@ -65,7 +65,7 @@ def read_json_file(path):
         if len(body) > 1024 * 1024:
             raise ValueError("JSON file exceeds 1 MiB.")
         return json.loads(body.decode("utf-8"))
-    except (OSError, UnicodeError, ValueError) as error:
+    except (OSError, ValueError, RuntimeError) as error:
         raise typer.BadParameter(f"Cannot read JSON file: {error}") from None
 
 

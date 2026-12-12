@@ -780,6 +780,31 @@ class UnifiedCLITests(unittest.TestCase):
             {"kind": "draft", "draft_id": "draft"},
         )
 
+    def test_request_workflow_accepts_a_valid_last_update(self):
+        from all_abt_ntu.cli.commands.onestop.workflows import _fill_draft
+
+        field = SimpleNamespace(
+            name="reason", label="Reason", read_only=False, choices=[]
+        )
+        initial = SimpleNamespace(
+            draft_id="draft",
+            missing_fields=["reason"],
+            invalid_fields=[],
+            fields=[field],
+        )
+        ready = SimpleNamespace(
+            draft_id="draft", missing_fields=[], invalid_fields=[], fields=[field]
+        )
+        with (
+            patch(
+                "all_abt_ntu.cli.commands.onestop.workflows.invoke",
+                side_effect=[initial] * 9 + [ready],
+            ) as invoke,
+            patch("typer.prompt", return_value="Example"),
+        ):
+            self.assertIs(_fill_draft(initial), ready)
+        self.assertEqual(invoke.call_count, 10)
+
     def test_workflow_previews_hide_temporary_identifiers(self):
         from contextlib import redirect_stdout
         from io import StringIO

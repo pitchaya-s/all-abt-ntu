@@ -43,6 +43,7 @@ attachments_download = download
 def catalog_categories(console, data):
     root = Tree("Catalog categories")
     categories = data.get("categories") or []
+    by_id = {item["category_id"]: item for item in categories}
     branches: dict[str, Tree] = {}
 
     def add(item, visiting):
@@ -51,14 +52,7 @@ def catalog_categories(console, data):
             return branches[ident]
         if ident in visiting:
             return root
-        parent = next(
-            (
-                entry
-                for entry in categories
-                if entry.get("category_id") == item.get("parent_id")
-            ),
-            None,
-        )
+        parent = by_id.get(item.get("parent_id"))
         branch = add(parent, visiting | {ident}) if parent else root
         branches[ident] = branch.add(f"{item.get('title', '')} ({ident})")
         return branches[ident]
@@ -69,13 +63,7 @@ def catalog_categories(console, data):
     pagination(console, data)
 
 
-def catalog_item(console, data):
-    details(
-        console,
-        "Catalog item",
-        data,
-        ("item_id", "title", "summary", "description", "mandatory_attachment"),
-    )
+def _form_fields(console, data, columns):
     fields = []
     for field in data.get("fields") or []:
         choices = ", ".join(
@@ -84,12 +72,21 @@ def catalog_item(console, data):
         )
         fields.append({**field, "choices": choices})
     if fields:
-        table(
-            console,
-            "Form fields",
-            fields,
-            ("name", "label", "type", "mandatory", "read_only", "choices"),
-        )
+        table(console, "Form fields", fields, columns)
+
+
+def catalog_item(console, data):
+    details(
+        console,
+        "Catalog item",
+        data,
+        ("item_id", "title", "summary", "description", "mandatory_attachment"),
+    )
+    _form_fields(
+        console,
+        data,
+        ("name", "label", "type", "mandatory", "read_only", "choices"),
+    )
 
 
 def draft_preview(console, data):
@@ -106,28 +103,19 @@ def draft_preview(console, data):
             "available_actions",
         ),
     )
-    fields = []
-    for field in data.get("fields") or []:
-        choices = ", ".join(
-            f"{choice.get('label')} ({choice.get('value')})"
-            for choice in field.get("choices") or []
-        )
-        fields.append({**field, "choices": choices})
-    if fields:
-        table(
-            console,
-            "Form fields",
-            fields,
-            (
-                "name",
-                "label",
-                "value",
-                "display_value",
-                "mandatory",
-                "read_only",
-                "choices",
-            ),
-        )
+    _form_fields(
+        console,
+        data,
+        (
+            "name",
+            "label",
+            "value",
+            "display_value",
+            "mandatory",
+            "read_only",
+            "choices",
+        ),
+    )
 
 
 def appointment_preview(console, data):

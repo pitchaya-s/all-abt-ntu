@@ -147,7 +147,7 @@ def unreviewed_tools(config: dict, profile: str, names) -> set[str]:
     if profile != "personal":
         return set()
     tools = config["tools"]
-    known = tools.get("known")
+    known = set(tools["known"]) if "known" in tools else None
     decided = set(tools["enabled"]) | set(tools["disabled"])
     return {
         name
@@ -169,11 +169,9 @@ def effective_disabled(config: dict, profile: str, registered=None) -> set[str]:
     disabled_families = set(tools["families"]["disabled"])
     if not disabled_families and profile != "personal":
         return disabled
-    names = (
-        tool_names(profile)
-        if registered is None
-        else [tool.name for tool in registered]
-    )
+    if registered is None:
+        registered = registered_tools(profile)
+    names = [tool.name for tool in registered]
     disabled.update(
         name
         for name in names
@@ -182,10 +180,9 @@ def effective_disabled(config: dict, profile: str, registered=None) -> set[str]:
     disabled.update(unreviewed_tools(config, profile, names))
     writes = set()
     if profile == "personal" and not tools.get("write", True):
-        available = registered_tools(profile) if registered is None else registered
         writes = {
             tool.name
-            for tool in available
+            for tool in registered
             if not tool.annotations or tool.annotations.read_only_hint is not True
         }
     disabled |= writes
@@ -481,10 +478,11 @@ def tools_command(
 ) -> None:
     config = load_config()
     profile = profile_override or config["profile"]
-    available = tool_names(profile)
+    catalogue = registered_tools(profile)
+    available = sorted(tool.name for tool in catalogue)
     families = tool_families(available)
-    disabled = effective_disabled(config, profile)
     if action == "list":
+        disabled = effective_disabled(config, profile, catalogue)
         unreviewed = unreviewed_tools(config, profile, available)
         print(f"Profile: {profile}")
         if all_tools:

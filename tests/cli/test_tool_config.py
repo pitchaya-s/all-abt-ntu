@@ -506,9 +506,15 @@ class ToolConfigTests(unittest.TestCase):
         self.assertIn("[x] stars_save_stars_plan", output)
 
     def test_tools_write_is_saved_with_tool_selection_and_can_be_reset(self):
+        from all_abt_ntu.cli.tools.commands import registered_tools
+
         self.call("config", "set", "tools.write", "false")
         self.assertIs(load_config()["tools"]["write"], False)
-        listing = self.call("--profile", "personal", "tools", "list", "--all")
+        with patch(
+            "all_abt_ntu.cli.tools.commands.registered_tools", wraps=registered_tools
+        ) as discover:
+            listing = self.call("--profile", "personal", "tools", "list", "--all")
+        discover.assert_called_once_with("personal")
         self.assertIn("[ ] outlook_send_message", listing)
         self.assertIn("[x] outlook_list_inbox", listing)
         self.call("--profile", "personal", "tools", "enable", "outlook_send_message")
@@ -534,8 +540,8 @@ class ToolConfigTests(unittest.TestCase):
         from all_abt_ntu.cli.tools.commands import effective_disabled
 
         with patch(
-            "all_abt_ntu.cli.tools.commands.tool_names",
-            return_value=["news_search", "news_new"],
+            "all_abt_ntu.cli.tools.commands.registered_tools",
+            side_effect=catalogue(lambda profile: ["news_search", "news_new"]),
         ):
             self.assertTrue(
                 {"news_search", "news_new"}.issubset(
@@ -642,6 +648,11 @@ class ToolConfigTests(unittest.TestCase):
             self.call("config", "set", "ntulearn.headless", "no")
         with self.assertRaises(SystemExit):
             self.call("config", "set", "onestop.upload_dir", "relative")
+        with (
+            patch("pathlib.Path.expanduser", side_effect=RuntimeError("unknown home")),
+            self.assertRaises(SystemExit),
+        ):
+            self.call("config", "set", "onestop.upload_dir", "~unknown/uploads")
         with self.assertRaises(SystemExit):
             self.call("config", "set", "public_http.concurrency", "999")
         with self.assertRaises(SystemExit):

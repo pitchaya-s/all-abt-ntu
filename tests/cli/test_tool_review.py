@@ -470,14 +470,15 @@ class UpgradeTests(unittest.TestCase):
             ),
             patch.object(update.subprocess, "run") as run,
             patch("all_abt_ntu.cli.tools.commands.review_new_tools") as review,
-            patch("sys.argv", ["ntu", "update"]),
+            patch("sys.argv", ["ntu", "update", "--profile", "personal"]),
         ):
             run.return_value.returncode = 0
             with self.assertRaises(SystemExit) as stopped:
                 main()
         self.assertEqual(stopped.exception.code, 0)
         run.assert_called_once_with(
-            ["/opt/bin/ntu", "update", "--no-upgrade"], check=False
+            ["/opt/bin/ntu", "update", "--no-upgrade", "--profile", "personal"],
+            check=False,
         )
         review.assert_not_called()
 

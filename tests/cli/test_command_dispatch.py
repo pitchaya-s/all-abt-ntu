@@ -26,6 +26,8 @@ SERVICES = (
     "services",
     "bus",
     "onestop",
+    "intranet",
+    "inplace",
 )
 CONTENT_URL = "https://ntulearn.ntu.edu.sg/ultra/courses/_100_1/document/_200_1"
 

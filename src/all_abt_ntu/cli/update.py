@@ -143,7 +143,15 @@ def upgrade() -> bool:
     return True
 
 
-def review_with_installed_version() -> int:
+def review_with_installed_version(profile: str | None = None) -> int:
     """Run the review in a new process, which loads the upgraded code."""
     launcher = mcp_launch_command()[0]
-    return subprocess.run([launcher, "update", "--no-upgrade"], check=False).returncode
+    command = [launcher, "update", "--no-upgrade"]
+    if profile is not None:
+        command.extend(["--profile", profile])
+    try:
+        return subprocess.run(command, check=False).returncode
+    except OSError as error:
+        raise ConfigError(
+            "Could not start the updated CLI. Run `ntu update --no-upgrade` to review the tools."
+        ) from error

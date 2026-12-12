@@ -28,10 +28,16 @@ def _choose(choices, label):
 def _fill_draft(draft, *, allow_appointment=False):
     """Fill required fields, optionally edit others, and show each native preview."""
     with application_scope() as application:
-        for _ in range(10):
+        for remaining in range(10, -1, -1):
             missing = set(draft.missing_fields) | set(draft.invalid_fields)
             if allow_appointment:
                 missing.discard("appointment")
+            if remaining == 0:
+                if missing:
+                    raise typer.BadParameter(
+                        "The form still has missing or invalid fields after ten updates."
+                    )
+                return draft
             if not missing:
                 editable = [field for field in draft.fields if not field.read_only]
                 if not editable or not typer.confirm(
@@ -91,9 +97,6 @@ def _fill_draft(draft, *, allow_appointment=False):
                 side_effect=True,
             )
             _show_workflow(draft, views.draft_preview)
-        raise typer.BadParameter(
-            "The form still has missing or invalid fields after ten updates."
-        )
 
 
 def _add_draft_attachments(draft):
