@@ -28,7 +28,7 @@ uv tool install 'all-abt-ntu[cli,mcp,personal]@latest'
 ntu mcp setup
 ```
 
-Setup lets you choose a profile and tools, and configures Codex, Claude Code, or OpenCode to start the installed `ntu`. To try it without installing, run `uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup` instead. You can also [connect to the hosted endpoint](#hosted-endpoint) without installing anything locally.
+Setup lets you choose a profile and tools, and configures Codex, Claude Code, OpenCode, or Claude Desktop to start the installed `ntu`. To try it without installing, run `uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup` instead. You can also [connect to the hosted endpoint](#hosted-endpoint) without installing anything locally.
 
 For personal services such as NTULearn, Outlook and One Stop, use CLI setup to save your credentials and install Chromium. You can skip these steps if you only use public services; no NTU account is needed for those.
 

@@ -133,6 +133,29 @@ To launch through `uvx` without installing, use this `command` array.
 
 Check `opencode mcp list`. See [OpenCode's MCP guide](https://docs.opencode.ai/docs/mcp-servers/) for details.
 
+## Claude Desktop
+
+`ntu mcp setup` can add the server to Claude Desktop for you. To configure it by hand, add this block to `claude_desktop_config.json`. You can open the file from **Settings → Developer → Edit Config**. It is in `~/Library/Application Support/Claude/` on macOS, `%APPDATA%\Claude\` on Windows and `~/.config/Claude/` on Linux.
+
+```json
+{
+  "mcpServers": {
+    "all-abt-ntu-mcp": {
+      "command": "/absolute/path/to/ntu",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Claude Desktop may not see your shell's `PATH`, so use the absolute path printed by `which ntu` (`where ntu` on Windows). To launch through `uvx` without installing, set `command` to the absolute path of `uvx` and use these `args`.
+
+```json
+["--from", "all-abt-ntu[mcp,personal]@latest", "ntu", "mcp"]
+```
+
+Quit Claude Desktop completely and reopen it. To check that the server loaded, open **+ → Connectors → Manage connectors** in the message box and look for `all-abt-ntu-mcp`. This adds the local server, including personal tools. To use the public tools without installing anything, add the [hosted endpoint](hosted-endpoint.md) as a connector instead. See [Claude's local MCP guide](https://modelcontextprotocol.io/docs/develop/connect-local-servers) for details.
+
 ## Manual install
 
 Clone the repository and run the server from a local checkout:

@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import sysconfig
@@ -43,6 +44,24 @@ def mcp_launch_command() -> list[str]:
     return UVX_COMMAND.copy()
 
 
+def replace_file(path: Path, content: str) -> None:
+    """Write beside the target and swap it in, keeping the existing permissions."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, delete=False
+        ) as output:
+            temporary = Path(output.name)
+            output.write(content)
+        if path.exists():
+            os.chmod(temporary, path.stat().st_mode & 0o777)
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def configure_codex_forwarding() -> None:
     """Forward the active Linux desktop session instead of storing its address."""
     import tomlkit
@@ -62,18 +81,7 @@ def configure_codex_forwarding() -> None:
         server["env_vars"] = variables
         server.setdefault("startup_timeout_sec", 120)
         server.setdefault("tool_timeout_sec", 240)
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode="w", encoding="utf-8", dir=path.parent, delete=False
-            ) as output:
-                temporary = Path(output.name)
-                output.write(tomlkit.dumps(document))
-            os.chmod(temporary, path.stat().st_mode & 0o777)
-            os.replace(temporary, path)
-        finally:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
+        replace_file(path, tomlkit.dumps(document))
     except (OSError, KeyError, TypeError, ValueError) as error:
         raise ConfigError(
             f"Codex was registered, but D-Bus forwarding could not be configured: {error}. "
@@ -166,18 +174,7 @@ def register_opencode(launcher: list[str]) -> None:
         else:
             servers[NAME] = entry
             content = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
-        directory.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=directory, delete=False
-        ) as output:
-            temporary = Path(output.name)
-            output.write(content)
-        try:
-            if path.exists():
-                os.chmod(temporary, path.stat().st_mode & 0o777)
-            os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+        replace_file(path, content)
     except (OSError, ValueError) as error:
         raise ConfigError(f"Could not configure OpenCode: {error}") from error
     print(f"Configured {NAME} in {path}.")
@@ -228,17 +225,82 @@ def update_opencode_jsonc(source: str, entry: dict) -> str:
     return dumps(document, dumper=ModelDumper())  # type: ignore[arg-type]
 
 
+def claude_desktop_config_path() -> Path | None:
+    """Return the config file Claude Desktop reads on this platform."""
+    if sys.platform == "darwin":
+        return (
+            Path.home()
+            / "Library"
+            / "Application Support"
+            / "Claude"
+            / "claude_desktop_config.json"
+        )
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA")
+        base = Path(appdata) if appdata else Path.home() / "AppData" / "Roaming"
+        return base / "Claude" / "claude_desktop_config.json"
+    if sys.platform.startswith("linux"):
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        return base / "Claude" / "claude_desktop_config.json"
+    return None
+
+
+def register_claude_desktop(launcher: list[str]) -> None:
+    path = claude_desktop_config_path()
+    if path is None:
+        raise ConfigError("Claude Desktop is not available on this platform.")
+    command, *args = launcher
+    if not Path(command).is_absolute():
+        # Claude Desktop starts servers with a minimal PATH, so record where uvx is.
+        resolved = shutil.which(command)
+        if resolved is None:
+            raise ConfigError(
+                f"Could not find {command} for Claude Desktop; install it or "
+                "configure the server manually. See the Claude Desktop setup guide."
+            )
+        command = str(Path(resolved).absolute())
+    entry = {"command": command, "args": args}
+    try:
+        source = path.read_text(encoding="utf-8-sig") if path.exists() else "{}"
+        data = json.loads(source)
+        if not isinstance(data, dict) or not isinstance(
+            data.get("mcpServers", {}), dict
+        ):
+            raise ValueError("expected an object with an mcpServers object")
+        servers = data.setdefault("mcpServers", {})
+        if NAME in servers:
+            if servers[NAME] == entry:
+                print(f"{NAME} is already configured in Claude Desktop.")
+                return
+            import questionary
+
+            if not questionary.confirm(
+                f"Replace the existing {NAME} configuration in Claude Desktop?",
+                default=False,
+            ).unsafe_ask():
+                print("Existing Claude Desktop configuration left unchanged.")
+                return
+        servers[NAME] = entry
+        replace_file(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    except (OSError, ValueError) as error:
+        raise ConfigError(f"Could not configure Claude Desktop: {error}") from error
+    print(f"Configured {NAME} in {path}. Quit and reopen Claude Desktop to load it.")
+
+
 def configure_clients() -> None:
     import questionary
 
+    choices = [
+        questionary.Choice("Codex", value="codex"),
+        questionary.Choice("Claude Code", value="claude"),
+        questionary.Choice("OpenCode", value="opencode"),
+    ]
+    if claude_desktop_config_path() is not None:
+        choices.append(questionary.Choice("Claude Desktop", value="claude-desktop"))
     providers = questionary.checkbox(
         "Which MCP clients should be configured?",
         instruction="(space to select, enter to continue; select none to skip)",
-        choices=[
-            questionary.Choice("Codex", value="codex"),
-            questionary.Choice("Claude Code", value="claude"),
-            questionary.Choice("OpenCode", value="opencode"),
-        ],
+        choices=choices,
     ).unsafe_ask()
     if providers is None:
         raise ConfigError("Client configuration cancelled; tool choices were saved.")
@@ -250,6 +312,8 @@ def configure_clients() -> None:
         try:
             if provider == "opencode":
                 register_opencode(launcher)
+            elif provider == "claude-desktop":
+                register_claude_desktop(launcher)
             else:
                 register_command(provider, launcher)
         except ConfigError as error:

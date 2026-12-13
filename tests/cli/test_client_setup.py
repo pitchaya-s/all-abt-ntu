@@ -262,6 +262,153 @@ class ClientSetupTests(unittest.TestCase):
             clients.register_opencode(clients.UVX_COMMAND)
         self.assertEqual(path.read_text(), "{broken")
 
+    def desktop_config(self):
+        path = Path(self.directory.name) / "Claude" / "claude_desktop_config.json"
+        patcher = patch(
+            "all_abt_ntu.cli.tools.clients.claude_desktop_config_path",
+            return_value=path,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return path
+
+    def test_claude_desktop_config_paths_follow_platform(self):
+        with (
+            patch("all_abt_ntu.cli.tools.clients.sys.platform", "darwin"),
+            patch("pathlib.Path.home", return_value=Path("/home/example")),
+        ):
+            self.assertEqual(
+                clients.claude_desktop_config_path(),
+                Path(
+                    "/home/example/Library/Application Support/Claude/"
+                    "claude_desktop_config.json"
+                ),
+            )
+        with (
+            patch("all_abt_ntu.cli.tools.clients.sys.platform", "win32"),
+            patch.dict(os.environ, {"APPDATA": self.directory.name}),
+        ):
+            self.assertEqual(
+                clients.claude_desktop_config_path(),
+                Path(self.directory.name) / "Claude" / "claude_desktop_config.json",
+            )
+        with patch("all_abt_ntu.cli.tools.clients.sys.platform", "linux"):
+            self.assertEqual(
+                clients.claude_desktop_config_path(),
+                Path(self.directory.name) / "Claude" / "claude_desktop_config.json",
+            )
+        with patch("all_abt_ntu.cli.tools.clients.sys.platform", "freebsd14"):
+            self.assertIsNone(clients.claude_desktop_config_path())
+
+    def test_claude_desktop_preserves_other_settings_and_is_repeatable(self):
+        path = self.desktop_config()
+        path.parent.mkdir()
+        path.write_text(
+            json.dumps({"theme": "dark", "mcpServers": {"other": {"command": "x"}}})
+        )
+        launcher = [str(Path(self.directory.name) / "user bin" / "ntu"), "mcp"]
+        clients.register_claude_desktop(launcher)
+        data = json.loads(path.read_text())
+        self.assertEqual(data["theme"], "dark")
+        self.assertIn("other", data["mcpServers"])
+        self.assertEqual(
+            data["mcpServers"][clients.NAME],
+            {"command": launcher[0], "args": ["mcp"]},
+        )
+        content = path.read_text()
+        dialog = Mock()
+        with patch("questionary.confirm", dialog):
+            clients.register_claude_desktop(launcher)
+        dialog.assert_not_called()
+        self.assertEqual(path.read_text(), content)
+
+    def test_claude_desktop_creates_missing_config(self):
+        path = self.desktop_config()
+        launcher = [str(Path(self.directory.name) / "ntu"), "mcp"]
+        clients.register_claude_desktop(launcher)
+        self.assertEqual(
+            json.loads(path.read_text()),
+            {"mcpServers": {clients.NAME: {"command": launcher[0], "args": ["mcp"]}}},
+        )
+
+    def test_claude_desktop_records_absolute_uvx(self):
+        path = self.desktop_config()
+        uvx = str(Path(self.directory.name) / "bin" / "uvx")
+        with patch("all_abt_ntu.cli.tools.clients.shutil.which", return_value=uvx):
+            clients.register_claude_desktop(clients.UVX_COMMAND)
+        entry = json.loads(path.read_text())["mcpServers"][clients.NAME]
+        self.assertEqual(entry, {"command": uvx, "args": clients.UVX_COMMAND[1:]})
+
+    def test_claude_desktop_missing_uvx_is_reported_without_writing(self):
+        path = self.desktop_config()
+        with (
+            patch("all_abt_ntu.cli.tools.clients.shutil.which", return_value=None),
+            self.assertRaisesRegex(ConfigError, "Could not find uvx"),
+        ):
+            clients.register_claude_desktop(clients.UVX_COMMAND)
+        self.assertFalse(path.exists())
+
+    def test_claude_desktop_replace_requires_confirmation(self):
+        path = self.desktop_config()
+        path.parent.mkdir()
+        original = json.dumps({"mcpServers": {clients.NAME: {"command": "old"}}})
+        path.write_text(original)
+        launcher = [str(Path(self.directory.name) / "ntu"), "mcp"]
+        dialog = Mock()
+        dialog.return_value.unsafe_ask.return_value = False
+        with patch("questionary.confirm", dialog):
+            clients.register_claude_desktop(launcher)
+        self.assertEqual(path.read_text(), original)
+        dialog.return_value.unsafe_ask.return_value = True
+        with patch("questionary.confirm", dialog):
+            clients.register_claude_desktop(launcher)
+        self.assertEqual(
+            json.loads(path.read_text())["mcpServers"][clients.NAME]["command"],
+            launcher[0],
+        )
+
+    def test_claude_desktop_invalid_config_is_not_overwritten(self):
+        path = self.desktop_config()
+        path.parent.mkdir()
+        launcher = [str(Path(self.directory.name) / "ntu"), "mcp"]
+        for original in ("{broken", '{"mcpServers": []}'):
+            path.write_text(original)
+            with self.assertRaisesRegex(ConfigError, "Claude Desktop"):
+                clients.register_claude_desktop(launcher)
+            self.assertEqual(path.read_text(), original)
+
+    def test_claude_desktop_is_offered_only_where_it_exists(self):
+        for location, offered in ((None, False), (Path("config.json"), True)):
+            dialog = Mock()
+            dialog.return_value.unsafe_ask.return_value = []
+            with (
+                patch("questionary.checkbox", dialog),
+                patch(
+                    "all_abt_ntu.cli.tools.clients.claude_desktop_config_path",
+                    return_value=location,
+                ),
+            ):
+                clients.configure_clients()
+            values = [choice.value for choice in dialog.call_args.kwargs["choices"]]
+            self.assertEqual("claude-desktop" in values, offered)
+
+    def test_selection_configures_claude_desktop(self):
+        dialog = Mock()
+        dialog.return_value.unsafe_ask.return_value = ["claude-desktop"]
+        launcher = [str(Path(self.directory.name) / "ntu"), "mcp"]
+        with (
+            patch("questionary.checkbox", dialog),
+            patch(
+                "all_abt_ntu.cli.tools.clients.mcp_launch_command",
+                return_value=launcher,
+            ),
+            patch("all_abt_ntu.cli.tools.clients.register_command") as command,
+            patch("all_abt_ntu.cli.tools.clients.register_claude_desktop") as desktop,
+        ):
+            clients.configure_clients()
+        command.assert_not_called()
+        desktop.assert_called_once_with(launcher)
+
     def test_selection_configures_requested_clients(self):
         dialog = Mock()
         dialog.return_value.unsafe_ask.return_value = ["codex", "claude", "opencode"]
