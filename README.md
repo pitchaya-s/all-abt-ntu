@@ -225,7 +225,7 @@ Add this URL to a client that supports remote MCP servers. Select **Streamable H
 
 ## Documentation and contributing
 
-Browse the [documentation site](https://pitchaya-s.github.io/all-abt-ntu/) for [getting started](https://pitchaya-s.github.io/all-abt-ntu/getting-started/), [service guides](https://pitchaya-s.github.io/all-abt-ntu/services/), [architecture and security](https://pitchaya-s.github.io/all-abt-ntu/architecture/), [known issues](https://pitchaya-s.github.io/all-abt-ntu/known-issues/), and [limitations](https://pitchaya-s.github.io/all-abt-ntu/limitations/).
+Browse the [documentation site](https://pitchaya-s.github.io/all-abt-ntu/) for [getting started](https://pitchaya-s.github.io/all-abt-ntu/getting-started/), [service guides](https://pitchaya-s.github.io/all-abt-ntu/services/), [architecture and security](https://pitchaya-s.github.io/all-abt-ntu/architecture/), and [limitations and known issues](https://pitchaya-s.github.io/all-abt-ntu/limitations/).
 
 To work on the project, see the [development guide](https://pitchaya-s.github.io/all-abt-ntu/development/), [testing guide](https://pitchaya-s.github.io/all-abt-ntu/testing/), and [contributing guide](https://pitchaya-s.github.io/all-abt-ntu/contributing/). Preview the documentation locally with:
 

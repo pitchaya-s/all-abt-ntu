@@ -17,7 +17,7 @@ Choose a command for its arguments, examples and result fields. Use `ntu learn -
 
 For `learn attachments`, `learn files read`, `learn files download`, and `learn videos download`, a quoted NTULearn document or lecture launch URL can supply the course and content IDs. When a separate course is also supplied, it must identify the same course as the URL. File commands still require an attachment ID, which can be found with `learn attachments`. Content browsing accepts a document URL in `--parent`.
 
-For videos, recognizing a URL only extracts its IDs. The downloader still requires a supported Kaltura player or wrapper in the content item; it does not open arbitrary LTI tools. See [known issues](../../../known-issues.md#ntulearn-lecture-launch-urls).
+For videos, recognizing a URL only extracts its IDs. The downloader still requires a supported Kaltura player or wrapper in the content item; it does not open arbitrary LTI tools. See [known issues](../../../limitations.md#ntulearn-lecture-launch-urls).
 
 ### Find a content or attachment ID
 
