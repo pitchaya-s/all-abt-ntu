@@ -74,6 +74,10 @@ One Stop and Outlook uploads read only regular files placed directly inside that
 
 ## Browser sessions
 
-Personal services that need a browser keep a signed-in headless Chromium open between calls so later calls are fast. A browser unused for 15 minutes is closed and reopened on the next call; Outlook is closed only when its Microsoft sign-in is remembered, so it can resume without asking you to approve again. A browser stays open while something is waiting for you: an unexpired One Stop request draft, a prepared Outlook event, or an Outlook message with a visible Send button. Change the period with `ntu config set browser.idle_seconds 300` (60 to 86400).
+Each local MCP server starts one Chromium instance on the first browser request. STARS Planner, CareerAxis, Library facilities and One Stop each get a private browser context with separate cookies and site storage. Outlook, the Student Intranet, InPlace and Library exam papers share the Microsoft sign-in. NTULearn opens temporary contexts for sign-in and video playback when needed.
+
+After 15 minutes of inactivity, a service releases its context or closes its Microsoft pages. Chromium exits when the last service releases it. An unexpired One Stop draft or open Outlook editor keeps its session alive. Outlook also stays open if the sign-in is temporary, so you don't have to approve it again. Change the idle timeout with `ntu config set browser.idle_seconds 300` (60 to 86400 seconds).
+
+Chromium runs headless by default. Setting either `careeraxis.headless` or `ntulearn.headless` to `false` makes the shared browser visible, including pages for other services. Restart the server after changing settings.
 
 To disable NTULearn's default browser discovery, run `ntu config set ntulearn.browser_cookies false`. Set an optional `NTULEARN_SESSION_COOKIE` in the process environment only. See the [NTULearn sign-in order](../services/ntulearn/index.md#sessions).

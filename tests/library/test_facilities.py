@@ -104,7 +104,7 @@ class FacilityTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(LibraryError, "Keyring locked"):
                 session.get_schedule("2026-10-24", 100)
-        self.assertIsNone(session._browser)
+        self.assertIsNone(session._context)
 
     def test_cached_personal_results_require_current_credentials_and_are_copied(self):
         session = FacilitySession()

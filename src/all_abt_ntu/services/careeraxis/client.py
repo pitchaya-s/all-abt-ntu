@@ -16,8 +16,8 @@ from .browser import CareerAxisSession
 
 
 class CareerAxisClient:
-    def __init__(self):
-        self.session = CareerAxisSession()
+    def __init__(self, browser_owner=None):
+        self.session = CareerAxisSession(browser_owner)
 
     def search_opportunities(
         self,

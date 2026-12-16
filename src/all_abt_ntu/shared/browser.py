@@ -10,6 +10,7 @@ from threading import Lock, RLock, Timer
 import time
 from typing import Any
 
+from .chromium import Chromium, SyncContext
 from .errors import OperationError
 from .settings import SettingsError, setting_value
 
@@ -31,11 +32,10 @@ def idle_seconds() -> float:
 
 
 class IdleRelease:
-    """Ask a session to close its browser once nothing has used it for a while.
+    """Release an idle service session without closing other browser contexts.
 
-    A headless Chromium holds a few hundred megabytes for as long as it is
-    open. `release` runs on a timer thread, so it must hand the work to the
-    thread or event loop that owns the browser and check `expired()` there.
+    The timer hands cleanup to the session worker or event loop, which checks
+    `expired()` again in case another operation arrived in the meantime.
     """
 
     def __init__(self, release: Callable[[], object], seconds: float | None = None):
@@ -99,21 +99,21 @@ def chromium_installed() -> bool:
 
 
 class PinnedBrowser(ABC):
-    """One headless Chromium that a single worker thread owns.
+    """An isolated browser context for a synchronous service.
 
-    Playwright's sync API must stay on the thread that started it, so every
-    operation is submitted to this session's own worker. A session adds its
+    Each service serializes its operations on its own worker. The browser
+    owner runs Playwright on one shared event loop. A session adds its
     sign-in and page logic and words the three errors below.
     """
 
     _thread_name = "ntu-browser"
 
-    def __init__(self) -> None:
+    def __init__(self, browser_owner: Chromium | None = None) -> None:
+        self._owns_browser = browser_owner is None
+        self._owner = browser_owner or Chromium()
         self._executor: ThreadPoolExecutor | None = None
         self._lock = RLock()
         self._closed = False
-        self._playwright: Any = None
-        self._browser: Any = None
         self._context: Any = None
         self._page: Any = None
         self._last_request = 0.0
@@ -138,6 +138,8 @@ class PinnedBrowser(ABC):
 
         def run():
             try:
+                if isinstance(self._context, SyncContext) and self._page.is_closed():
+                    self._dispose()
                 return function(*args, **kwargs)
             finally:
                 self._idle.touch()
@@ -158,16 +160,12 @@ class PinnedBrowser(ABC):
         except Exception as error:
             raise self._failure(error) from None
 
-    def _open(self, *, headless: bool = True, **context_options) -> Any:
-        """Start Chromium with one context and one page, on the worker thread."""
-        if self._browser is not None:
+    def _open(self, *, revision: str | None = None, **context_options) -> Any:
+        """Open a private context and page on first use."""
+        if self._context is not None:
             return self._page
         try:
-            from playwright.sync_api import sync_playwright
-
-            self._playwright = sync_playwright().start()
-            self._browser = self._playwright.chromium.launch(headless=headless)
-            self._context = self._browser.new_context(**context_options)
+            self._context = self._owner.open_sync(revision=revision, **context_options)
             self._page = self._context.new_page()
         except Exception as error:
             self._dispose()
@@ -179,16 +177,11 @@ class PinnedBrowser(ABC):
         self._last_request = time.monotonic()
 
     def _dispose(self) -> None:
-        """Close the browser. Sessions extend this to forget what it held."""
-        for resource, method in (
-            (self._context, "close"),
-            (self._browser, "close"),
-            (self._playwright, "stop"),
-        ):
-            if resource is not None:
-                with suppress(Exception):
-                    getattr(resource, method)()
-        self._playwright = self._browser = self._context = self._page = None
+        """Drop this service's context without disturbing other sessions."""
+        if self._context is not None:
+            with suppress(Exception):
+                self._context.close()
+        self._context = self._page = None
 
     def _dispose_if_idle(self) -> None:
         if not self._idle.expired():
@@ -200,7 +193,7 @@ class PinnedBrowser(ABC):
             self._dispose()
 
     def _release_idle(self) -> None:
-        # Runs on a timer thread; only the worker may touch the browser.
+        # Runs on a timer thread; the worker serializes session cleanup.
         with self._lock:
             if self._executor is not None and not self._closed:
                 self._executor.submit(self._dispose_if_idle)
@@ -212,10 +205,13 @@ class PinnedBrowser(ABC):
                 return
             self._closed = True
             executor = self._executor
-        if executor is None:
-            self._dispose()
-            return
         try:
-            executor.submit(self._dispose).result()
+            if executor is None:
+                self._dispose()
+            else:
+                executor.submit(self._dispose).result()
         finally:
-            executor.shutdown()
+            if executor is not None:
+                executor.shutdown()
+            if self._owns_browser:
+                self._owner.close()

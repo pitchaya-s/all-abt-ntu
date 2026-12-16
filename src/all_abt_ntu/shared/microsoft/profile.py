@@ -86,7 +86,33 @@ class MicrosoftProfile:
         return _own(self.root)
 
     def prepare(self) -> None:
+        # Never reopen a profile left unmarked by logout, an interrupted
+        # sign-in, or a previous process exiting before Chromium shut down.
+        if (
+            not self.remembered()
+            and self.directory.is_dir()
+            and not self.directory.is_symlink()
+        ):
+            try:
+                shutil.rmtree(self.directory)
+            except OSError:
+                raise MicrosoftProfileError(
+                    "Could not clear the old Microsoft profile."
+                ) from None
         _private_directory(self.directory)
+
+    def revoke(self) -> None:
+        """Disable reuse while the shared Chromium still holds the directory."""
+        try:
+            self.marker.unlink(missing_ok=True)
+        except OSError:
+            raise MicrosoftProfileError(
+                "Could not revoke the Microsoft profile."
+            ) from None
+
+    def erase_while_owned(self) -> bool:
+        """Remove saved profiles after Chromium exits, still under own()."""
+        return _erase_profiles(self.root)
 
     def mark_remembered(self) -> None:
         if self.marker.is_symlink():
@@ -107,17 +133,21 @@ def forget_saved_profiles() -> bool:
     if not os.path.lexists(root):
         return False
     with _own(root):
-        try:
-            saved = [entry for entry in root.iterdir() if _SAVED.fullmatch(entry.name)]
-            # Markers go first: a profile whose removal fails is not remembered.
-            saved.sort(key=lambda entry: not entry.name.endswith(".remembered"))
-            for entry in saved:
-                if entry.is_dir() and not entry.is_symlink():
-                    shutil.rmtree(entry)
-                else:
-                    entry.unlink()
-        except OSError:
-            raise MicrosoftProfileError(
-                "Could not remove the saved Microsoft profile."
-            ) from None
+        return _erase_profiles(root)
+
+
+def _erase_profiles(root: Path) -> bool:
+    try:
+        saved = [entry for entry in root.iterdir() if _SAVED.fullmatch(entry.name)]
+        # Markers go first: a profile whose removal fails is not remembered.
+        saved.sort(key=lambda entry: not entry.name.endswith(".remembered"))
+        for entry in saved:
+            if entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(entry)
+            else:
+                entry.unlink()
+    except OSError:
+        raise MicrosoftProfileError(
+            "Could not remove the saved Microsoft profile."
+        ) from None
     return bool(saved)

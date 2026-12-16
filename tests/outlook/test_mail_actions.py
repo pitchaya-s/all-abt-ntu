@@ -177,6 +177,11 @@ class OutlookMailActionTests(unittest.IsolatedAsyncioTestCase):
                 self.fail("Chromium is required for Outlook mail actions")
             self.skipTest("Optional Chromium is unavailable")
 
+        server = create_server("personal")
+        self.addAsyncCleanup(server.ntu_application.close)
+        await server.ntu_application.chromium.run(self.exercise_mail, server)
+
+    async def exercise_mail(self, server):
         performed = []
 
         async def route_mail(route):
@@ -191,8 +196,6 @@ class OutlookMailActionTests(unittest.IsolatedAsyncioTestCase):
             else:
                 await route.abort()
 
-        server = create_server("personal")
-        self.addAsyncCleanup(server.ntu_application.close)
         message = {"message_id": MESSAGE_ID}
         async with microsoft_browser(headless=True) as context:
             await context.route("**/*", route_mail)

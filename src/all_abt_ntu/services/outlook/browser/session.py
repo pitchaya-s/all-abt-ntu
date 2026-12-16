@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from all_abt_ntu.shared.browser import IdleRelease
+from all_abt_ntu.shared.chromium import Chromium, browser_operations
 from all_abt_ntu.shared.credentials import (
     CredentialError,
     Credentials,
@@ -121,8 +122,10 @@ class OutlookBrowser:
             return False
 
 
+@browser_operations
 class OutlookSession:
-    def __init__(self) -> None:
+    def __init__(self, browser_owner: Chromium | None = None) -> None:
+        self.browser_owner = browser_owner
         self._lock = asyncio.Lock()
         self._browser = AsyncExitStack()
         self._workspace: OutlookBrowser | None = None
@@ -497,7 +500,10 @@ class OutlookSession:
             await self._reset()
             # Profiles of an earlier or deleted saved account go too. No saved
             # account can use them again, but they still hold its cookies.
-            forget_saved_profiles()
+            if self.browser_owner is not None:
+                await self.browser_owner.forget_microsoft()
+            else:
+                forget_saved_profiles()
             return self._status
 
     async def close(self) -> None:

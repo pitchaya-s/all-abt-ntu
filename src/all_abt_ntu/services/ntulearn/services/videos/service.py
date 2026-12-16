@@ -83,7 +83,13 @@ async def download_video(
             )
 
         player_url, entry_id = player
-        manifest_url = await _capture_viewer_manifest(player_url, entry_id)
+        owner = client.session.browser_owner
+        if owner is None:
+            manifest_url = await _capture_viewer_manifest(player_url, entry_id)
+        else:
+            manifest_url = await owner.run(
+                _capture_viewer_manifest, player_url, entry_id
+            )
         download_url = _download_manifest_url(manifest_url, entry_id)
         return await client.session.download_kaltura_video(
             download_url,

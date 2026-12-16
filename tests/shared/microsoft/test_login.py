@@ -369,7 +369,9 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
             # again without the password or an approval.
             first = session._workspace
             first.listed["message-0001"] = ("folder", "Archive")
-            await first.page.goto("https://login.microsoftonline.com/authorize")
+            await session.browser_owner.run(
+                first.page.goto, "https://login.microsoftonline.com/authorize"
+            )
             resumed = await inbox(client)
             self.assertFalse(resumed.is_error, resumed.content)
             self.assertEqual(
@@ -386,9 +388,12 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
             # The saved sign-in has run out as well. Nothing is typed for the person:
             # the call says that the sign-in must be renewed.
             self.approved = False
-            await session._workspace.page.context.clear_cookies()
-            await session._workspace.page.goto(
-                "https://login.microsoftonline.com/authorize"
+            await session.browser_owner.run(
+                session._workspace.page.context.clear_cookies
+            )
+            await session.browser_owner.run(
+                session._workspace.page.goto,
+                "https://login.microsoftonline.com/authorize",
             )
             # The page asks who is signing in, so the call does not wait out the
             # time a saved sign-in is given.

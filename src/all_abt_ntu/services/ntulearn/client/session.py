@@ -5,6 +5,7 @@ import os
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -41,10 +42,14 @@ class Session:
         *,
         browser_cookie_reader=read_browser_cookie_sets,
         sso_login=login,
+        browser_owner=None,
         transport=None,
         external_transport=None,
     ):
         self.config = SessionConfig.from_env()
+        self.browser_owner = browser_owner
+        if browser_owner is not None:
+            sso_login = partial(browser_owner.run, sso_login)
         self.http = LearnHTTP(
             self.config,
             transport=transport,

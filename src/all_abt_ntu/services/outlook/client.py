@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 from pydantic import Field
 
+from all_abt_ntu.shared.chromium import browser_operations
+
 from .browser import calendar, people, tasks
 from .browser.calendar import prepare_event, save_prepared_event
 from .browser.mail import actions as mail_actions
@@ -104,9 +106,11 @@ def _listed_in(place: str, shown: ListFilter) -> str:
     return place if shown == "all" else f"{place}\n{shown}"
 
 
+@browser_operations
 class OutlookClient:
     def __init__(self, session: OutlookSession) -> None:
         self.session = session
+        self.browser_owner = session.browser_owner
 
     @asynccontextmanager
     async def _message(

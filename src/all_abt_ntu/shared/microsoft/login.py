@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection
-from contextlib import AsyncExitStack, asynccontextmanager, nullcontext
+from contextlib import asynccontextmanager
 import logging
 import re
 import time
@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
 
+from ..chromium import browser_context
 from ..credentials import Credentials
 from ..errors import OperationError, describe_failure
 from .profile import MicrosoftProfile, MicrosoftProfileError
@@ -184,49 +185,29 @@ async def microsoft_browser(
 ) -> AsyncIterator[BrowserContext]:
     """Open an isolated browser context for sign-in and close it on exit."""
     try:
-        from playwright.async_api import Error as BrowserError, async_playwright
+        from playwright.async_api import Error as BrowserError
     except ImportError:
         raise MicrosoftLoginError(
             "Microsoft sign-in requires the personal extra and Playwright Chromium."
         ) from None
 
     try:
-        with profile.own() if profile is not None else nullcontext():
-            async with AsyncExitStack() as browser_resources:
-                try:
-                    playwright = await browser_resources.enter_async_context(
-                        async_playwright()
-                    )
-                    if profile is not None:
-                        profile.prepare()
-                        context = await playwright.chromium.launch_persistent_context(
-                            user_data_dir=profile.directory,
-                            headless=headless,
-                            locale="en-US",
-                            ignore_default_args=[
-                                "--password-store=basic",
-                                "--use-mock-keychain",
-                            ],
-                        )
-                        browser_resources.push_async_callback(context.close)
-                    else:
-                        browser = await playwright.chromium.launch(headless=headless)
-                        browser_resources.push_async_callback(browser.close)
-                        context = await browser.new_context(locale="en-US")
-                except BrowserError as error:
-                    logging.getLogger(__name__).warning(
-                        "Microsoft Chromium startup failed with %s",
-                        describe_failure(error),
-                    )
-                    if "Executable doesn't exist at" in str(error):
-                        raise MicrosoftLoginError(
-                            "Microsoft sign-in needs the Chromium build for this Playwright installation. "
-                            "Run `python -m playwright install chromium` in the environment that runs `ntu`."
-                        ) from None
-                    raise MicrosoftLoginError(
-                        "Chromium could not start for Microsoft sign-in. Check the server log."
-                    ) from None
-                yield context
+        async with browser_context(
+            headless=headless, profile=profile, locale="en-US"
+        ) as context:
+            yield context
+    except BrowserError as error:
+        logging.getLogger(__name__).warning(
+            "Microsoft browser failed with %s", describe_failure(error)
+        )
+        if "Executable doesn't exist at" in str(error):
+            raise MicrosoftLoginError(
+                "Microsoft sign-in needs the Chromium build for this Playwright installation. "
+                "Run `python -m playwright install chromium` in the environment that runs `ntu`."
+            ) from None
+        raise MicrosoftLoginError(
+            "Chromium could not start or complete Microsoft sign-in. Check the server log."
+        ) from None
     except (MicrosoftLoginError, MicrosoftProfileError):
         raise
     except Exception as error:

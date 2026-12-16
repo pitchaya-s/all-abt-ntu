@@ -151,8 +151,8 @@ def page_url(page_id, params):
 class OneStopSession(PinnedBrowser):
     _thread_name = "onestop"
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, browser_owner=None):
+        super().__init__(browser_owner)
         self._revision = None
         self._verified = False
         self._last_verified = None
@@ -284,7 +284,7 @@ class OneStopSession(PinnedBrowser):
         self._verified = False
         self._last_verified = None
         self._cache.clear()
-        self._open()
+        self._open(revision=self._revision)
         self._page.goto(PORTAL, wait_until="domcontentloaded", timeout=30000)
         if self._logged_in():
             self._verified = True

@@ -68,9 +68,9 @@ class WishSessionManager(PinnedBrowser):
 
     _thread_name = "ntu-wish"
 
-    def __init__(self) -> None:
+    def __init__(self, browser_owner=None) -> None:
         self._cache_ttl = _cache_ttl_seconds()
-        super().__init__()
+        super().__init__(browser_owner)
         self._credential_revision: str | None = None
         self._authenticated = False
         self._last_verified_at: str | None = None
@@ -146,7 +146,7 @@ class WishSessionManager(PinnedBrowser):
 
     def _browser_page(self):
         if self._page is None:
-            page = self._open()
+            page = self._open(revision=self._credential_revision)
             page.on("response", self._record_browser_response)
             return page
         return self._page

@@ -48,7 +48,7 @@ _SEARCH_INPUTS = (
 class CareerAxisSession(PinnedBrowser):
     _thread_name = "careeraxis"
 
-    def __init__(self):
+    def __init__(self, browser_owner=None):
         try:
             self.ttl = int(setting_value("CAREERAXIS_CACHE_TTL_SECONDS", "60"))
         except ValueError as error:
@@ -63,7 +63,7 @@ class CareerAxisSession(PinnedBrowser):
         if headless not in {"true", "false"}:
             raise CareerAxisError("CAREERAXIS_HEADLESS must be true or false.")
         self._headless = headless == "true"
-        super().__init__()
+        super().__init__(browser_owner)
         self._credential_revision = None
         self._verified = False
         self._last_verified = None
@@ -159,7 +159,7 @@ class CareerAxisSession(PinnedBrowser):
         return credentials
 
     def _navigate(self, path, credentials):
-        self._open(headless=self._headless, locale="en-US")
+        self._open(revision=self._credential_revision, locale="en-US")
         from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
         self._pace()

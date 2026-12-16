@@ -12,9 +12,13 @@ ntu auth microsoft status --json
 ntu auth microsoft logout
 ```
 
-`login` opens Outlook to establish and verify Microsoft sign-in in the application’s shared local Chromium profile. Complete number matching on your phone when prompted. Later CLI commands and personal MCP processes can reopen that profile. Future Microsoft-backed services can use the same profile through the shared browser helper and their own sign-in entry point.
+`login` opens Outlook to establish and verify Microsoft sign-in in the application’s shared local Chromium profile. Complete number matching on your phone when prompted. Later CLI commands and personal MCP processes can reopen that profile. The Student Intranet, InPlace and Library exam papers reuse that sign-in in separate tabs.
 
-The browser profile belongs to the current saved account revision. It uses local state storage and Chromium’s browser-managed persistence. A profile has one browser owner at a time. Finish a command or close the Outlook shell or MCP server that owns it before opening it from a second process. `logout` removes the saved profile from the machine. Running `ntu auth save` again or `ntu auth delete` removes it too.
+The saved profile belongs to the current NTU account revision. Only one process can own it at a time. The [shared browser](../../mcp/configuration.md#browser-sessions) can reserve an existing profile when another service starts Chromium first. Finish the command or close the server that owns it before opening it in a second process.
+
+Chromium selects the profile at startup. To remember Microsoft sign-in for the first time, sign in before starting other browser work. If the server already has an incompatible browser open, finish pending work and let those sessions go idle or restart the server. A temporary Microsoft sign-in can use an isolated context in the running browser.
+
+Logging out closes the Microsoft pages and revokes the saved sign-in. If other services are still using Chromium, their sessions stay open and the server removes the profile files when Chromium exits.
 
 Outlook CLI commands try the saved profile first. When Microsoft asks for Authenticator number matching, the command shows the number in the terminal and continues after approval. The personal MCP server can reopen a valid profile. When verification is required, `microsoft_auth_start` returns the Authenticator prompt and number for the AI client to show you, and the sign-in continues after you approve on your phone. You can also complete it in a terminal with `ntu auth microsoft login`. [Microsoft sign-in tools](../../mcp/tools.md#microsoft-sign-in)
 

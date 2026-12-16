@@ -40,6 +40,12 @@ class Application:
             yield
 
     @property
+    def chromium(self):
+        from all_abt_ntu.shared.chromium import Chromium
+
+        return self._get("chromium", Chromium, Chromium.close)
+
+    @property
     def stars(self):
         from all_abt_ntu.services.stars.client.public import StarsClient
 
@@ -98,7 +104,9 @@ class Application:
         from all_abt_ntu.services.library.facilities.session import FacilitySession
 
         return self._get(
-            "library_session", FacilitySession, lambda session: session.close()
+            "library_session",
+            lambda: FacilitySession(browser_owner=self.chromium),
+            lambda session: session.close(),
         )
 
     @property
@@ -137,7 +145,9 @@ class Application:
         from all_abt_ntu.services.careeraxis.client import CareerAxisClient
 
         return self._get(
-            "careeraxis", CareerAxisClient, lambda client: client.session.close()
+            "careeraxis",
+            lambda: CareerAxisClient(browser_owner=self.chromium),
+            lambda client: client.session.close(),
         )
 
     @property
@@ -149,7 +159,10 @@ class Application:
         from all_abt_ntu.services.ntulearn.client import Session
 
         return self._get(
-            "learn_session", Session, lambda session: session.close(), asynchronous=True
+            "learn_session",
+            lambda: Session(browser_owner=self.chromium),
+            lambda session: session.close(),
+            asynchronous=True,
         )
 
     @property
@@ -163,7 +176,10 @@ class Application:
         from all_abt_ntu.services.outlook.browser.session import OutlookSession
 
         return self._get(
-            "outlook_session", OutlookSession, OutlookSession.close, asynchronous=True
+            "outlook_session",
+            lambda: OutlookSession(browser_owner=self.chromium),
+            OutlookSession.close,
+            asynchronous=True,
         )
 
     @property
@@ -199,7 +215,9 @@ class Application:
         from all_abt_ntu.services.onestop.session import OneStopSession
 
         return self._get(
-            "onestop_session", OneStopSession, lambda session: session.close()
+            "onestop_session",
+            lambda: OneStopSession(browser_owner=self.chromium),
+            lambda session: session.close(),
         )
 
     @property
@@ -253,7 +271,9 @@ class Application:
         from all_abt_ntu.services.stars.wish.session import WishSessionManager
 
         return self._get(
-            "stars_personal", WishSessionManager, lambda session: session.close()
+            "stars_personal",
+            lambda: WishSessionManager(browser_owner=self.chromium),
+            lambda session: session.close(),
         )
 
     async def close(self) -> None:

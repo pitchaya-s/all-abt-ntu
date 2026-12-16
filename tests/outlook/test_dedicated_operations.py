@@ -724,7 +724,6 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
             if os.environ.get("NTU_TEST_REQUIRE_CHROMIUM") == "1":
                 self.fail("Chromium is required for Outlook operations")
             self.skipTest("Optional Chromium is unavailable")
-        from playwright.async_api import async_playwright
 
         async def respond(route):
             url = urlsplit(route.request.url)
@@ -739,35 +738,38 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
         application = create_server("personal")
         self.addAsyncCleanup(application.ntu_application.close)
         self.application = application.ntu_application
-        async with async_playwright() as playwright:
-            browser = await playwright.chromium.launch()
-            try:
-                context = await browser.new_context()
-                await context.route("**/*", respond)
-                page = await context.new_page()
-                await page.goto("https://outlook.cloud.microsoft/mail/0/")
-                workspace = OutlookBrowser(page)
-                session = application.ntu_application.outlook_session
+        owner = self.application.chromium
+        context = await owner.run(owner.acquire)
 
-                @asynccontextmanager
-                async def operation():
-                    # The session lets one operation use the browser at a time.
-                    async with session._lock:
-                        yield workspace
+        async def prepare():
+            await context.route("**/*", respond)
+            page = await context.new_page()
+            await page.goto("https://outlook.cloud.microsoft/mail/0/")
+            return OutlookBrowser(page)
 
-                with (
-                    patch.object(session, "operation", operation),
-                    patch.object(
-                        OutlookSession,
-                        "signed_in",
-                        new_callable=PropertyMock,
-                        return_value=True,
-                    ),
-                ):
-                    async with Client(application) as client:
-                        yield client
-            finally:
-                await browser.close()
+        try:
+            workspace = await owner.run(prepare)
+            session = self.application.outlook_session
+
+            @asynccontextmanager
+            async def operation():
+                # The session lets one operation use the browser at a time.
+                async with session._lock:
+                    yield workspace
+
+            with (
+                patch.object(session, "operation", operation),
+                patch.object(
+                    OutlookSession,
+                    "signed_in",
+                    new_callable=PropertyMock,
+                    return_value=True,
+                ),
+            ):
+                async with Client(application) as client:
+                    yield client
+        finally:
+            await owner.run(owner.release, context)
 
     async def invoke(self, client, name, **args):
         result = await client.call_tool("outlook_" + name, args)

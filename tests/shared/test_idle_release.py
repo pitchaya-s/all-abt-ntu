@@ -76,32 +76,31 @@ class SessionIdleTests(unittest.IsolatedAsyncioTestCase):
         session._run(lambda: None)
         return session
 
-    def test_pinned_thread_session_closes_its_browser_on_its_own_thread(self):
+    def test_worker_releases_only_its_own_context(self):
         session = self.session(FacilitySession, 0.05)
         closed_on = []
-        browser, playwright = Mock(), Mock()
-        browser.close.side_effect = lambda: closed_on.append(current_thread().name)
-        session._browser, session._playwright = browser, playwright
+        context = Mock()
+        context.close.side_effect = lambda: closed_on.append(current_thread().name)
+        session._context = context
         session._cache["schedule"] = object()
         deadline = time.monotonic() + 2
-        while session._browser is not None and time.monotonic() < deadline:
+        while session._context is not None and time.monotonic() < deadline:
             time.sleep(0.01)
-        self.assertIsNone(session._browser)
-        browser.close.assert_called_once()
-        playwright.stop.assert_called_once()
+        self.assertIsNone(session._context)
+        context.close.assert_called_once()
         self.assertTrue(closed_on[0].startswith("libfacilities"))
         self.assertFalse(session._cache)
 
     def test_a_recent_call_keeps_the_browser_open(self):
         session = self.session(FacilitySession, 30)
-        session._browser = browser = Mock()
+        session._context = context = Mock()
         # The timer fired, but a call arrived before the release reached the thread.
         session._executor.submit(session._dispose_if_idle).result()
-        self.assertIs(session._browser, browser)
+        self.assertIs(session._context, context)
 
     def test_idle_period_starts_when_a_long_operation_finishes(self):
         session = self.session(FacilitySession, 30)
-        session._browser = browser = Mock()
+        session._context = context = Mock()
         clock = Mock(return_value=100.0)
 
         def operation():
@@ -110,7 +109,7 @@ class SessionIdleTests(unittest.IsolatedAsyncioTestCase):
         with patch("all_abt_ntu.shared.browser.time", SimpleNamespace(monotonic=clock)):
             session._run(operation)
             session._executor.submit(session._dispose_if_idle).result()
-        self.assertIs(session._browser, browser)
+        self.assertIs(session._context, context)
 
     def test_closing_before_any_call_starts_no_worker(self):
         session = FacilitySession()
@@ -125,19 +124,19 @@ class SessionIdleTests(unittest.IsolatedAsyncioTestCase):
         session = self.session(OneStopSession, 0.01)
         session._idle.cancel()
         session._idle = IdleRelease(lambda: None, seconds=0.01)
-        session._browser = browser = Mock()
+        session._context = context = Mock()
         session._drafts["token"] = SimpleNamespace(deadline=time.monotonic() + 60)
         session._idle.touch()
         time.sleep(0.05)
         session._executor.submit(session._dispose_if_idle).result()
-        self.assertIs(session._browser, browser)
+        self.assertIs(session._context, context)
         self.assertIn("token", session._drafts)
         # Once the draft has expired nothing is waiting any more.
         session._drafts["token"].deadline = time.monotonic() - 1
         time.sleep(0.05)
         session._executor.submit(session._dispose_if_idle).result()
-        self.assertIsNone(session._browser)
-        browser.close.assert_called_once()
+        self.assertIsNone(session._context)
+        context.close.assert_called_once()
 
     async def test_outlook_releases_only_a_remembered_sign_in_with_nothing_open(self):
         for remembered, editing, closes in (

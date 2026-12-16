@@ -203,87 +203,77 @@ def _download_manifest_url(manifest_url: str, expected_entry: str) -> str:
 
 
 async def _capture_viewer_manifest(player_url: str, entry_id: str) -> str:
-    try:
-        from playwright.async_api import async_playwright
-    except ImportError:
-        raise LearnError(
-            "Kaltura video downloads need the optional personal dependencies and Chromium. Install them with `uv sync --extra personal` and `uv run playwright install chromium`."
-        ) from None
+    from all_abt_ntu.shared.chromium import browser_context
 
     loop = asyncio.get_running_loop()
     captured: asyncio.Future[str] = loop.create_future()
     try:
-        async with async_playwright() as playwright:
-            browser = await playwright.chromium.launch(headless=True)
-            try:
-                context = await browser.new_context(
-                    service_workers="block", locale="en-US"
-                )
-                page = await context.new_page()
+        async with browser_context(service_workers="block", locale="en-US") as context:
+            page = await context.new_page()
 
-                async def inspect_request(route):
-                    request = route.request
-                    try:
-                        parsed = urlsplit(request.url)
-                    except ValueError:
-                        await route.abort()
-                        return
-                    host = (parsed.hostname or "").lower()
-                    if not (host == "kaltura.com" or host.endswith(".kaltura.com")):
-                        await route.abort()
-                        return
-                    path = parsed.path.lower()
-                    if "/playmanifest/" in path:
-                        host = (parsed.hostname or "").lower()
-                        if (
-                            host == _KALTURA_HOST or _KALTURA_OVP_HOST.fullmatch(host)
-                        ) and not captured.done():
-                            try:
-                                _download_manifest_url(request.url, entry_id)
-                            except LearnError:
-                                pass
-                            else:
-                                captured.set_result(request.url)
-                        await route.abort()
-                        return
-                    if request.resource_type == "media" or path.endswith(
-                        _MEDIA_SUFFIXES
-                    ):
-                        await route.abort()
-                        return
-                    await route.continue_()
-
-                await page.route("**/*", inspect_request)
+            async def inspect_request(route):
+                request = route.request
                 try:
-                    await page.goto(
-                        player_url, wait_until="domcontentloaded", timeout=30_000
-                    )
-                except Exception:
-                    if not captured.done():
-                        raise
-                if not captured.done():
-                    for selector in (
-                        ".playkit-pre-playback-play-button",
-                        'button[aria-label*="Play" i]',
-                        '[role="button"][aria-label*="Play" i]',
-                    ):
+                    parsed = urlsplit(request.url)
+                except ValueError:
+                    await route.abort()
+                    return
+                host = (parsed.hostname or "").lower()
+                if not (host == "kaltura.com" or host.endswith(".kaltura.com")):
+                    await route.abort()
+                    return
+                path = parsed.path.lower()
+                if "/playmanifest/" in path:
+                    host = (parsed.hostname or "").lower()
+                    if (
+                        host == _KALTURA_HOST or _KALTURA_OVP_HOST.fullmatch(host)
+                    ) and not captured.done():
                         try:
-                            control = page.locator(selector).first
-                            if await control.count():
-                                await control.click(timeout=2_000)
-                                break
-                        except Exception:
-                            continue
+                            _download_manifest_url(request.url, entry_id)
+                        except LearnError:
+                            pass
+                        else:
+                            captured.set_result(request.url)
+                    await route.abort()
+                    return
+                if request.resource_type == "media" or path.endswith(_MEDIA_SUFFIXES):
+                    await route.abort()
+                    return
+                await route.continue_()
+
+            await page.route("**/*", inspect_request)
+            try:
+                await page.goto(
+                    player_url, wait_until="domcontentloaded", timeout=30_000
+                )
+            except Exception:
                 if not captured.done():
+                    raise
+            if not captured.done():
+                for selector in (
+                    ".playkit-pre-playback-play-button",
+                    'button[aria-label*="Play" i]',
+                    '[role="button"][aria-label*="Play" i]',
+                ):
                     try:
-                        await asyncio.wait_for(asyncio.shield(captured), timeout=25)
-                    except asyncio.TimeoutError:
-                        raise LearnError(
-                            "Kaltura did not start playback for this video; no download was made."
-                        ) from None
-                return captured.result()
-            finally:
-                await browser.close()
+                        control = page.locator(selector).first
+                        if await control.count():
+                            await control.click(timeout=2_000)
+                            break
+                    except Exception:
+                        continue
+            if not captured.done():
+                try:
+                    await asyncio.wait_for(asyncio.shield(captured), timeout=25)
+                except asyncio.TimeoutError:
+                    raise LearnError(
+                        "Kaltura did not start playback for this video; no download was made."
+                    ) from None
+            return captured.result()
+    except ImportError:
+        raise LearnError(
+            "Kaltura video downloads need the optional personal dependencies and Chromium. Install them with `uv sync --extra personal` and `uv run playwright install chromium`."
+        ) from None
     except LearnError:
         raise
     except Exception:

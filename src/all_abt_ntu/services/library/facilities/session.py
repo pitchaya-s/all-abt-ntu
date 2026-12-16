@@ -24,8 +24,8 @@ _CHALLENGE = re.compile(
 class FacilitySession(PinnedBrowser):
     _thread_name = "libfacilities"
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, browser_owner=None):
+        super().__init__(browser_owner)
         self._revision = None
         self._login_not_before = 0.0
         self._cache = OrderedDict()
@@ -64,7 +64,7 @@ class FacilitySession(PinnedBrowser):
         return self._run(self._get_schedule, path, date, refresh)
 
     def _navigate(self, path, credentials):
-        self._open()
+        self._open(revision=self._revision)
         self._pace()
         page = self._page
         response = page.goto(BASE + path, wait_until="domcontentloaded", timeout=30000)
