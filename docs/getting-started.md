@@ -2,19 +2,21 @@
 
 ## Quickstart
 
-Install [uv](https://docs.astral.sh/uv/) and Python 3.10 or newer. Install the CLI:
+Install [uv](https://docs.astral.sh/uv/). The commands below let uv select Python 3.10 through 3.14 for personal services. Install the CLI:
 
 ```sh
-uv tool install 'all-abt-ntu[cli,personal]@latest'
+uv tool install --python '>=3.10,<3.15' 'all-abt-ntu[cli,personal]@latest'
 ntu cli setup
 ```
 
 Or install it with MCP support and configure the MCP server:
 
 ```sh
-uv tool install 'all-abt-ntu[cli,mcp,personal]@latest'
+uv tool install --python '>=3.10,<3.15' 'all-abt-ntu[cli,mcp,personal]@latest'
 ntu mcp setup
 ```
+
+On Windows x64, keep the quoted `--python` range even if you have Python 3.15 installed. It lets uv use a prebuilt `lz4` package without installing Microsoft C++ Build Tools or changing your system Python.
 
 See [CLI](cli/index.md) and [MCP](mcp/index.md) for installation and usage. The MCP guide also shows how to [run without installing](mcp/index.md#run-without-installing).
 
@@ -38,7 +40,7 @@ Public services need no credentials. `ntu cli setup` can save credentials and in
 ntu auth save
 ```
 
-If you run MCP through `uvx`, use `uvx --from 'all-abt-ntu[cli,personal]@latest' ntu auth save`. Browser-based services also need Playwright's [matching Chromium build](mcp/index.md#chromium).
+If you run MCP through `uvx`, use `uvx --python '>=3.10,<3.15' --from 'all-abt-ntu[cli,personal]@latest' ntu auth save`. Browser-based services also need Playwright's [matching Chromium build](mcp/index.md#chromium).
 
 Your password is hidden while typing and stored encrypted locally in your OS keyring. The server never includes it in MCP responses sent to the LLM.
 

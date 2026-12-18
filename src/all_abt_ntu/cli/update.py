@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 from .config import ConfigError
-from .tools.clients import mcp_launch_command, runs_from_uvx_cache
+from .tools.clients import PERSONAL_PYTHON, mcp_launch_command, runs_from_uvx_cache
 
 PACKAGE = "all-abt-ntu"
 RELEASES = f"https://pypi.org/pypi/{PACKAGE}/json"
@@ -107,13 +107,15 @@ def upgrade() -> bool:
     requirement = installed_requirement(prefix)
     source = kept_source(requirement, latest)
     if source is not None:
-        extras = ",".join(requirement.get("extras", []))
+        selected = requirement.get("extras", [])
+        extras = ",".join(selected)
         command = shlex.join(
             [
                 "uv",
                 "tool",
                 "install",
                 "--force",
+                *(["--python", PERSONAL_PYTHON] if "personal" in selected else []),
                 f"{PACKAGE}{f'[{extras}]' if extras else ''}@latest",
             ]
         )

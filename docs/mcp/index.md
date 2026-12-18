@@ -7,7 +7,7 @@ Connect a cloud AI client to the [hosted endpoint](hosted-endpoint.md), or run y
 Install `ntu` with MCP support, then run setup.
 
 ```sh
-uv tool install 'all-abt-ntu[cli,mcp,personal]@latest'
+uv tool install --python '>=3.10,<3.15' 'all-abt-ntu[cli,mcp,personal]@latest'
 ntu mcp setup
 ```
 
@@ -26,7 +26,7 @@ Run [`ntu update`](../cli/mcp.md#cmd-update) to upgrade the installed copy and c
 `uvx` runs the latest release without installing it.
 
 ```sh
-uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup
+uvx --python '>=3.10,<3.15' --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup
 ```
 
 Setup run this way registers `uvx` with your clients, so they start the newest release each time. To start the public stdio server directly, run the following command.
@@ -35,7 +35,7 @@ Setup run this way registers `uvx` with your clients, so they start the newest r
 uvx --from 'all-abt-ntu[mcp]@latest' ntu mcp --profile public
 ```
 
-Prefix the other `ntu` commands on this page the same way, such as `uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp tools list`. Each client section below shows its `uvx` configuration.
+Prefix the other `ntu` commands on this page the same way, such as `uvx --python '>=3.10,<3.15' --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp tools list`. Each client section below shows its `uvx` configuration.
 
 ## Choose tools
 
@@ -77,7 +77,7 @@ To launch through `uvx` without installing, use these values in the same block.
 
 ```toml
 command = "uvx"
-args = ["--from", "all-abt-ntu[mcp,personal]@latest", "ntu", "mcp"]
+args = ["--python", ">=3.10,<3.15", "--from", "all-abt-ntu[mcp,personal]@latest", "ntu", "mcp"]
 ```
 
 On Linux, add this line to the same server block if it needs access to your desktop keyring.
@@ -102,7 +102,7 @@ To launch through `uvx` without installing, register this command.
 
 ```sh
 claude mcp add --scope user all-abt-ntu-mcp \
-  -- uvx --from 'all-abt-ntu[mcp,personal]@latest' ntu mcp
+  -- uvx --python '>=3.10,<3.15' --from 'all-abt-ntu[mcp,personal]@latest' ntu mcp
 ```
 
 Check `claude mcp list` or `/mcp` inside Claude Code. See [Claude Code's MCP guide](https://code.claude.com/docs/en/mcp) for details.
@@ -128,7 +128,7 @@ Add this configuration to `~/.config/opencode/opencode.json` or `opencode.jsonc`
 To launch through `uvx` without installing, use this `command` array.
 
 ```json
-["uvx", "--from", "all-abt-ntu[mcp,personal]@latest", "ntu", "mcp"]
+["uvx", "--python", ">=3.10,<3.15", "--from", "all-abt-ntu[mcp,personal]@latest", "ntu", "mcp"]
 ```
 
 Check `opencode mcp list`. See [OpenCode's MCP guide](https://docs.opencode.ai/docs/mcp-servers/) for details.
@@ -151,7 +151,7 @@ Check `opencode mcp list`. See [OpenCode's MCP guide](https://docs.opencode.ai/d
 Claude Desktop may not see your shell's `PATH`, so use the absolute path printed by `which ntu` (`where ntu` on Windows). To launch through `uvx` without installing, set `command` to the absolute path of `uvx` and use these `args`.
 
 ```json
-["--from", "all-abt-ntu[mcp,personal]@latest", "ntu", "mcp"]
+["--python", ">=3.10,<3.15", "--from", "all-abt-ntu[mcp,personal]@latest", "ntu", "mcp"]
 ```
 
 Quit Claude Desktop completely and reopen it. To check that the server loaded, open **+ → Connectors → Manage connectors** in the message box and look for `all-abt-ntu-mcp`. This adds the local server, including personal tools. To use the public tools without installing anything, add the [hosted endpoint](hosted-endpoint.md) as a connector instead. See [Claude's local MCP guide](https://modelcontextprotocol.io/docs/develop/connect-local-servers) for details.
@@ -178,7 +178,7 @@ Browser-based services need Playwright and its matching Chromium build. You can 
 If your client launches the server through `uvx`, install Chromium through the same package selection.
 
 ```sh
-uvx --from 'all-abt-ntu[mcp,personal]@latest' playwright install chromium
+uvx --python '>=3.10,<3.15' --from 'all-abt-ntu[mcp,personal]@latest' playwright install chromium
 ```
 
 ```sh

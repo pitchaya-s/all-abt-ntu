@@ -35,7 +35,18 @@ class ClientSetupTests(unittest.TestCase):
                 [str(launcher), "mcp", "setup"],
             ),
         ):
-            self.assertEqual(clients.mcp_launch_command(), clients.UVX_COMMAND)
+            self.assertEqual(
+                clients.mcp_launch_command(),
+                [
+                    "uvx",
+                    "--python",
+                    ">=3.10,<3.15",
+                    "--from",
+                    "all-abt-ntu[mcp,personal]@latest",
+                    "ntu",
+                    "mcp",
+                ],
+            )
 
     def test_installed_launcher_keeps_its_absolute_entrypoint(self):
         root = Path(self.directory.name)
@@ -99,7 +110,7 @@ class ClientSetupTests(unittest.TestCase):
             clients.register_command("codex", clients.UVX_COMMAND)
         command = run.call_args.args[0]
         self.assertNotIn("--env", command)
-        self.assertEqual(command[-5:], clients.UVX_COMMAND)
+        self.assertEqual(command[command.index("--") + 1 :], clients.UVX_COMMAND)
         forwarding.assert_called_once_with()
 
     def test_claude_does_not_receive_dbus(self):

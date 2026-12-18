@@ -11,7 +11,7 @@ One installation with the `mcp` and `personal` extras supports both stdio profil
 Install `ntu`, then use MCP setup with the **personal** profile to select tools and register a client.
 
 ```sh
-uv tool install 'all-abt-ntu[cli,mcp,personal]@latest'
+uv tool install --python '>=3.10,<3.15' 'all-abt-ntu[cli,mcp,personal]@latest'
 ntu mcp setup
 ```
 
@@ -21,14 +21,14 @@ For clients that accept a stdio command, configure this launcher directly.
 ntu mcp --profile personal
 ```
 
-To run without installing, use `uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup` and the launcher `uvx --from 'all-abt-ntu[mcp,personal]@latest' ntu mcp --profile personal`.
+To run without installing, use `uvx --python '>=3.10,<3.15' --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup` and the launcher `uvx --python '>=3.10,<3.15' --from 'all-abt-ntu[mcp,personal]@latest' ntu mcp --profile personal`.
 
 ### On another computer over SSH
 
 Install `ntu` on the host. Run `ntu auth status` as the SSH user to check that the host's keyring is unlocked and readable from that login.
 
 ```sh
-uv tool install 'all-abt-ntu[cli,mcp,personal]@latest'
+uv tool install --python '>=3.10,<3.15' 'all-abt-ntu[cli,mcp,personal]@latest'
 ntu auth status
 ```
 

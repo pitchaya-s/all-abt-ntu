@@ -11,12 +11,12 @@ All About NTU provides two interfaces to the same services:
 
 ## Quickstart
 
-Install [uv](https://docs.astral.sh/uv/) and Python 3.10 or newer. Then choose how you want to use All About NTU:
+Install [uv](https://docs.astral.sh/uv/). The commands below let uv select Python 3.10 through 3.14 for personal services. Then choose how you want to use All About NTU:
 
 **Use the CLI**
 
 ```sh
-uv tool install 'all-abt-ntu[cli,personal]@latest'
+uv tool install --python '>=3.10,<3.15' 'all-abt-ntu[cli,personal]@latest'
 ntu cli setup
 ntu --help
 ```
@@ -24,11 +24,11 @@ ntu --help
 **Connect an MCP client**
 
 ```sh
-uv tool install 'all-abt-ntu[cli,mcp,personal]@latest'
+uv tool install --python '>=3.10,<3.15' 'all-abt-ntu[cli,mcp,personal]@latest'
 ntu mcp setup
 ```
 
-Setup lets you choose a profile and tools, and configures Codex, Claude Code, OpenCode, or Claude Desktop to start the installed `ntu`. To try it without installing, run `uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup` instead. You can also [connect to the hosted endpoint](#hosted-endpoint) without installing anything locally.
+Setup lets you choose a profile and tools, and configures Codex, Claude Code, OpenCode, or Claude Desktop to start the installed `ntu`. To try it without installing, run `uvx --python '>=3.10,<3.15' --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup` instead. You can also [connect to the hosted endpoint](#hosted-endpoint) without installing anything locally.
 
 For personal services such as NTULearn, Outlook and One Stop, use CLI setup to save your credentials and install Chromium. You can skip these steps if you only use public services; no NTU account is needed for those.
 
@@ -70,7 +70,7 @@ Your password is entered through a hidden prompt and stored locally in your OS k
 If you run MCP through `uvx`, save credentials with the following command.
 
 ```sh
-uvx --from 'all-abt-ntu[cli,personal]@latest' ntu auth save
+uvx --python '>=3.10,<3.15' --from 'all-abt-ntu[cli,personal]@latest' ntu auth save
 ```
 
 Outlook, the Student Intranet and InPlace share a Microsoft sign-in in a local browser profile. Run `ntu auth microsoft login` once and approve the Authenticator prompt on your phone; later commands and the MCP server reuse it. When it needs renewing over MCP, your AI client shows you the prompt and number to approve.
@@ -84,7 +84,7 @@ See [credentials and platform setup](https://pitchaya-s.github.io/all-abt-ntu/ge
 For public and authenticated services:
 
 ```sh
-uv tool install 'all-abt-ntu[cli,personal]@latest'
+uv tool install --python '>=3.10,<3.15' 'all-abt-ntu[cli,personal]@latest'
 ```
 
 For public services only, install the smaller CLI extra:
@@ -157,7 +157,7 @@ MCP connects NTU tools to compatible AI clients. The local server offers a **pub
 ### Local setup
 
 ```sh
-uv tool install 'all-abt-ntu[cli,mcp,personal]@latest'
+uv tool install --python '>=3.10,<3.15' 'all-abt-ntu[cli,mcp,personal]@latest'
 ntu mcp setup
 ```
 
@@ -187,11 +187,11 @@ ntu update
 `uvx` runs the latest release without installing it. Setup run this way registers `uvx` with your clients, so they start the newest release each time.
 
 ```sh
-uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup
+uvx --python '>=3.10,<3.15' --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu mcp setup
 uvx --from 'all-abt-ntu[mcp]@latest' ntu mcp --profile public
 ```
 
-Prefix the other commands the same way, such as `uvx --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu update` to review new tools.
+Prefix the other commands the same way, such as `uvx --python '>=3.10,<3.15' --from 'all-abt-ntu[cli,mcp,personal]@latest' ntu update` to review new tools.
 
 The [MCP setup guide](https://pitchaya-s.github.io/all-abt-ntu/mcp/) covers client configuration, profiles, Chromium, and [running without installing](https://pitchaya-s.github.io/all-abt-ntu/mcp/#run-without-installing). See the [tool reference](https://pitchaya-s.github.io/all-abt-ntu/mcp/tools/) for available tools.
 

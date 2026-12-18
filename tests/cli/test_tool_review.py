@@ -420,7 +420,8 @@ class UpgradeTests(unittest.TestCase):
             'extras = ["cli", "mcp", "personal"], git = "https://example.invalid/x.git"'
         )[2]
         self.assertIn(
-            "`uv tool install --force 'all-abt-ntu[cli,mcp,personal]@latest'`", output
+            "`uv tool install --force --python '>=3.10,<3.15' 'all-abt-ntu[cli,mcp,personal]@latest'`",
+            output,
         )
         output = self.installed('git = "https://example.invalid/x.git"', latest=None)[2]
         self.assertIn("Could not check PyPI", output)

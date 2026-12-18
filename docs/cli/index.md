@@ -5,7 +5,7 @@
 To make `ntu` available as a command, run:
 
 ```sh
-uv tool install 'all-abt-ntu[cli,personal]@latest'
+uv tool install --python '>=3.10,<3.15' 'all-abt-ntu[cli,personal]@latest'
 ntu cli setup
 ```
 

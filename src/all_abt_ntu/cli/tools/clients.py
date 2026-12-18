@@ -13,7 +13,17 @@ import tempfile
 from ..config import ConfigError
 
 NAME = "all-abt-ntu-mcp"
-UVX_COMMAND = ["uvx", "--from", "all-abt-ntu[mcp,personal]@latest", "ntu", "mcp"]
+# browser-cookie3 requires lz4, which lacks CPython 3.15 Windows wheels.
+PERSONAL_PYTHON = ">=3.10,<3.15"
+UVX_COMMAND = [
+    "uvx",
+    "--python",
+    PERSONAL_PYTHON,
+    "--from",
+    "all-abt-ntu[mcp,personal]@latest",
+    "ntu",
+    "mcp",
+]
 
 
 def runs_from_uvx_cache() -> bool:
