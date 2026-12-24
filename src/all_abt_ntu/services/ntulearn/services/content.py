@@ -15,6 +15,9 @@ from ..client.client import identifier, model
 from ..models import ContentMatch, ContentNode, ContentSearch, ContentTree, LearnError
 from .scan import LimitReached, Scan, resolve_course_ids, pages
 
+# Blackboard's own title for the text inside an Ultra Document.
+_DOCUMENT_BODY = "ultraDocumentBody"
+
 
 def bounds(max_depth, max_nodes):
     if type(max_depth) is not int or not 1 <= max_depth <= 10:
@@ -53,7 +56,11 @@ async def walk(client, scan, course_id, max_depth, max_nodes, refresh, roots=Non
                 seen.add(item.id)
                 node = model(ContentNode, **item.model_dump())
                 nodes.append(node)
-                path = [*breadcrumb, node.title]
+                if node.title == _DOCUMENT_BODY and breadcrumb:
+                    # The text of an Ultra Document, which has the title above it.
+                    node.title = breadcrumb[-1]
+                # Downloads are saved under this path, so it keeps Blackboard's titles.
+                path = [*breadcrumb, item.title]
                 yield node, path
                 if item.has_children:
                     if depth >= max_depth:
@@ -144,10 +151,12 @@ async def search_all_courses(
                 client, scan, course, max_depth, remaining_nodes, refresh
             ):
                 remaining_nodes -= 1
+                title: str | None = node.title
+                if breadcrumb[-1] == _DOCUMENT_BODY and len(breadcrumb) > 1:
+                    # The document above this text already matches on its title.
+                    breadcrumb, title = breadcrumb[:-1], None
                 source = "\n".join(
-                    value
-                    for value in (node.title, node.body, node.description)
-                    if value
+                    value for value in (title, node.body, node.description) if value
                 )
                 position = source.casefold().find(query.casefold())
                 if position < 0:

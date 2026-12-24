@@ -2,7 +2,6 @@
 
 import asyncio
 import sys
-import subprocess
 import warnings
 from getpass import GetPassWarning, getpass
 from importlib.util import find_spec
@@ -18,6 +17,7 @@ from all_abt_ntu.shared.credentials import (
     require_keyring,
     save_credentials,
 )
+from all_abt_ntu.shared.modules import run_module
 from all_abt_ntu.shared.microsoft.profile import (
     MicrosoftProfileError,
     forget_saved_profiles,
@@ -96,10 +96,7 @@ def setup_cli(ctx: typer.Context):
                     "Chromium installation requires the personal extra. "
                     "Install 'all-abt-ntu[cli,personal]' and rerun ntu cli setup."
                 )
-            result = subprocess.run(
-                [sys.executable, "-m", "playwright", "install", "chromium"],
-                check=False,
-            )
+            result = run_module("playwright", "install", "chromium", check=False)
             if result.returncode or not chromium_installed():
                 raise ConfigError(
                     "Chromium installation failed; rerun ntu cli setup to retry."

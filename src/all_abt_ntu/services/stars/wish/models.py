@@ -55,6 +55,7 @@ class StarsPlannerResult(TypedDict):
     registration_notice: str | None
     registered_courses: list[dict[str, str]]
     registered_courses_status: str
+    registered_sessions: list[PlannerSession]
     planner_tables: list[PersonalTable]
     timetable_tables: list[PersonalTable]
     timetable_status: str

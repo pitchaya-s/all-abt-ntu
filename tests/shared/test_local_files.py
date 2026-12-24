@@ -19,6 +19,7 @@ from all_abt_ntu.shared.local_files import (
     read_upload,
     upload_directory,
 )
+from tests.shared.microsoft.fake_session import FakeMicrosoftSession
 
 
 class DownloadPathTests(unittest.TestCase):
@@ -73,7 +74,7 @@ class DownloadPathTests(unittest.TestCase):
             download_path("")
 
     def test_browser_worker_inherits_mcp_download_scope(self):
-        session = FacilitySession()
+        session = FacilitySession(FakeMicrosoftSession())
         self.addCleanup(session.close)
         with confined_downloads():
             self.assertEqual(

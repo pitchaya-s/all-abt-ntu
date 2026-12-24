@@ -7,6 +7,10 @@ from ..client.client import resolve_course_references
 from ..models import Issue, LearnError
 
 
+# NTULearn refuses every read of a course with one of these availabilities.
+CLOSED = {"No", "Disabled"}
+
+
 class LimitReached(LearnError):
     pass
 
@@ -104,7 +108,7 @@ async def resolve_course_ids(client, scan, selected, refresh=False):
         )
     result = []
     async for course in pages(scan, client.list_courses, "courses", refresh=refresh):
-        if course.available != "No" and course.organization is not True:
+        if course.available not in CLOSED and course.organization is not True:
             result.append(course.id)
     return result
 

@@ -4,6 +4,7 @@ from rich.tree import Tree
 
 from .common import auth_status as auth_status
 from .common import (
+    clock,
     detail,
     details,
     download,
@@ -28,15 +29,31 @@ search_default = listing(
     "Content matches", "matches", ("title", "breadcrumb", "course_id", "content_id")
 )
 search_all = search_default
-calendar = listing(
-    "Calendar", "items", ("title", "calendar_name", "start", "end", "location")
-)
-upcoming = calendar
 files_read = detail(
     "File", ("file_name", "text", "truncated", "pages_read", "total_pages")
 )
 files_download = download
 videos_download = download
+
+
+def _timetable(console, title, items):
+    table(
+        console,
+        f"{title} (Singapore time)",
+        [
+            {**item, "start": clock(item.get("start")), "end": clock(item.get("end"))}
+            for item in items or []
+        ],
+        ("title", "calendar_name", "start", "end", "location"),
+    )
+
+
+def calendar(console, data):
+    _timetable(console, "Calendar", data.get("items"))
+    pagination(console, data)
+
+
+upcoming = calendar
 
 
 def content_tree(console, data):
@@ -58,12 +75,16 @@ def content_tree(console, data):
 
 def messages_list(console, data):
     messages = [
-        {**message, "sender": (message.get("sender") or {}).get("name")}
+        {
+            **message,
+            "sender": (message.get("sender") or {}).get("name"),
+            "created": clock(message.get("created")),
+        }
         for message in data.get("messages") or []
     ]
     table(
         console,
-        "Messages",
+        "Messages (Singapore time)",
         messages,
         ("subject", "sender", "created", "read", "id", "course_id"),
     )
@@ -92,7 +113,7 @@ def grades(console, data):
                 "score": grade.get("score"),
                 "possible_score": column.get("possible_score"),
                 "status": grade.get("status"),
-                "due": column.get("due"),
+                "due": clock(column.get("due")),
             }
         )
     known_columns = {column["id"] for column in data.get("columns", [])}
@@ -105,7 +126,12 @@ def grades(console, data):
                     "status": grade.get("status"),
                 }
             )
-    table(console, "Grades", rows, ("name", "score", "possible_score", "status", "due"))
+    table(
+        console,
+        "Grades (Singapore time)" if any(row.get("due") for row in rows) else "Grades",
+        rows,
+        ("name", "score", "possible_score", "status", "due"),
+    )
     names = {
         column["id"]: column.get("name") or "Unnamed grade item"
         for column in data.get("columns", [])
@@ -130,13 +156,14 @@ def messages_read(console, data):
     if sender.get("name"):
         console.print(f"From: {sender['name']}")
     if message.get("created"):
-        console.print(f"Created: {message['created']}")
+        console.print(f"Created: {clock(message['created'])} (Singapore time)")
     if data.get("body"):
         console.print(text(data["body"]), markup=False)
     recipients = data.get("recipients") or []
     names = [person["name"] for person in recipients if person.get("name")]
-    if len(names) < len(recipients):
-        names.append(f"{len(recipients) - len(names)} without a published name")
+    unnamed = data.get("recipient_count", len(recipients)) - len(names)
+    if unnamed > 0:
+        names.append(f"{unnamed} without a published name")
     if names:
         console.print("Recipients: " + ", ".join(names))
     notices(console, data)
@@ -161,12 +188,7 @@ def courses_download(console, data):
 
 def digest(console, data):
     sections("Announcements", "announcements", date="created")(console, data)
-    table(
-        console,
-        "Upcoming",
-        data.get("upcoming"),
-        ("title", "calendar_name", "start", "end", "location"),
-    )
+    _timetable(console, "Upcoming", data.get("upcoming"))
     rows = []
     for entry in data.get("grades", []):
         column, grade = entry.get("column") or {}, entry.get("grade") or {}

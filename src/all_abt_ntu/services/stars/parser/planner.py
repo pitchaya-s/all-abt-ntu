@@ -33,6 +33,45 @@ def _looks_like_registration_table(table: _TableData) -> bool:
     return has_course and has_index and not _is_calendar(table)
 
 
+# The registration table has one row for each class. Only the first row of a course
+# names the course.
+_CLASS_COLUMNS = ("Class Type", "Group", "Day", "Time", "Venue", "Remark")
+
+
+def _registered_sessions(tables: list[_TableData]) -> list[dict[str, object]]:
+    sessions: list[dict[str, object]] = []
+    for table in tables:
+        if not {"Course", "Index Number", *_CLASS_COLUMNS} <= set(_headers(table)):
+            continue
+        course = index = None
+        for record in table["records"]:
+            if match := _COURSE_CODE.search(record["Course"]):
+                course, index = match[0].upper(), record["Index Number"] or None
+            # The legend below the table fills in neither of these.
+            if course is None or not (record["Class Type"] or record["Day"]):
+                continue
+            start, end, unknown_time = _parse_time(
+                re.sub(r"\s*to\s*", "-", record["Time"], flags=re.I)
+            )
+            weeks = parse_teaching_weeks(record["Remark"])
+            session: dict[str, object] = {
+                "course_code": course,
+                "index": index,
+                "lesson_type": record["Class Type"].upper(),
+                "group": record["Group"],
+                "day": record["Day"].upper(),
+                "start_time": start,
+                "end_time": end,
+                "venue": record["Venue"],
+                "teaching_weeks": list(weeks) if weeks is not None else None,
+                "remarks": record["Remark"] or None,
+            }
+            if unknown_time is not None:
+                session["raw_time"] = record["Time"]
+            sessions.append(session)
+    return sessions
+
+
 def parse_stars_planner_page(html: str) -> dict[str, object]:
     title, text, tables = _parse(html)
     registered = []
@@ -64,6 +103,15 @@ def parse_stars_planner_page(html: str) -> dict[str, object]:
             and "index" in " ".join(table["headers"]).casefold()
         ]
     )
+    sessions = _registered_sessions(registered)
+    listed = {session["course_code"] for session in sessions}
+    # A course's own record would otherwise state only the first of its classes.
+    courses = [
+        {key: value for key, value in course.items() if key not in _CLASS_COLUMNS}
+        if course["course_code"] in listed
+        else course
+        for course in courses
+    ]
     empty = _EMPTY_NOTICE.casefold() in text.casefold()
     if not registered and not empty:
         raise NTUPageError(
@@ -113,6 +161,7 @@ def parse_stars_planner_page(html: str) -> dict[str, object]:
         "registered_courses_status": "empty"
         if empty
         else _course_status(registered, courses),
+        "registered_sessions": sessions,
         "planner_tables": planner,
         "timetable_tables": timetable,
         "timetable_status": "empty" if empty else _table_status(timetable),

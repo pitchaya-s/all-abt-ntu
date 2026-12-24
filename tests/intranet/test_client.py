@@ -508,6 +508,24 @@ class EventTests(ClientTestCase):
             "EndDate ge datetime'2026-11-30T16:00:00Z' and EventDate lt datetime'2026-12-31T16:00:00Z'",
         )
 
+    async def test_one_site_with_more_events_than_the_limit_says_so(self):
+        base = self.events()
+
+        def handler(request):
+            reply = base(request)
+            if "GetList" in request.url.path:
+                item = reply.json()["value"][0]
+                top = int(request.url.params["$top"])
+                return json_response({"value": [item] * min(top, 3)})
+            return reply
+
+        client, _ = self.client(handler)
+        for limit, truncated in ((2, True), (3, False)):
+            with self.subTest(limit=limit):
+                result = await client.list_events(site="dept/sasd/oas", limit=limit)
+                self.assertEqual(len(result.events), limit)
+                self.assertIs(result.truncated, truncated)
+
     async def test_one_site_can_be_chosen_and_a_failing_site_is_reported(self):
         client, _ = self.client(self.events())
         only = await client.list_events(site="dept/sasd/oas")

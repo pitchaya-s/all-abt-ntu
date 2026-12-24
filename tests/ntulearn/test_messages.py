@@ -141,11 +141,11 @@ class MessageTests(unittest.IsolatedAsyncioTestCase):
                 }
 
         session = CursorSession()
-        result = await messages.list_messages(LearnClient(session), max_requests=4)
+        result = await messages.list_messages(LearnClient(session), max_requests=5)
         self.assertTrue(result.complete)
         self.assertEqual([row.id for row in result.messages], ["_801_1"])
         self.assertEqual(
-            session.requests[2],
+            session.requests[3],
             (
                 summary_path,
                 {
@@ -159,3 +159,41 @@ class MessageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             session.requests[-1][0], f"/learn/api/v1/courses/{COURSE}/conversations"
         )
+
+    async def test_messages_of_closed_courses_are_reported_once_and_not_requested(self):
+        summary = "/learn/api/v1/messages/summary"
+        requested = []
+        get = self.session.get
+
+        async def record(path, *args, **kwargs):
+            requested.append(path)
+            return await get(path, *args, **kwargs)
+
+        rows = {"results": [{"courseId": COURSE}, {"courseId": "_101_1"}]}
+        with (
+            patch.dict(RESPONSES, {summary: rows}),
+            patch.object(self.session, "get", side_effect=record),
+        ):
+            result = await messages.list_messages(self.client)
+        self.assertEqual([row.id for row in result.messages], ["_801_1"])
+        self.assertFalse(result.complete)
+        self.assertEqual(len(result.issues), 1)
+        self.assertIn("closed to you", result.issues[0].message)
+        self.assertNotIn("/learn/api/v1/courses/_101_1/conversations", requested)
+
+    async def test_a_message_to_everyone_lists_only_the_people_with_a_name(self):
+        path = f"/learn/api/v1/courses/{COURSE}/conversations/_800_1"
+        conversation = deepcopy(RESPONSES[path])
+        conversation["includesAllMembers"] = True
+        conversation["participantIds"] += [f"_{n}_1" for n in range(2000, 2050)]
+        conversation["participantsNotInACategory"] = [
+            {"id": "_2000_1", "givenName": "Alex", "familyName": "Example"}
+        ]
+        scope = {"course_id": COURSE, "conversation_id": "_800_1"}
+        before = await messages.read_message(self.client, "_801_1", **scope)
+        self.assertEqual(before.recipient_count, len(before.recipients))
+        with patch.dict(RESPONSES, {path: conversation}):
+            result = await messages.read_message(self.client, "_801_1", **scope)
+        self.assertTrue(result.includes_all_course_members)
+        self.assertEqual([p.name for p in result.recipients], ["Alex Example"])
+        self.assertEqual(result.recipient_count, before.recipient_count + 50)

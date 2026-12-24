@@ -16,11 +16,12 @@ from all_abt_ntu.services.outlook.models import (
     OutlookEvent,
 )
 
+from ..common import printable
 from ..execution import application_scope, execute as call_operation, run
 from ..helpers import read_json_file
 from ..session import session_scope
 from ..services import invoke
-from ..renderers.common import table
+from ..renderers import outlook as views
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -108,46 +109,6 @@ async def sign_in_terminal(session, *, remember=False):
     return status
 
 
-def _inbox_table(console, data):
-    rows = [
-        {
-            **message,
-            "visible_summary": "\n".join(message["display_lines"])
-            or message["accessible_label"],
-        }
-        for message in data["messages"]
-    ]
-    total = data["total_in_view"]
-    count = f"{len(rows)} of {total} rows" if total is not None else f"{len(rows)} rows"
-    coverage = "complete" if data["complete"] else "partial"
-    unread = data["inbox_unread_count"]
-    if unread is not None:
-        coverage += f", {unread} unread in Inbox"
-    view = data["view"]
-    if data.get("filter", "all") != "all":
-        view += f", {data['filter']} only"
-    if data.get("next_cursor"):
-        console.print(
-            f"More rows follow. Continue with --cursor '{data['next_cursor']}'"
-        )
-    table(
-        console,
-        f"Outlook mail ({view}, {count}, {coverage})",
-        rows,
-        (
-            "message_id",
-            "sender",
-            "recipients",
-            "subject",
-            "received",
-            "unread",
-            "pinned",
-            "preview",
-            "visible_summary",
-        ),
-    )
-
-
 @app.command("inbox")
 def inbox(
     limit: ListLimit = 10,
@@ -169,7 +130,7 @@ def inbox(
         "list_inbox",
         _listing(arguments, cursor),
         json_output,
-        presenter=_inbox_table,
+        presenter=views.messages,
     )
 
 
@@ -241,7 +202,7 @@ def _call(
 @app.command("folders")
 def folders(json_output: Annotated[bool, typer.Option("--json", "-j")] = False):
     """List the available Outlook folders."""
-    _call("list_folders", {}, json_output)
+    _call("list_folders", {}, json_output, presenter=views.folders)
 
 
 @app.command("messages")
@@ -263,7 +224,7 @@ def messages(
         "list_messages",
         _listing(arguments, cursor),
         json_output,
-        presenter=_inbox_table,
+        presenter=views.messages,
     )
 
 
@@ -289,7 +250,7 @@ def search(
         "search_messages",
         _listing(arguments, cursor),
         json_output,
-        presenter=_inbox_table,
+        presenter=views.messages,
     )
 
 
@@ -325,9 +286,10 @@ def read_message(
             {**arguments, "mark_read": True},
             json_output,
             side_effect=True,
+            presenter=views.conversation,
         )
     else:
-        _call("read_message", arguments, json_output)
+        _call("read_message", arguments, json_output, presenter=views.conversation)
 
 
 @app.command("workspace")
@@ -346,6 +308,7 @@ def workspace(
             "controls_limit": controls_limit,
         },
         json_output,
+        presenter=views.workspace,
     )
 
 
@@ -569,7 +532,7 @@ def compose(
             raise typer.BadParameter("Enter valid recipient email addresses.") from None
         subject = typer.prompt("Subject", default="", show_default=False, err=True)
         body = _prompt_body() if body_file is None else _read_body(body_file)
-        preview = Console(stderr=True, markup=False)
+        preview = Console(stderr=True, markup=False, emoji=False)
         preview.print("Review Outlook message")
         preview.print("To", ", ".join(recipients))
         preview.print("Subject", subject)
@@ -586,7 +549,7 @@ def compose(
 def _register_area(area: Area):
     @app.command(area.value)
     def open_area(json_output: Annotated[bool, typer.Option("--json", "-j")] = False):
-        _call("workspace", {"area": area.value}, json_output)
+        _call("workspace", {"area": area.value}, json_output, presenter=views.workspace)
 
 
 _register_area(Area.SETTINGS)
@@ -598,13 +561,13 @@ def calendar(
     json_output: Annotated[bool, typer.Option("--json", "-j")] = False,
 ):
     if ctx.invoked_subcommand is None:
-        _call("calendar_view", {}, json_output)
+        _call("calendar_view", {}, json_output, presenter=views.workspace)
 
 
 @calendar_app.command("list")
 def calendar_list(json_output: JsonOutput = False):
     """List visible events and controls in the current calendar view."""
-    _call("calendar_view", {}, json_output)
+    _call("calendar_view", {}, json_output, presenter=views.workspace)
 
 
 @calendar_app.command("show")
@@ -617,7 +580,10 @@ def calendar_show(
 ):
     """Read the selected appointment's current times and zones."""
     _call(
-        "read_calendar_event", {"target": {"label": label, "title": title}}, json_output
+        "read_calendar_event",
+        {"target": {"label": label, "title": title}},
+        json_output,
+        presenter=views.event,
     )
 
 
@@ -686,9 +652,9 @@ def create_event(json_output: Annotated[bool, typer.Option("--json", "-j")] = Fa
 
         try:
             review = _call("prepare_event", {"event": event}, False, show_result=False)
-            preview = Console(stderr=True, markup=False)
+            preview = Console(stderr=True, markup=False, emoji=False)
             preview.print("Review Outlook calendar event")
-            preview.print("Title", review.event.title)
+            preview.print("Title", printable(review.event.title))
             preview.print(
                 "Starts",
                 review.event.start.strftime("%Y-%m-%d %H:%M"),
@@ -710,13 +676,18 @@ def create_event(json_output: Annotated[bool, typer.Option("--json", "-j")] = Fa
 @people_app.callback()
 def people_workspace(ctx: typer.Context, json_output: JsonOutput = False):
     if ctx.invoked_subcommand is None:
-        _call("workspace", {"area": Area.PEOPLE.value}, json_output)
+        _call(
+            "workspace",
+            {"area": Area.PEOPLE.value},
+            json_output,
+            presenter=views.workspace,
+        )
 
 
 @people_app.command("list")
 def contacts_list(json_output: JsonOutput = False):
     """List visible personal contacts."""
-    _call("list_contacts", {}, json_output)
+    _call("list_contacts", {}, json_output, presenter=views.contacts)
 
 
 def _contact_fields(first_name: str, last_name: str | None, email: str | None) -> dict:
@@ -773,7 +744,12 @@ def contact_delete(target: str, json_output: JsonOutput = False):
 @tasks_app.callback()
 def tasks_workspace(ctx: typer.Context, json_output: JsonOutput = False):
     if ctx.invoked_subcommand is None:
-        _call("workspace", {"area": Area.TASKS.value}, json_output)
+        _call(
+            "workspace",
+            {"area": Area.TASKS.value},
+            json_output,
+            presenter=views.workspace,
+        )
 
 
 TaskList = Annotated[
@@ -784,7 +760,9 @@ TaskList = Annotated[
 @tasks_app.command("list")
 def tasks_list(list_name: TaskList = None, json_output: JsonOutput = False):
     """Show a To Do list and its visible task controls."""
-    _call("list_tasks", {"list_name": list_name}, json_output)
+    _call(
+        "list_tasks", {"list_name": list_name}, json_output, presenter=views.workspace
+    )
 
 
 @tasks_app.command("add")
@@ -861,7 +839,13 @@ def interact(
         raise typer.BadParameter(
             "The file must contain one valid Outlook action."
         ) from None
-    _call("workspace_action", {"action": action}, json_output, side_effect=True)
+    _call(
+        "workspace_action",
+        {"action": action},
+        json_output,
+        side_effect=True,
+        presenter=views.workspace,
+    )
 
 
 @app.command("shell")

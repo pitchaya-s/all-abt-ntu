@@ -67,5 +67,6 @@ class ConcurrentWorkflowTests(unittest.IsolatedAsyncioTestCase):
             max_requests=40,
         )
         self.assertTrue(result.complete)
-        self.assertEqual(result.requests_used, 33)
+        # The calendar, one user lookup, and three reads for each course.
+        self.assertEqual(result.requests_used, 26)
         self.assertEqual(client.maximum_active, 4)

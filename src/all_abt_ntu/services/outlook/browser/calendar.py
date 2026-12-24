@@ -172,11 +172,16 @@ async def _open_existing_event(page: Page, target: OutlookEventTarget) -> Locato
 
 
 async def read_event(page: Page, target: OutlookEventTarget) -> OutlookEventPreview:
+    from playwright.async_api import Error as BrowserError
+
     editor = await _open_existing_event(page, target)
-    await _show_datetime_fields(editor)
-    preview = await _readback(editor)
-    await editor.press("Escape")
-    return preview
+    try:
+        await _show_datetime_fields(editor)
+        return await _readback(editor)
+    finally:
+        # An editor left open would block every later calendar operation.
+        with suppress(BrowserError):
+            await editor.press("Escape", timeout=3000)
 
 
 async def update_event(

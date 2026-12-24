@@ -15,7 +15,7 @@ Use a match's paper ID to save its original PDF or extract text from an unprotec
 ## Service notes
 
 
-Catalogue discovery and library facility information in the shared `all-abt-ntu-mcp` server. Public tools need no credentials or API key. Detailed facility schedules use the [shared credential store](../../architecture/credentials.md#credential-storage), also used by STARS and NTULearn, and the optional Chromium installation. See the [getting started guide](../../getting-started.md) for installation and client configuration.
+Catalogue discovery and library facility information in the shared `all-abt-ntu-mcp` server. Public tools need no credentials or API key. Detailed facility schedules use the same [Microsoft sign-in](../../cli/auth.md#remember-microsoft-sign-in) as exam papers and the optional Chromium installation. See the [getting started guide](../../getting-started.md) for installation and client configuration.
 
 `mcp.py` defines public operations. `personal_tools.py` registers the authenticated facility schedule and exam paper operations in the local personal profile. `facilities/` contains the LibFacilities integration. `exam_papers.py` reads the exam paper library through the shared Microsoft SharePoint transport.
 
@@ -61,4 +61,4 @@ Live tests print statuses and counts only; they do not save credentials, booking
 
 ### Limitation
 
-These deployment-specific endpoints and HTML structures may change. OneSearch access covers catalogue discovery and published holdings. Catalogue and facility statuses are snapshots and may be incomplete or inconsistent. The facility schedule uses the site's own NTU sign-in flow and stops when it requests interactive verification.
+These deployment-specific endpoints and HTML structures may change. OneSearch access covers catalogue discovery and published holdings. Catalogue and facility statuses are snapshots and may be incomplete or inconsistent. The facility schedule needs a saved Microsoft sign-in and asks you to renew it when it expires.

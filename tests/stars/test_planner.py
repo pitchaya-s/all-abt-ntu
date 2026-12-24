@@ -186,6 +186,70 @@ class PlannerParserTests(unittest.TestCase):
         self.assertEqual((result["academic_year"], result["semester"]), (2026, 2))
         self.assertEqual(result["registered_courses_status"], "parsed")
 
+    def test_every_class_of_a_registered_course_is_listed_with_its_course(self):
+        columns = (
+            "",
+            "Course",
+            "Title",
+            "AU",
+            "Index Number",
+            "Status",
+            "Class Type",
+            "Group",
+            "Day",
+            "Time",
+            "Venue",
+            "Remark",
+            "Exam",
+        )
+        rows = (
+            ("ZZ0001", "Example", "3", "10001", "Registered")
+            + ("Tut", "T1", "Wed", "1030to1220", "ONLINE", "Teaching Wk10", "None"),
+            ("",) * 5
+            + ("Tut", "T1", "Wed", "1030to1220", "ROOM 1", "Teaching Wk1-3", ""),
+            ("ZZ0002", "Another", "4", "10002", "Registered")
+            + ("Lec/Stu", "LE", "Fri", "TBA", "", "By arrangement", "None"),
+            ("ZZ0003", "Self-paced", "1", "10003", "Registered")
+            + ("", "", "", "", "", "Online Course", "None"),
+            ("",) * 5 + ("", "", "", "", "", "Legend>", ""),
+        )
+        cells = lambda tag, row: "".join(f"<{tag}>{cell}</{tag}>" for cell in row)
+        result = parse_stars_planner_page(
+            "<title>STARS Planner</title><h2>Courses Registered</h2>"
+            f"<table><tr>{cells('th', columns)}</tr>"
+            + "".join(f"<tr>{cells('td', ('', *row))}</tr>" for row in rows)
+            + "</table>"
+        )
+        self.assertEqual(
+            [
+                (s["course_code"], s["index"], s["venue"], s["teaching_weeks"])
+                for s in result["registered_sessions"]
+            ],
+            [
+                ("ZZ0001", "10001", "ONLINE", [10]),
+                ("ZZ0001", "10001", "ROOM 1", [1, 2, 3]),
+                ("ZZ0002", "10002", "", None),
+            ],
+        )
+        first, _, unknown = result["registered_sessions"]
+        self.assertEqual(
+            (first["day"], first["start_time"], first["end_time"]),
+            ("WED", "10:30", "12:20"),
+        )
+        self.assertEqual((unknown["start_time"], unknown["raw_time"]), (None, "TBA"))
+        # A course's record no longer states the first of its classes as if it were all.
+        self.assertEqual(
+            [
+                (c["course_code"], c["Index Number"], c.get("Remark"))
+                for c in result["registered_courses"]
+            ],
+            [
+                ("ZZ0001", "10001", None),
+                ("ZZ0002", "10002", None),
+                ("ZZ0003", "10003", "Online Course"),  # It has no class to list.
+            ],
+        )
+
     def test_landing_page_and_malformed_calendar_are_not_successful_empty_results(self):
         with self.assertRaises(NTUPageError):
             parse_stars_planner_page("<title>STARS Planner</title><p>Timetable</p>")

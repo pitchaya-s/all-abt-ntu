@@ -11,6 +11,7 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 from .errors import OperationError
+from .modules import run_module
 
 
 class DocumentError(OperationError):
@@ -48,6 +49,125 @@ class _NoDTD(ElementTree.TreeBuilder):
         raise ValueError("Office document contains unsupported XML declarations.")
 
 
+def _name(node):
+    return node.tag.rsplit("}", 1)[-1]
+
+
+def _paragraphs(node, parts):
+    """Collect text in reading order, one line for each paragraph."""
+    name = _name(node)
+    if name == "t":
+        parts.append(node.text or "")
+    elif name == "tab":
+        parts.append("\t")
+    elif name in {"br", "cr"}:
+        parts.append("\n")
+    elif name not in {"pPr", "Fallback"}:
+        # pPr holds tab stops, and Fallback repeats a drawing's text for old readers.
+        if name == "p":
+            _end_line(parts)
+        for child in node:
+            _paragraphs(child, parts)
+        if name == "p":
+            _end_line(parts)
+
+
+def _end_line(parts):
+    if parts and not parts[-1].endswith("\n"):
+        parts.append("\n")
+
+
+def _cell_text(cell, shared):
+    value = "".join(
+        "".join(child.itertext()) for child in cell if _name(child) in {"v", "is"}
+    )
+    if cell.get("t") == "s" and value:
+        index = int(value)
+        if not 0 <= index < len(shared):
+            raise ValueError("Invalid spreadsheet string index.")
+        return shared[index]
+    if not value:
+        # A workbook saved without calculating it has formulas and no results.
+        formula = next((child.text for child in cell if _name(child) == "f"), None)
+        return "=" + formula if formula else ""
+    return value
+
+
+def _row_text(row, shared):
+    """Join a row's cells with tabs, leaving a gap for each cell the file omits."""
+    cells: list[str] = []
+    for cell in row:
+        value = _cell_text(cell, shared)
+        if not value:
+            continue
+        reference = re.fullmatch(r"([A-Z]{1,3})[0-9]+", cell.get("r") or "")
+        if reference:
+            column = 0
+            for letter in reference[1]:
+                column = column * 26 + ord(letter) - ord("A") + 1
+            cells.extend([""] * (column - 1 - len(cells)))
+        cells.append(value)
+    return "\t".join(cells)
+
+
+def _office_text(path, max_chars):
+    with ZipFile(path) as archive:
+        entries = archive.infolist()
+        if (
+            len(entries) > 10000
+            or sum(entry.file_size for entry in entries) > 40_000_000
+        ):
+            raise ValueError("Office document exceeds the extraction limit.")
+
+        def order(entry):
+            return [
+                int(part) if part.isdigit() else part
+                for part in re.split(r"(\d+)", entry.filename)
+            ]
+
+        selected = (
+            entry
+            for entry in entries
+            if (
+                entry.filename == "word/document.xml"
+                or entry.filename.startswith(
+                    (
+                        "ppt/slides/slide",
+                        "ppt/notesSlides/notesSlide",
+                        "xl/sharedStrings",
+                        "xl/worksheets/sheet",
+                    )
+                )
+                and entry.filename.endswith(".xml")
+            )
+        )
+        shared = []
+        parts: list[str] = []
+        size = 0
+        for entry in sorted(selected, key=order):
+            root = ElementTree.fromstring(
+                archive.read(entry), parser=ElementTree.XMLParser(target=_NoDTD())
+            )
+            if entry.filename.startswith("xl/sharedStrings"):
+                shared = ["".join(node.itertext()) for node in root]
+                continue
+            if entry.filename.startswith("xl/worksheets/"):
+                for row in (node for node in root.iter() if _name(node) == "row"):
+                    line = _row_text(row, shared)
+                    if line:
+                        parts.extend((line, "\n"))
+                        size += len(line) + 1
+                    # Gaps between cells can make a sheet's text far longer than its file.
+                    if size > max_chars + 1:
+                        break
+            else:
+                _paragraphs(root, parts)
+                _end_line(parts)
+            if size > max_chars + 1:
+                break
+        return "".join(parts).removesuffix("\n")
+
+
 def _extract(path, max_chars, max_pages):
     extension = path.suffix.lower()
     pages_read = total_pages = None
@@ -75,69 +195,7 @@ def _extract(path, max_chars, max_pages):
         value = "\n".join(parts)
         truncated = pages_read < total_pages
     elif extension in {".docx", ".pptx", ".xlsx"}:
-        with ZipFile(path) as archive:
-            entries = archive.infolist()
-            if (
-                len(entries) > 10000
-                or sum(entry.file_size for entry in entries) > 40_000_000
-            ):
-                raise ValueError("Office document exceeds the extraction limit.")
-
-            def order(entry):
-                return [
-                    int(part) if part.isdigit() else part
-                    for part in re.split(r"(\d+)", entry.filename)
-                ]
-
-            selected = (
-                entry
-                for entry in entries
-                if (
-                    entry.filename == "word/document.xml"
-                    or entry.filename.startswith(
-                        (
-                            "ppt/slides/slide",
-                            "ppt/notesSlides/notesSlide",
-                            "xl/sharedStrings",
-                            "xl/worksheets/sheet",
-                        )
-                    )
-                    and entry.filename.endswith(".xml")
-                )
-            )
-            shared = []
-            parts = []
-            for entry in sorted(selected, key=order):
-                raw = archive.read(entry)
-                root = ElementTree.fromstring(
-                    raw, parser=ElementTree.XMLParser(target=_NoDTD())
-                )
-                if entry.filename.startswith("xl/sharedStrings"):
-                    shared = ["".join(node.itertext()) for node in root]
-                    continue
-                if entry.filename.startswith("xl/worksheets/"):
-                    for row in root.iter(
-                        "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}row"
-                    ):
-                        cells = []
-                        for cell in row:
-                            value = "".join(cell.itertext())
-                            if cell.get("t") == "s":
-                                index = int(value)
-                                if not 0 <= index < len(shared):
-                                    raise ValueError(
-                                        "Invalid spreadsheet string index."
-                                    )
-                                value = shared[index]
-                            cells.append(value)
-                        parts.append("\t".join(cells))
-                else:
-                    parts.extend(
-                        node.text or ""
-                        for node in root.iter()
-                        if node.tag.rsplit("}", 1)[-1] == "t"
-                    )
-            value = "\n".join(parts)
+        value = _office_text(path, max_chars)
     else:
         raw = path.read_bytes()
         if b"\0" in raw and not raw.startswith((b"\xff\xfe", b"\xfe\xff")):
@@ -170,15 +228,11 @@ def extract(path, max_chars=20000, max_pages=20):
             "Reading PDFs needs the personal extra. Install 'all-abt-ntu[cli,personal]', or 'all-abt-ntu[mcp,personal]' for the MCP server, or download the file instead."
         )
     try:
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "all_abt_ntu.shared.documents",
-                str(path),
-                str(max_chars),
-                str(max_pages),
-            ],
+        result = run_module(
+            "all_abt_ntu.shared.documents",
+            str(path),
+            str(max_chars),
+            str(max_pages),
             capture_output=True,
             timeout=30,
         )
@@ -209,7 +263,9 @@ if __name__ == "__main__":
         import resource
 
         resource.setrlimit(resource.RLIMIT_AS, (512_000_000, 512_000_000))
-    except ImportError:
+    except (ImportError, OSError, ValueError):
+        # Windows has no such limit, and a system can refuse this one. The time
+        # limit still applies.
         pass
     try:
         print(

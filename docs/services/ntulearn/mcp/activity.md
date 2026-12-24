@@ -151,7 +151,7 @@ Digest of recent announcements, upcoming calendar items and your gradebook acros
 | `until` | `string` or `null` | No | default: `null`; format: `date-time` |
 | `course_ids` | array of `string` or `null` | No | default: `null`; minimum items: `1`; maximum items: `100` |
 | `max_items` | `integer` | No | minimum: `1`; maximum: `500`; default: `200` |
-| `max_requests` | `integer` | No | minimum: `1`; maximum: `200`; default: `100` |
+| `max_requests` | `integer` | No | minimum: `1`; maximum: `200`; default: `200` |
 | `refresh` | `boolean` | No | default: `false` |
 
 **Output**

@@ -63,7 +63,7 @@ The headless browser stops at the first interactive verification prompt and repo
 
 ### Remember Microsoft sign-in
 
-Run `ntu auth microsoft login` to sign in through Outlook and save browser sign-in in the shared local Microsoft profile. `ntu auth microsoft status` reports whether a profile was saved. `ntu auth microsoft logout` removes the saved profile, including one left by an earlier account, and works without saved credentials. See the [Outlook guide](../services/outlook/index.md#reusable-microsoft-sign-in) for profile reuse and browser ownership.
+Run `ntu auth microsoft login` to sign in through Outlook and save browser sign-in in the shared local Microsoft profile. `ntu auth microsoft status` reports whether a profile was saved. `ntu auth microsoft logout` removes the saved profile, including one left by an earlier account, and works without saved credentials. Outlook, the Student Intranet, InPlace, One Stop, Library exam papers and Library facility schedules all use this sign-in. See the [Outlook guide](../services/outlook/index.md#reusable-microsoft-sign-in) for profile reuse and browser ownership.
 
 If the saved sign-in expires, a command such as `ntu outlook inbox` starts renewal and prompts for Authenticator approval in your terminal. After you approve, the command continues. Over MCP, `microsoft_auth_start` returns the same prompt and number for the AI client to show you. [Microsoft sign-in tools](../mcp/tools.md#microsoft-sign-in)
 

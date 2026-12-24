@@ -73,7 +73,7 @@ async def whats_new(
     until: datetime | None = None,
     course_ids: CourseIDs | None = None,
     max_items: Annotated[int, Field(ge=1, le=500, strict=True)] = 200,
-    max_requests: RequestBudget = 100,
+    max_requests: RequestBudget = 200,
     refresh: bool = False,
 ) -> Digest:
     "Digest of recent announcements, upcoming calendar items and your gradebook across courses. Defaults to announcements from the last 7 days and events in the next 14 days. NTU often omits grade-change timestamps: those grades are labeled snapshots with changed_since=null. No persistent last-seen tracker. Check issues for partial coverage."
@@ -103,6 +103,9 @@ async def whats_new(
             None,
             refresh,
         )
+
+        # Only the first gradebook also has to look up whose grades to read.
+        own_id_lookup = iter((1,))
 
         async def collect_course(course):
             course_announcements, course_grades = [], []
@@ -141,7 +144,7 @@ async def whats_new(
                         offset=offset,
                         grades_offset=grades_offset,
                         refresh=refresh,
-                        cost=3,
+                        cost=2 + next(own_id_lookup, 0),
                     )
                     columns.update((column.id, column) for column in gradebook.columns)
                     entries.update(

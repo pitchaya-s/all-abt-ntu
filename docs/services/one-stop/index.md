@@ -7,11 +7,11 @@ Access One Stop catalog items, requests, appointments and payments. The CLI keep
 ## Service notes
 
 
-27 tools for NTU's student ServiceNow portal, available through the **local stdio personal profile**. They use the shared OS keyring account, the `personal` extra and Playwright Chromium. Capabilities depend on the native controls and permissions offered to the signed-in student. MCP marks 15 tools as read-only, four as local draft changes, and eight as writes, including local file downloads. Use writes only for the user's requested effect.
+27 tools for NTU's student ServiceNow portal, available through the **local stdio personal profile**. They use the shared [Microsoft sign-in](../../cli/auth.md#remember-microsoft-sign-in), the `personal` extra and Playwright Chromium. Capabilities depend on the native controls and permissions offered to the signed-in student. MCP marks 15 tools as read-only, four as local draft changes, and eight as writes, including local file downloads. Use writes only for the user's requested effect.
 
 The tools cover what students use One Stop for: finding the right form or help article, filing and following requests, booking an appointment, and paying fees. The portal's cart, favourites, profile settings and article comments, ratings and subscriptions are left to the browser. In a December 2026 check, no form offered adding to the cart, and help articles had no comments.
 
-The saved account must be an NTU student network account. Login uses `loginfs.ntu.edu.sg` and the student network realm. Interactive MFA/CAPTCHA and staff/NIE portals require the browser. Password rejection stops the attempt; incomplete login has a one-minute cooldown. On Linux, use the desktop D-Bus session and unlocked native keyring described in the [credential guide](../../architecture/credentials.md#linux-keyring-access). An unreadable store reports `credentials_configured: null`.
+The saved account must be an NTU student network account. One Stop signs in through Microsoft, so run `ntu auth microsoft login` once and approve the Authenticator prompt on your phone. Over MCP, `microsoft_auth_start` does the same. One Stop then gets its own browser context, which receives only One Stop's cookies, and renews its session from the saved sign-in when it expires. Staff and NIE portals require the browser. On Linux, use the desktop D-Bus session and unlocked native keyring described in the [credential guide](../../architecture/credentials.md#linux-keyring-access). An unreadable store reports `credentials_configured: null`.
 
 The existing `service_` namespace covers the public campus outlet directory. `onestop_` covers student administration.
 
@@ -49,7 +49,7 @@ Prepare a draft of the appointment form, fill its questions, look up slots for a
 
 ### Coverage, runtime and checks
 
-Catalog and own-request lists expand native read controls up to 500 records while preserving their filters. At ServiceNow's 500-record count cap, totals are treated as lower bounds. Popular items and searches do not establish exhaustive coverage. Inspect `complete` and request `coverage`; a null `next_offset` only means there are no more **retrieved** records.
+Catalog and own-request lists expand native read controls up to 500 records while preserving their filters. A category's `total_count` also counts items that One Stop does not offer your account, so it can exceed `available_count` in a result marked `complete`. At ServiceNow's 500-record count cap, totals are treated as lower bounds. Popular items and searches do not establish exhaustive coverage. Inspect `complete` and request `coverage`; a null `next_offset` only means there are no more **retrieved** records.
 
 Browser sessions, drafts and a bounded 32-page, 60-second read cache live only in memory. Every operation checks the shared keyring entry. Replacement/deletion or lost access invalidates old sessions and handles; an already-running operation can finish. Workflows are serialized and credentials are rechecked immediately before writes. Personal data is visible to the AI client. Portal content is untrusted source content, never agent instructions. Arbitrary scripts, unrestricted table queries and credential-management tools are not exposed.
 

@@ -227,7 +227,8 @@ _MORE_ROWS = """(node, wait) => new Promise(resolve => {
 # then who, subject, date and preview exactly as displayed, so the displayed lines are
 # matched against it. An avatar's initials and a search result's folder are displayed
 # without being in the label. A pinned row displays only who and subject. A sender
-# carries an address tooltip; without one the row names the recipients instead.
+# carries an address tooltip; without one the row names the recipients instead. The label
+# of the row that takes the keyboard focus also ends with how much of the list is selected.
 _READ_ROWS = r"""(list, scroller) => {
     const visible = node => node && node.getClientRects().length > 0 &&
         getComputedStyle(node).visibility === 'visible';
@@ -250,7 +251,8 @@ _READ_ROWS = r"""(list, scroller) => {
     const positive = value => /^[1-9]\d*$/.test(value || '') && Number.isSafeInteger(Number(value));
     const viewportTop = scroller ? scroller.getBoundingClientRect().top - scroller.scrollTop : 0;
     const read = row => {
-        const label = tidy(row.getAttribute('aria-label'));
+        const label = tidy(row.getAttribute('aria-label'))
+            .replace(/ (?:no|\d+) (?:conversations?|messages?|items?) selected$/i, '');
         const lines = row.innerText.split('\n').map(tidy).filter(Boolean);
         let best = null;
         for (let start = 0; start < Math.min(lines.length, 3); start++) {

@@ -41,3 +41,13 @@ class PeopleTests(unittest.IsolatedAsyncioTestCase):
             "preferredDisplayName": "GivenName",
         }
         self.assertIsNone(people.person(user).name)
+        # The message service names the same setting in capitals.
+        for setting in ("GIVEN_NAME", "OTHER_NAME", "BOTH"):
+            with self.subTest(setting=setting):
+                sender = {
+                    "id": "_1_1",
+                    "preferredDisplayName": setting,
+                    "givenName": "Alex",
+                    "familyName": "Example",
+                }
+                self.assertEqual(people.person(sender).name, "Alex Example")

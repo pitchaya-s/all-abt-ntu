@@ -40,6 +40,10 @@ async def _open_list(page: Page, list_name: str | None) -> None:
             await target.click(timeout=8000)
             if not await wait_visible(opened, timeout=8000):
                 raise OutlookError("Outlook did not open the requested task list.")
+            # The list opens before its tasks are drawn.
+            label = await target.get_attribute("aria-label") or ""
+            if re.search(r", [1-9]\d* tasks?\b", label):
+                await wait_visible(page.get_by_role("row"), timeout=5000)
     require_area(page, "tasks")
 
 

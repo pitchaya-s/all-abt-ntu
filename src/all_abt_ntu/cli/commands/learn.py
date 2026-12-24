@@ -668,9 +668,9 @@ def cmd_digest(
     max_requests: Annotated[
         int,
         typer.Option(
-            help="Maximum number of upstream requests the operation may make. Default: 100."
+            help="Maximum number of upstream requests the operation may make. Default: 200."
         ),
-    ] = 100,
+    ] = 200,
     refresh: bool = typer.Option(
         False, "--refresh", "-r", help="Fetch fresh data instead of cached results."
     ),

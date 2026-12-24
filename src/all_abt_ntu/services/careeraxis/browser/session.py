@@ -29,6 +29,8 @@ from .snapshots import (
 
 BASE = "https://careeraxis.ntu.edu.sg"
 SEARCH_PATH = "/students/jobs/search"
+# CareerAxis sends every page here when its periodic confirmation is due.
+_CONSENT_PATH = "/students/settings/communication"
 _ALLOWED_HOSTS = {"careeraxis.ntu.edu.sg", "loginfs.ntu.edu.sg"}
 _CHALLENGE = re.compile(
     r"captcha|approve (?:the )?sign.in|verify your identity|verification code|authenticator|multi.factor",
@@ -222,6 +224,14 @@ class CareerAxisSession(PinnedBrowser):
                 shell_deadline = time.monotonic() + 15
                 while time.monotonic() < shell_deadline:
                     if page.locator('a[href="/students/logout"]').count():
+                        if (
+                            parsed.path.lower() == _CONSENT_PATH
+                            and urlsplit(path).path.lower() != _CONSENT_PATH
+                        ):
+                            raise CareerAxisError(
+                                "CareerAxis is asking you to confirm your communication settings and shows nothing else until you do. "
+                                f"Open {BASE}{_CONSENT_PATH} in your browser, review the settings and click Confirm, then try again."
+                            )
                         self._verified = True
                         self._last_verified = datetime.now(timezone.utc)
                         return

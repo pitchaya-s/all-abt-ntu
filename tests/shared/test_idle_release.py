@@ -13,6 +13,7 @@ from all_abt_ntu.services.outlook.browser.session import OutlookSession
 from all_abt_ntu.shared.microsoft.login import MicrosoftAuthStatus
 from all_abt_ntu.shared.browser import IdleRelease, idle_seconds
 from all_abt_ntu.shared.settings import SettingsError
+from tests.shared.microsoft.fake_session import FakeMicrosoftSession
 
 
 class IdleReleaseTests(unittest.TestCase):
@@ -68,7 +69,7 @@ class IdleReleaseTests(unittest.TestCase):
 class SessionIdleTests(unittest.IsolatedAsyncioTestCase):
     def session(self, kind, seconds):
         """A session with a running worker and a short idle period."""
-        session = kind()
+        session = kind(FakeMicrosoftSession())
         self.addCleanup(session.close)
         session._idle.cancel()
         session._idle = IdleRelease(session._release_idle, seconds=seconds)
@@ -112,7 +113,7 @@ class SessionIdleTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(session._context, context)
 
     def test_closing_before_any_call_starts_no_worker(self):
-        session = FacilitySession()
+        session = FacilitySession(FakeMicrosoftSession())
         session.close()
         self.assertIsNone(session._executor)
         with self.assertRaisesRegex(Exception, "closed"):

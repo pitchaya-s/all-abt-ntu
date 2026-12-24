@@ -74,7 +74,7 @@ One Stop and Outlook uploads read only regular files placed directly inside that
 
 ## Browser sessions
 
-Each local MCP server starts one Chromium instance on the first browser request. STARS Planner, CareerAxis, Library facilities and One Stop each get a private browser context with separate cookies and site storage. Outlook, the Student Intranet, InPlace and Library exam papers share the Microsoft sign-in. NTULearn opens temporary contexts for sign-in and video playback when needed.
+Each local MCP server starts one Chromium instance on the first browser request. STARS Planner, CareerAxis, Library facilities and One Stop each get a private browser context with separate cookies and site storage. Outlook, the Student Intranet, InPlace and Library exam papers share the Microsoft sign-in. Library facilities and One Stop take only their own site's cookies from it. NTULearn opens temporary contexts for sign-in and video playback when needed.
 
 After 15 minutes of inactivity, a service releases its context or closes its Microsoft pages. Chromium exits when the last service releases it. An unexpired One Stop draft or open Outlook editor keeps its session alive. Outlook also stays open if the sign-in is temporary, so you don't have to approve it again. Change the idle timeout with `ntu config set browser.idle_seconds 300` (60 to 86400 seconds).
 

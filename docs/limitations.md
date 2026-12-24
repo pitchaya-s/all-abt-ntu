@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | [STARS](services/stars/cli/personal.md#cmd-stars-planner-save) | Read and save plans. **Saving replaces the entire selected plan.** Include every course you want to keep. | Register or drop courses in STARS. |
 | [NTULearn](services/ntulearn/index.md) | Read course content, grades and messages, and download supported files. | Submit coursework, send messages or edit course content in NTULearn. |
-| [Library](services/library/index.md) | Look up holdings and facility schedules. The facility sign-in stops if it encounters MFA. | Borrow items or book facilities through the Library. |
+| [Library](services/library/index.md) | Look up holdings and facility schedules. Facility schedules need a saved [Microsoft sign-in](cli/auth.md#remember-microsoft-sign-in). | Borrow items or book facilities through the Library. |
 | [One Stop](services/one-stop/index.md) | Book appointments and open payment links. | Cancel or reschedule appointments in One Stop and complete payments in the payment gateway. |
 
 ## Search and file limits
@@ -21,6 +21,10 @@
 ### NTULearn lecture launch URLs
 
 The CLI can recognize a lecture link and extract its course and content IDs even when it can't download the video. The [video downloader](services/ntulearn/cli/files.md#cmd-learn-videos-download) looks for supported Kaltura players and wrappers in the content record. If the lecture requires launching another learning tool, open the link in NTULearn.
+
+### CareerAxis communication settings
+
+CareerAxis can ask you to confirm your communication settings and hold back opportunities, events and resources until you do. We don't answer for you because the page records your consent choices. Open [your CareerAxis settings](https://careeraxis.ntu.edu.sg/students/settings/communication), review them and click **Confirm**, then try again.
 
 ### Windows attachment uploads
 

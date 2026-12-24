@@ -147,6 +147,6 @@ Replace the uppercase placeholders with values returned by the relevant listing 
 
 #### Result
 
-The result may include: `retrieved_at`, `from_cache`, `cache_age_seconds`, `complete`, `requests_used`, `issues`, `message`, `body`, `recipients`, `recipient_categories`, `includes_all_course_members`, `excluded_participant_ids`, `recipients_scope`.
+The result may include: `retrieved_at`, `from_cache`, `cache_age_seconds`, `complete`, `requests_used`, `issues`, `message`, `body`, `recipients`, `recipient_count`, `recipient_categories`, `includes_all_course_members`, `excluded_participant_ids`, `recipients_scope`.
 
 For the corresponding MCP operation and its field types, see the [MCP schema](../mcp/people.md#ntulearn_read_message).

@@ -126,7 +126,7 @@ For the corresponding MCP operation and its field types, see the [MCP schema](..
 <a id="cmd-library-facilities-schedule"></a>
 ### `ntu library facilities schedule`
 
-Read a day's LibFacilities room/seat time grid, room description and source status classes.
+Read a day's LibFacilities room/seat time grid, room description and source status classes. Sign in once with [`ntu auth microsoft login`](../../../cli/auth.md#remember-microsoft-sign-in).
 
 #### Usage
 

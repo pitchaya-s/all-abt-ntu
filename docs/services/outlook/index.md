@@ -12,7 +12,7 @@ ntu auth microsoft status --json
 ntu auth microsoft logout
 ```
 
-`login` opens Outlook to establish and verify Microsoft sign-in in the application’s shared local Chromium profile. Complete number matching on your phone when prompted. Later CLI commands and personal MCP processes can reopen that profile. The Student Intranet, InPlace and Library exam papers reuse that sign-in in separate tabs.
+`login` opens Outlook to establish and verify Microsoft sign-in in the application’s shared local Chromium profile. Complete number matching on your phone when prompted. Later CLI commands and personal MCP processes can reopen that profile. The Student Intranet, InPlace, One Stop, Library exam papers and Library facility schedules reuse that sign-in in separate tabs.
 
 The saved profile belongs to the current NTU account revision. Only one process can own it at a time. The [shared browser](../../mcp/configuration.md#browser-sessions) can reserve an existing profile when another service starts Chromium first. Finish the command or close the server that owns it before opening it in a second process.
 

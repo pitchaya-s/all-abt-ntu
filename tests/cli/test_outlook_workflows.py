@@ -12,7 +12,8 @@ import typer
 from typer.testing import CliRunner
 
 from all_abt_ntu.cli.cli import create_app
-from all_abt_ntu.cli.commands.outlook import _inbox_table, compose, create_event
+from all_abt_ntu.cli.commands.outlook import compose, create_event
+from all_abt_ntu.cli.renderers import outlook as outlook_views
 from all_abt_ntu.services.outlook.models import OutlookEvent, OutlookEventPreview
 from all_abt_ntu.services.outlook.browser.session import OutlookError
 
@@ -189,6 +190,7 @@ class OutlookWorkflowTests(unittest.TestCase):
                         "body_limit": 30000,
                     },
                     True,
+                    presenter=outlook_views.conversation,
                 ),
             ),
             (
@@ -206,6 +208,7 @@ class OutlookWorkflowTests(unittest.TestCase):
                     },
                     True,
                     side_effect=True,
+                    presenter=outlook_views.conversation,
                 ),
             ),
             (
@@ -214,7 +217,7 @@ class OutlookWorkflowTests(unittest.TestCase):
                     "list_inbox",
                     {"limit": 25, "pinned": "include"},
                     True,
-                    presenter=_inbox_table,
+                    presenter=outlook_views.messages,
                 ),
             ),
             (
@@ -239,7 +242,7 @@ class OutlookWorkflowTests(unittest.TestCase):
                         "cursor": "12|32|conversation:fixture1234",
                     },
                     True,
-                    presenter=_inbox_table,
+                    presenter=outlook_views.messages,
                 ),
             ),
             (
@@ -254,7 +257,7 @@ class OutlookWorkflowTests(unittest.TestCase):
                         "cursor": "1||x",
                     },
                     True,
-                    presenter=_inbox_table,
+                    presenter=outlook_views.messages,
                 ),
             ),
             (
@@ -263,7 +266,7 @@ class OutlookWorkflowTests(unittest.TestCase):
                     "search_messages",
                     {"query": "isread:no", "limit": 5, "folder": "Inbox"},
                     True,
-                    presenter=_inbox_table,
+                    presenter=outlook_views.messages,
                 ),
             ),
             (
@@ -272,7 +275,7 @@ class OutlookWorkflowTests(unittest.TestCase):
                     "search_messages",
                     {"query": "isread:no", "limit": 10},
                     True,
-                    presenter=_inbox_table,
+                    presenter=outlook_views.messages,
                 ),
             ),
             (
@@ -281,6 +284,7 @@ class OutlookWorkflowTests(unittest.TestCase):
                     "read_calendar_event",
                     {"target": {"label": "Workshop at 9 AM", "title": "Workshop"}},
                     True,
+                    presenter=outlook_views.event,
                 ),
             ),
             (

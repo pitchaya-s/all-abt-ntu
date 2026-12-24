@@ -125,7 +125,8 @@ class Events(SharePoint):
                         "$select": "ID,Title,EventDate,EndDate,Location,Description,fAllDayEvent",
                         "$filter": condition,
                         "$orderby": "EventDate asc",
-                        "$top": str(limit),
+                        # One more than asked for shows that a list holds others.
+                        "$top": str(limit + 1),
                     },
                     revision=revision,
                 )

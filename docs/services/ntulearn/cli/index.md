@@ -55,7 +55,7 @@ List attachments to obtain an attachment ID. Downloads need an explicit destinat
 
 ### Announcements, calendar and grades
 
-Read activity for a course or collect information across enrolled courses. Date and time inputs without a timezone use Singapore time.
+Read activity for a course or collect information across enrolled courses. Date and time inputs without a timezone use Singapore time. Terminal views show times in Singapore time; `--json` keeps the times Blackboard states, which are usually in UTC.
 
 | Command | What it does |
 | --- | --- |

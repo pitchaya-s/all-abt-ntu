@@ -29,6 +29,8 @@ class OverviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(result.announcements), 1)
         self.assertTrue(result.announcements[0].changed_since)
         self.assertTrue(all(item.changed_since is None for item in result.grades))
+        # The calendar, one user lookup, and three reads for the course.
+        self.assertEqual(result.requests_used, 5)
         with self.assertRaises(LearnError):
             await overview.get_upcoming(self.client, NOW.replace(tzinfo=None))
         self.assertFalse(

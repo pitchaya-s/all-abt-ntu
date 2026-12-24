@@ -576,17 +576,21 @@ class ToolConfigTests(unittest.TestCase):
                 "library_search_exam_papers",
                 "library_read_exam_paper",
                 "library_download_exam_paper",
+                "library_get_facility_schedule",
             },
             enabled={"outlook_auth_start", "microsoft_auth_status"},
         )
         listing = self.call("tools", "list")
         self.assertNotIn("microsoft (", listing)
         self.assertIn(
-            "Microsoft sign-in tools are on whenever any InPlace, Student Intranet, Outlook or Library exam paper tool is on.",
+            "Microsoft sign-in tools are on whenever any InPlace, Student Intranet, One Stop @ SAC, Outlook, Library exam paper or Library facility schedule tool is on.",
             listing,
         )
         self.assertEqual(states(), dict.fromkeys(sign_in, True))
         self.call("tools", "disable", "outlook")
+        # One Stop signs in through Microsoft too.
+        self.assertEqual(states(), dict.fromkeys(sign_in, True))
+        self.call("tools", "disable", "onestop")
         self.assertEqual(states(), dict.fromkeys(sign_in, False))
         self.call("tools", "enable", "outlook_list_inbox")
         self.assertEqual(states(), dict.fromkeys(sign_in, True))
@@ -606,20 +610,24 @@ class ToolConfigTests(unittest.TestCase):
             },
         )
 
-    def test_microsoft_sign_in_follows_exam_papers_and_skips_one_search(self):
-        names = ("library_search", "library_search_exam_papers", "microsoft_auth_start")
-        self.seed("personal", {"library_search_exam_papers"})
-        with patch(
-            "all_abt_ntu.cli.tools.commands.registered_tools",
-            side_effect=catalogue(lambda profile: names),
-        ):
-            listing = self.call("tools", "list", "--all")
-            self.assertIn("[x] library_search", listing)
-            self.assertIn("[ ] microsoft_auth_start", listing)
-            self.call("tools", "enable", "library_search_exam_papers")
-            self.assertIn(
-                "[x] microsoft_auth_start", self.call("tools", "list", "--all")
-            )
+    def test_microsoft_sign_in_follows_the_library_tools_that_need_it(self):
+        for tool in ("library_search_exam_papers", "library_get_facility_schedule"):
+            names = ("library_search", tool, "microsoft_auth_start")
+            self.seed("personal", {tool})
+            with (
+                self.subTest(tool=tool),
+                patch(
+                    "all_abt_ntu.cli.tools.commands.registered_tools",
+                    side_effect=catalogue(lambda profile, names=names: names),
+                ),
+            ):
+                listing = self.call("tools", "list", "--all")
+                self.assertIn("[x] library_search", listing)
+                self.assertIn("[ ] microsoft_auth_start", listing)
+                self.call("tools", "enable", tool)
+                self.assertIn(
+                    "[x] microsoft_auth_start", self.call("tools", "list", "--all")
+                )
 
     def test_explicitly_enabling_personal_family_includes_its_actions(self):
         with patch(
@@ -723,7 +731,6 @@ class ToolConfigTests(unittest.TestCase):
     def test_chromium_install_asks_and_respects_answer(self):
         from all_abt_ntu.cli.tools.commands import ensure_chromium
         from unittest.mock import Mock
-        import sys
 
         with (
             patch(
@@ -732,21 +739,21 @@ class ToolConfigTests(unittest.TestCase):
             ),
             patch("builtins.input", side_effect=["invalid", ""]),
             patch(
-                "all_abt_ntu.cli.tools.commands.subprocess.run",
+                "all_abt_ntu.cli.tools.commands.run_module",
                 return_value=Mock(returncode=0),
             ) as install,
             redirect_stdout(StringIO()),
         ):
             ensure_chromium()
             install.assert_called_once_with(
-                [sys.executable, "-m", "playwright", "install", "chromium"], check=False
+                "playwright", "install", "chromium", check=False
             )
         with (
             patch(
                 "all_abt_ntu.cli.tools.commands.chromium_installed", return_value=False
             ),
             patch("builtins.input", return_value="n"),
-            patch("all_abt_ntu.cli.tools.commands.subprocess.run") as install,
+            patch("all_abt_ntu.cli.tools.commands.run_module") as install,
             redirect_stdout(StringIO()),
         ):
             ensure_chromium()
@@ -756,7 +763,7 @@ class ToolConfigTests(unittest.TestCase):
                 "all_abt_ntu.cli.tools.commands.chromium_installed", return_value=True
             ),
             patch("builtins.input") as prompt,
-            patch("all_abt_ntu.cli.tools.commands.subprocess.run") as install,
+            patch("all_abt_ntu.cli.tools.commands.run_module") as install,
         ):
             ensure_chromium()
             prompt.assert_not_called()
@@ -767,7 +774,7 @@ class ToolConfigTests(unittest.TestCase):
             ),
             patch("builtins.input", return_value="y"),
             patch(
-                "all_abt_ntu.cli.tools.commands.subprocess.run",
+                "all_abt_ntu.cli.tools.commands.run_module",
                 return_value=Mock(returncode=1),
             ),
             redirect_stdout(StringIO()),

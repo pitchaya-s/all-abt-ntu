@@ -134,11 +134,11 @@ List Blackboard inbox/sent messages through readable course conversations, witho
 
 ### `ntulearn_read_message`
 
-Read a message's full body and published conversation recipients. Supply course_id and conversation_id from ntulearn_list_messages for direct lookup, or omit both for a bounded mailbox search. Conversation participants may differ from a message's exact To/Cc/Bcc recipients; this scope is explicit in the result. Does not mark messages read.
+Read a message's full body and published conversation recipients. Supply course_id and conversation_id from ntulearn_list_messages for direct lookup, or omit both for a bounded mailbox search. Conversation participants may differ from a message's exact To/Cc/Bcc recipients; this scope is explicit in the result. When includes_all_course_members is true, recipients lists only people with a published name and recipient_count gives the total. Does not mark messages read.
 
 **Inputs:** `message_id`; optional `course_id` and `conversation_id` together, request budget, and refresh. Supplying the two IDs from `ntulearn_list_messages` allows direct lookup; omitting both searches the readable mailbox within the budget.
 
-**Returns:** the message summary, full body as text, published participants/categories, excluded participant IDs, and whether all course members are included. `recipients_scope` is `conversation_participants`; these are not asserted to be an individual message's exact To/Cc/Bcc list. Participant names may be unknown. No mark-read request is sent.
+**Returns:** the message summary, full body as text, published participants/categories, excluded participant IDs, and whether all course members are included. `recipients_scope` is `conversation_participants`; these are not asserted to be an individual message's exact To/Cc/Bcc list. Participant names may be unknown. A message to a whole course can have thousands of participants, so its `recipients` holds only those with a published name; `recipient_count` always gives the full number. No mark-read request is sent.
 
 **Inputs**
 
@@ -163,6 +163,7 @@ Read a message's full body and published conversation recipients. Supply course_
 | `message` | [`MessageSummary`](types.md#mcp-type-messagesummary) | Yes | — |
 | `body` | `string` or `null` | No | default: `null` |
 | `recipients` | array of [`Person`](types.md#mcp-type-person) | Yes | — |
+| `recipient_count` | `integer` | Yes | — |
 | `recipient_categories` | array of `string` | Yes | — |
 | `includes_all_course_members` | `boolean` or `null` | No | default: `null` |
 | `excluded_participant_ids` | array of `string` | Yes | — |

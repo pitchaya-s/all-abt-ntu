@@ -78,11 +78,11 @@ jobs:
       - run: uv sync --locked --extra cli --extra mcp --extra personal
       - run: uv run --no-sync ntu --help
       - run: uv run --no-sync ntu mcp --help
-      - name: Run offline CLI and MCP tests
+      - name: Run offline CLI, MCP and document tests
         env:
           PYTHONUTF8: '1'
           HTTP_PROXY: http://127.0.0.1:1
           HTTPS_PROXY: http://127.0.0.1:1
           ALL_PROXY: http://127.0.0.1:1
           NO_PROXY: localhost,127.0.0.1
-        run: uv run --no-sync python -m unittest discover -s tests -t . -p "test_*.py" -k tests.cli -k tests.mcp
+        run: uv run --no-sync python -m unittest discover -s tests -t . -p "test_*.py" -k tests.cli -k tests.mcp -k tests.shared.test_documents

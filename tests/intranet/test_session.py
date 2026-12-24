@@ -69,6 +69,29 @@ class SiteCookieTests(unittest.IsolatedAsyncioTestCase):
             await self.call(session)
         self.extra.close.assert_awaited_once()
 
+    async def test_a_site_session_holds_only_the_cookies_the_site_receives(self):
+        cookies = [{"name": "glide_session", "value": "a"}]
+        session = self.session(cookies)
+        with (
+            patch(
+                "all_abt_ntu.services.outlook.browser.session.read_credentials",
+                return_value=self.credentials,
+            ),
+            patch(
+                "all_abt_ntu.services.outlook.browser.session.sign_in", AsyncMock()
+            ) as sign_in,
+        ):
+            found = await session.site_session(
+                ENTRY,
+                hosts={"entuedu.sharepoint.com"},
+                ready=AsyncMock(),
+                expected_revision="revision",
+            )
+        self.assertEqual(found, cookies)
+        self.extra.context.cookies.assert_awaited_once_with(ENTRY)
+        self.assertTrue(sign_in.await_args.kwargs["resume_only"])
+        self.extra.close.assert_awaited_once()
+
     async def test_a_changed_account_is_rejected_before_opening_a_site_page(self):
         session = self.session([])
         with self.assertRaisesRegex(OutlookError, "account changed"):

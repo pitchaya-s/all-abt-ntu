@@ -3,8 +3,8 @@
 from all_abt_ntu.mcp_adapters.tools import ToolPolicy, ToolRegistrar
 
 INSTRUCTIONS = (
-    "onestop_ tools access the NTU student One Stop ServiceNow portal using the shared local keyring and Chromium. "
-    "They require a student network account. MFA/CAPTCHA stops login. Discover category_id with "
+    "onestop_ tools access the NTU student One Stop ServiceNow portal using the shared Microsoft sign-in and Chromium. "
+    "They require a student network account. Discover category_id with "
     "onestop_list_catalog_categories; onestop_list_catalog_items without filters shows popular items, not the whole catalog. "
     "External catalog links may lead to separate NTU applications; form_item_id identifies a readable local form. "
     "Form fields describe the currently visible initial state, omit prefilled values, and can change with answers. "

@@ -177,7 +177,7 @@ class OneStopClient:
         offset: Offset = 0,
         refresh: bool = False,
     ) -> CatalogItems:
-        "Search the student's One Stop service catalog with query, or browse one category_id. Supply at most one filter; no filter returns popular items. Distinguishes external links, knowledge and native forms; use form_item_id for get_catalog_item. Category results can be partial. next_offset pages retrieved records only; complete=false means the source does not establish full coverage."
+        "Search the student's One Stop service catalog with query, or browse one category_id. Supply at most one filter; no filter returns popular items. Distinguishes external links, knowledge and native forms; use form_item_id for get_catalog_item. In a category, total_count also counts items NTU does not offer your account; complete=true means every item it does offer is listed. next_offset pages retrieved records only; complete=false means the source does not establish full coverage."
         scope: Literal["popular", "category", "search"]
         if query and category_id:
             raise OneStopError("Supply either a catalog query or a category_id.")
@@ -203,7 +203,10 @@ class OneStopClient:
                 )
             raw = _items(data, "items")
             total = count(data["total_item"])
-            scope, complete = "category", len(raw) == total
+            # One Stop's limit applies to the items this account can see, while its
+            # total also counts hidden ones. Fewer than the limit is all of them.
+            scope = "category"
+            complete = len(raw) == total or len(raw) < count(data.get("limit", 0))
         else:
             page = self.session.read("sc_home", refresh=refresh)
             raw = _items(_data(page, "popular"), "items")

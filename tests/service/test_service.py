@@ -171,6 +171,18 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parser.locations(b"<html>Maintenance</html>", 1)
 
+    def test_two_outlets_may_share_a_name_and_an_address(self):
+        twins = [ROWS[0], {**ROWS[0], "phone": "1111 1111"}]
+        body = json.dumps({"items": twins, "totalItems": 2, "totalPages": 1}).encode()
+
+        def shared(url, refresh=False):
+            return body, fake_get(url, refresh)[1]
+
+        with patch.object(self.client.http, "get", side_effect=shared):
+            result = self.client.search()
+        self.assertEqual(result.directory_count, 2)
+        self.assertEqual({item.phone for item in result.locations}, {None, "1111 1111"})
+
     def test_inconsistent_page_stops_later_batches_from_being_requested(self):
         def page(_type, _category, number, _refresh):
             total = 119 if number == 2 else 120

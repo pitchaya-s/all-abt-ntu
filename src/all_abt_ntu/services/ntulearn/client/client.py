@@ -193,20 +193,27 @@ class LearnClient:
     async def list_courses(
         self, limit: PageSize = 50, offset: Offset = 0, refresh: bool = False
     ) -> Courses:
-        "List your enrolled NTULearn courses and organizations, including published availability and course IDs."
+        "List your enrolled NTULearn courses and organizations, including published availability and course IDs. Courses whose available is No or Disabled are closed to you and cannot be read."
         rows, next_offset, freshness = await self.list_records(
             PREFIX + "/users/me/courses", limit, offset, refresh, expand="course"
         )
         courses = []
         for row in rows:
             course = mapping(row, "course")
+            available = mapping(course, "availability").get("available")
+            if (
+                available != "No"
+                and mapping(row, "availability").get("available") == "Disabled"
+            ):
+                # The course is open, but this enrolment is not.
+                available = "Disabled"
             courses.append(
                 model(
                     Course,
                     id=required(course, "id"),
                     name=required(course, "name"),
                     course_code=course.get("courseId"),
-                    available=mapping(course, "availability").get("available"),
+                    available=available,
                     role=row.get("courseRoleId"),
                     organization=course.get("organization"),
                 )

@@ -7,16 +7,16 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from threading import get_ident
+from typing import TYPE_CHECKING
 from urllib.parse import urlencode, urlsplit
 
-from all_abt_ntu.shared.browser import PinnedBrowser
-from all_abt_ntu.shared.credentials import (
-    CredentialError,
-    credential_status,
-    read_credentials,
-)
+from all_abt_ntu.shared.credentials import credential_status
+from all_abt_ntu.shared.microsoft.portal import MicrosoftPortal
 
 from .models import AuthStatus, OneStopError, RequestKind, RequestState
+
+if TYPE_CHECKING:
+    from all_abt_ntu.services.outlook.browser.session import OutlookSession
 
 BASE = "https://ntuadminonestop.service-now.com"
 PORTAL = BASE + "/ntussp"
@@ -42,10 +42,6 @@ _PAGES = {
     "ticket": {"sys_id", "table", "view"},
     **{page: set() for page in LIST_PAGES.values()},
 }
-_CHALLENGE = re.compile(
-    r"captcha|approve (?:the )?sign.in|verify your identity|verification code|authenticator|multi.factor",
-    re.I,
-)
 
 # Read data from the hydrated widget scope. The initial /api/now/sp/page response
 # is incomplete for several NTU widgets. No controllers or server actions run here.
@@ -148,18 +144,20 @@ def page_url(page_id, params):
     )
 
 
-class OneStopSession(PinnedBrowser):
+class OneStopSession(MicrosoftPortal):
     _thread_name = "onestop"
+    _name = "One Stop"
+    _error = OneStopError
+    _hosts = frozenset({"ntuadminonestop.service-now.com"})
+    _ready = "() => typeof logged_in !== 'undefined' && logged_in === true"
 
-    def __init__(self, browser_owner=None):
-        super().__init__(browser_owner)
-        self._revision = None
+    def __init__(self, microsoft: "OutlookSession", browser_owner=None):
+        super().__init__(microsoft, browser_owner)
         self._verified = False
-        self._last_verified = None
-        self._login_not_before = 0.0
-        self._cache = OrderedDict()
-        self._drafts = {}
-        self._worker_id = None
+        self._last_verified: datetime | None = None
+        self._cache: OrderedDict[str, tuple[float, PortalPage]] = OrderedDict()
+        self._drafts: dict = {}
+        self._worker_id: int | None = None
 
     def _closed_error(self):
         return OneStopError("The One Stop session is closed; restart the MCP server.")
@@ -200,20 +198,12 @@ class OneStopSession(PinnedBrowser):
 
     def _workflow(self, function, args):
         credentials = self._credentials()
-        try:
-            credentials.require_login()
-        except CredentialError as error:
-            raise OneStopError(str(error)) from None
         if not self._verified:
             self._login(credentials)
         return function(self, credentials.revision, *args)
 
     def before_write(self, revision):
         credentials = self._credentials()
-        try:
-            credentials.require_login()
-        except CredentialError as error:
-            raise OneStopError(str(error)) from None
         if credentials.revision != revision:
             raise OneStopError("The saved account changed; prepare this action again.")
         self._cache.clear()
@@ -225,18 +215,6 @@ class OneStopSession(PinnedBrowser):
         self._cache.clear()
         self._drafts.clear()
 
-    def _credentials(self):
-        try:
-            credentials = read_credentials()
-        except CredentialError as error:
-            self._dispose()
-            raise OneStopError(str(error)) from None
-        if self._revision != credentials.revision or not credentials.username:
-            self._dispose()
-            self._login_not_before = 0
-            self._revision = credentials.revision
-        return credentials
-
     def status(self) -> AuthStatus:
         "Report shared keyring availability and the last verified One Stop session without logging in or returning identity or credentials. An unavailable keyring reports credentials_configured=null."
         return self._run(self._status)
@@ -247,11 +225,7 @@ class OneStopSession(PinnedBrowser):
 
     def _verify(self):
         credentials = self._credentials()
-        try:
-            credentials.require_login()
-        except CredentialError as error:
-            raise OneStopError(str(error)) from None
-        if not self._verified or not self._logged_in():
+        if not self._verified or not self.logged_in(self._page):
             self._login(credentials)
         return self._status()
 
@@ -270,101 +244,29 @@ class OneStopSession(PinnedBrowser):
             last_verified_at=self._last_verified,
         )
 
-    def _logged_in(self):
-        u = urlsplit(self._page.url)
+    def logged_in(self, page):
+        u = urlsplit(page.url)
         return (
             u.scheme == "https"
             and u.netloc == urlsplit(BASE).netloc
-            and self._page.evaluate(
-                "typeof logged_in !== 'undefined' && logged_in === true"
-            )
+            and page.evaluate(self._ready)
         )
+
+    def renew(self):
+        """Sign in again, for a workflow that found its page signed out."""
+        self._login(self._credentials())
 
     def _login(self, credentials):
         self._verified = False
         self._last_verified = None
         self._cache.clear()
-        self._open(revision=self._revision)
-        self._page.goto(PORTAL, wait_until="domcontentloaded", timeout=30000)
-        if self._logged_in():
-            self._verified = True
-            self._last_verified = datetime.now(timezone.utc)
-            self._login_not_before = 0
-            return
-        from playwright.sync_api import Error
-
-        deadline = time.monotonic() + 60
-        password_sent = False
-        while time.monotonic() < deadline:
-            try:
-                current_url = self._page.url
-                u = urlsplit(current_url)
-                if (
-                    u.scheme != "https"
-                    or u.port not in (None, 443)
-                    or u.username
-                    or u.password
-                    or u.hostname not in {urlsplit(BASE).hostname, "loginfs.ntu.edu.sg"}
-                ):
-                    raise OneStopError(
-                        "One Stop reached an unsupported login host; no further credentials were submitted."
-                    )
-                if self._logged_in():
-                    self._verified = True
-                    self._last_verified = datetime.now(timezone.utc)
-                    self._login_not_before = 0
-                    return
-                if u.hostname == "loginfs.ntu.edu.sg":
-                    body = self._page.locator("body").inner_text(timeout=5000)
-                    # A redirect may replace the page while inner_text waits.
-                    # Never interpret portal text as an identity-provider error.
-                    if self._page.url != current_url:
-                        continue
-                    if _CHALLENGE.search(body):
-                        raise OneStopError(
-                            "One Stop requires interactive MFA or CAPTCHA; this tool cannot complete it."
-                        )
-                    if password_sent:
-                        error = self._page.locator("#errorText:visible")
-                        if error.count() and re.search(
-                            r"incorrect|invalid password|account.*locked|too many.*attempts",
-                            error.inner_text(timeout=5000),
-                            re.I,
-                        ):
-                            raise OneStopError(
-                                "NTU rejected the One Stop login. No automatic password retry was made."
-                            )
-                    if (
-                        not password_sent
-                        and u.path == "/adfs/ls/"
-                        and self._page.locator("#passwordInput:visible").count()
-                    ):
-                        # This integration is for the student portal, like LibFacilities.
-                        if not credentials.email.lower().endswith("@e.ntu.edu.sg"):
-                            raise OneStopError(
-                                "One Stop student tools require a saved NTU student network account."
-                            )
-                        if time.monotonic() < self._login_not_before:
-                            raise OneStopError(
-                                "A recent One Stop login did not complete. Wait one minute before retrying."
-                            )
-                        self._login_not_before = time.monotonic() + 60
-                        self._page.locator("#userNameInput").fill(
-                            credentials.username + "@student.main.ntu.edu.sg"
-                        )
-                        self._page.locator("#passwordInput").fill(credentials.password)
-                        password_sent = True
-                        self._page.locator("#submitButton").click()
-            except Error as error:
-                if not any(
-                    message in str(error)
-                    for message in ("Execution context was destroyed", "navigation")
-                ):
-                    raise
-            self._page.wait_for_timeout(300)
-        raise OneStopError(
-            "One Stop login timed out. No automatic password retry was made."
-        )
+        if not credentials.email.lower().endswith("@e.ntu.edu.sg"):
+            raise OneStopError(
+                "One Stop student tools require a saved NTU student network account."
+            )
+        self._visit(PORTAL)
+        self._verified = True
+        self._last_verified = datetime.now(timezone.utc)
 
     def read(self, page_id, params=None, refresh=False):
         params = params or {}
@@ -373,10 +275,6 @@ class OneStopSession(PinnedBrowser):
 
     def _read(self, url, refresh):
         credentials = self._credentials()
-        try:
-            credentials.require_login()
-        except CredentialError as error:
-            raise OneStopError(str(error)) from None
         cached = self._cache.get(url)
         if not refresh and cached and time.monotonic() - cached[0] < 60:
             self._cache.move_to_end(url)
@@ -394,7 +292,7 @@ class OneStopSession(PinnedBrowser):
                 raise OneStopError(
                     f"One Stop returned HTTP {response.status}; retry later."
                 )
-            if not self._logged_in():
+            if not self.logged_in(self._page):
                 self._verified = False
                 self._last_verified = None
                 self._cache.clear()

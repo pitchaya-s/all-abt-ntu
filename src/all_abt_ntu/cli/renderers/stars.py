@@ -238,10 +238,17 @@ def planner_show(console, data):
     registered = [
         {
             "course_code": row.get("course_code") or row.get("Course"),
-            "course_name": row.get("Course Title") or row.get("Course Name"),
-            "index": row.get("index") or row.get("Index No"),
-            "au": row.get("Course AU") or row.get("AU"),
-            "course_type": row.get("course_type") or row.get("Type"),
+            "course_name": row.get("Title")
+            or row.get("Course Title")
+            or row.get("Course Name"),
+            "index": row.get("index") or row.get("Index Number") or row.get("Index No"),
+            "au": row.get("AU") or row.get("Course AU"),
+            "course_type": row.get("course_type")
+            or row.get("Course Type")
+            or row.get("Type"),
+            "status": row.get("Status"),
+            "exam": row.get("Exam"),
+            "remarks": row.get("Remark"),
         }
         for row in data.get("registered_courses") or []
     ]
@@ -249,8 +256,24 @@ def planner_show(console, data):
         console,
         "Registered courses",
         registered,
-        ("course_code", "course_name", "index", "au", "course_type"),
+        (
+            "course_code",
+            "course_name",
+            "index",
+            "au",
+            "course_type",
+            "status",
+            "exam",
+            "remarks",
+        ),
     )
+    if data.get("registered_sessions"):
+        table(
+            console,
+            "Registered classes",
+            data["registered_sessions"],
+            ("course_code",) + SESSION_FIELDS,
+        )
     status = data.get("registered_courses_status")
     if status and status not in ("parsed", "empty"):
         console.print(f"Registered courses status: {status}")

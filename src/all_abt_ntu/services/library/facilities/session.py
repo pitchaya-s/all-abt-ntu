@@ -1,4 +1,4 @@
-"""Optional in-memory LibFacilities login and read-only daily time grids."""
+"""LibFacilities' signed-in browser and read-only daily time grids."""
 
 from collections import OrderedDict
 from copy import deepcopy
@@ -6,29 +6,32 @@ from datetime import date, datetime, timedelta, timezone
 import math
 import re
 import time
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 
-from all_abt_ntu.shared.browser import PinnedBrowser
-from all_abt_ntu.shared.credentials import CredentialError, read_credentials
+from all_abt_ntu.shared.microsoft.portal import MicrosoftPortal
 from . import BASE, requested_time
 from ..models import Day, FacilityID, FacilitySchedule, LibraryError, SpaceSchedule
 from .schedule import parse_slots, schedule_path
 
-
-_CHALLENGE = re.compile(
-    r"captcha|approve (?:the )?sign.in|verify your identity|verification code|authenticator|multi.factor",
-    re.I,
-)
+if TYPE_CHECKING:
+    from all_abt_ntu.services.outlook.browser.session import OutlookSession
 
 
-class FacilitySession(PinnedBrowser):
+class FacilitySession(MicrosoftPortal):
     _thread_name = "libfacilities"
+    _name = "LibFacilities"
+    _error = LibraryError
+    # LibAuth passes the browser between LibFacilities and Microsoft.
+    _hosts = frozenset({"libcalendar.ntu.edu.sg", "au.libauth.com"})
+    _ready = """path => location.pathname === path
+        && typeof springyPage !== 'undefined' && springyPage.locationId > 0"""
 
-    def __init__(self, browser_owner=None):
-        super().__init__(browser_owner)
-        self._revision = None
-        self._login_not_before = 0.0
-        self._cache = OrderedDict()
+    def __init__(self, microsoft: "OutlookSession", browser_owner=None):
+        super().__init__(microsoft, browser_owner)
+        self._cache: OrderedDict[tuple[str, str], tuple[float, FacilitySchedule]] = (
+            OrderedDict()
+        )
 
     def _closed_error(self):
         return LibraryError("The library session is closed; restart the MCP server.")
@@ -58,97 +61,13 @@ class FacilitySession(PinnedBrowser):
         group_id: FacilityID | None = None,
         refresh: bool = False,
     ) -> FacilitySchedule:
-        """Read a day's LibFacilities room/seat time grid, room description and source status classes. Supply space_id, or both location_id and group_id, from facility/map results. Requires saved local NTU student credentials and Chromium. Reuses an in-memory session and caches for 60 seconds. MFA/CAPTCHA returns an error; no booking, cart, checkout, loan, or hold is submitted. Missing slots are unknown, not free."""
+        """Read a day's LibFacilities room/seat time grid, room description and source status classes. Supply space_id, or both location_id and group_id, from facility/map results. Uses the shared Microsoft sign-in and Chromium. Reuses an in-memory session and caches for 60 seconds. No booking, cart, checkout, loan, or hold is submitted. Missing slots are unknown, not free."""
         requested_time(date, "00:00")
         path = schedule_path(space_id, location_id, group_id)
         return self._run(self._get_schedule, path, date, refresh)
 
-    def _navigate(self, path, credentials):
-        self._open(revision=self._revision)
-        self._pace()
-        page = self._page
-        response = page.goto(BASE + path, wait_until="domcontentloaded", timeout=30000)
-        if response is not None and response.status >= 400:
-            raise LibraryError(
-                f"LibFacilities returned HTTP {response.status}; retry later."
-            )
-        deadline = time.monotonic() + 45
-        password_sent = False
-        while time.monotonic() < deadline:
-            current_url = page.url
-            parsed = urlsplit(current_url)
-            body = page.locator("body").inner_text(timeout=5000)
-            if page.url != current_url:
-                continue
-            if _CHALLENGE.search(body):
-                raise LibraryError(
-                    "LibFacilities requires MFA or CAPTCHA; this tool cannot complete interactive verification."
-                )
-            if (
-                parsed.scheme != "https"
-                or parsed.port not in (None, 443)
-                or parsed.username
-                or parsed.hostname
-                not in {
-                    "libcalendar.ntu.edu.sg",
-                    "au.libauth.com",
-                    "loginfs.ntu.edu.sg",
-                }
-            ):
-                raise LibraryError(
-                    "LibFacilities reached an unsupported login flow; no further credentials were submitted."
-                )
-            if (
-                parsed.hostname == "libcalendar.ntu.edu.sg"
-                and parsed.path == urlsplit(path).path
-                and page.evaluate(
-                    "typeof springyPage !== 'undefined' && springyPage.locationId > 0"
-                )
-            ):
-                return
-            if parsed.hostname == "loginfs.ntu.edu.sg" and password_sent:
-                error = page.locator("#errorText:visible")
-                if error.count() and re.search(
-                    r"incorrect|invalid password|account.*locked|too many.*attempts",
-                    error.inner_text(timeout=5000),
-                    re.I,
-                ):
-                    raise LibraryError(
-                        "NTU rejected the library login. Check the saved credentials; no password retry was made."
-                    )
-            if (
-                parsed.hostname == "loginfs.ntu.edu.sg"
-                and parsed.path == "/adfs/ls/"
-                and page.locator("#passwordInput:visible").count()
-                and not password_sent
-            ):
-                if time.monotonic() < self._login_not_before:
-                    raise LibraryError(
-                        "A recent library login did not complete. Wait one minute before retrying."
-                    )
-                self._login_not_before = time.monotonic() + 60
-                page.locator("#userNameInput").fill(
-                    credentials.username + "@student.main.ntu.edu.sg"
-                )
-                page.locator("#passwordInput").fill(credentials.password)
-                password_sent = True
-                page.locator("#submitButton").click()
-            page.wait_for_timeout(300)
-        raise LibraryError(
-            "LibFacilities login timed out; retry later. No automatic password retry was made."
-        )
-
     def _get_schedule(self, path, day, refresh):
-        try:
-            credentials = read_credentials()
-            credentials.require_login()
-        except CredentialError as error:
-            self._dispose()
-            raise LibraryError(str(error)) from None
-        if self._revision != credentials.revision:
-            self._dispose()
-            self._login_not_before = 0
-            self._revision = credentials.revision
+        self._credentials()
         key = (path, day)
         cached = self._cache.get(key)
         if not refresh and cached and time.monotonic() - cached[0] < 60:
@@ -157,7 +76,7 @@ class FacilitySession(PinnedBrowser):
             self._cache.move_to_end(key)
             return result
         for attempt in range(2):
-            self._navigate(path, credentials)
+            self._visit(BASE + path)
             page = self._page
             settings = page.evaluate(
                 "({lid:springyPage.locationId,gid:springyPage.groupId,eid:springyPage.itemId,seat:springyPage.isSeatBooking,seatId:springyPage.seatId,zone:springyPage.zoneId,pageSize:springyPage.pageSize,count:springyPage.resourceCount})"

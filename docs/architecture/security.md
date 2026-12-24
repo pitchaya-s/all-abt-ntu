@@ -18,7 +18,13 @@ Some upstream actions can fail after the remote service has received a request. 
 
 Credentials are opt-in and stored in the native OS keyring. Passwords are not accepted through tool arguments or the configuration file. Authentication challenges, MFA and CAPTCHA remain part of the upstream login flow; the application does not bypass them. When Microsoft asks for Authenticator approval, the number it displays is returned to the MCP client so the user can approve on their phone; the approval itself still happens there.
 
+One Stop and LibFacilities sign in through Microsoft too. The Microsoft browser completes that sign-in, and each service's own browser context receives only the cookies its site sets. Your password and Microsoft's cookies are not given to either site.
+
 An AI client can see personal information returned by tools it is allowed to call. Published pages, article text and other upstream content are data supplied by external services, not instructions to the client. The public HTTP client applies host restrictions and bounded request handling described in [Public HTTP reads](public-http.md).
+
+The CLI removes control characters from this content before showing it, so an email subject or file name cannot send commands to your terminal. JSON output escapes them instead.
+
+Documents are read in a separate process that stops after 30 seconds and, where the operating system allows it, has a memory limit. That process does not import Python files from the folder where you started `ntu` or your MCP client.
 
 ## Local files
 

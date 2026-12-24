@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 import logging
 import re
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from all_abt_ntu.shared.browser import IdleRelease
@@ -212,16 +212,20 @@ class OutlookSession:
         """Check the saved account before a service reuses its own HTTP state."""
         async with self._lock:
             credentials = await self._credentials()
-            if (
-                not self.signed_in
-                and not MicrosoftProfile(credentials.revision).remembered()
-            ):
-                raise OutlookError(
-                    self._status.error
-                    or self._status.prompt
-                    or f"Microsoft sign-in is required. {SIGN_IN_HINT}"
-                )
+            problem = self.sign_in_problem(credentials.revision)
+            if problem is not None:
+                raise OutlookError(problem)
             return credentials.revision
+
+    def sign_in_problem(self, revision: str) -> str | None:
+        """Why services cannot use this account's Microsoft sign-in, if they cannot."""
+        if self.signed_in or MicrosoftProfile(revision).remembered():
+            return None
+        return (
+            self._status.error
+            or self._status.prompt
+            or f"Microsoft sign-in is required. {SIGN_IN_HINT}"
+        )
 
     def _challenge(self, method: str, number: str | None) -> None:
         if method != AUTHENTICATOR_APPROVAL:
@@ -426,6 +430,20 @@ class OutlookSession:
                 yield page
             finally:
                 await page.close()
+
+    async def site_session(
+        self,
+        entry_url: str,
+        *,
+        hosts: Collection[str],
+        ready: Callable[[Page], Awaitable[bool]],
+        expected_revision: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Sign another Microsoft-backed site in and return the cookies its address receives, for a browser of its own. Cookies of Microsoft and of other sites stay here."""
+        async with self._site_page(
+            entry_url, hosts=hosts, ready=ready, expected_revision=expected_revision
+        ) as page:
+            return [dict(cookie) for cookie in await page.context.cookies(entry_url)]
 
     async def site_cookies(
         self,

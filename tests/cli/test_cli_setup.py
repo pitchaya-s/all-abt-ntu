@@ -34,15 +34,13 @@ class CLISetupTests(unittest.TestCase):
             ),
             patch("all_abt_ntu.cli.manage.find_spec", return_value=object()),
             patch(
-                "all_abt_ntu.cli.manage.subprocess.run", return_value=Mock(returncode=0)
+                "all_abt_ntu.cli.manage.run_module", return_value=Mock(returncode=0)
             ) as run,
         ):
             result = self.invoke()
         self.assertEqual(result.exit_code, 0, result.output)
         save.assert_called_once_with()
-        self.assertEqual(
-            run.call_args.args[0][1:], ["-m", "playwright", "install", "chromium"]
-        )
+        run.assert_called_once_with("playwright", "install", "chromium", check=False)
 
     def test_declining_both_steps_has_no_side_effects(self):
         prompt = Mock()
@@ -51,7 +49,7 @@ class CLISetupTests(unittest.TestCase):
             patch("questionary.confirm", prompt),
             patch("all_abt_ntu.cli.manage.save_auth") as save,
             patch("all_abt_ntu.cli.manage.chromium_installed", return_value=False),
-            patch("all_abt_ntu.cli.manage.subprocess.run") as run,
+            patch("all_abt_ntu.cli.manage.run_module") as run,
         ):
             result = self.invoke()
         self.assertEqual(result.exit_code, 0, result.output)
@@ -72,7 +70,7 @@ class CLISetupTests(unittest.TestCase):
             patch("questionary.confirm", prompt),
             patch("all_abt_ntu.cli.manage.chromium_installed", return_value=False),
             patch("all_abt_ntu.cli.manage.find_spec", return_value=None),
-            patch("all_abt_ntu.cli.manage.subprocess.run") as run,
+            patch("all_abt_ntu.cli.manage.run_module") as run,
         ):
             result = self.invoke()
         self.assertNotEqual(result.exit_code, 0)
@@ -96,9 +94,7 @@ class CLISetupTests(unittest.TestCase):
             patch("questionary.confirm", prompt),
             patch("all_abt_ntu.cli.manage.chromium_installed", return_value=False),
             patch("all_abt_ntu.cli.manage.find_spec", return_value=object()),
-            patch(
-                "all_abt_ntu.cli.manage.subprocess.run", return_value=Mock(returncode=1)
-            ),
+            patch("all_abt_ntu.cli.manage.run_module", return_value=Mock(returncode=1)),
         ):
             result = self.invoke()
         self.assertNotEqual(result.exit_code, 0)
@@ -110,7 +106,7 @@ class CLISetupTests(unittest.TestCase):
         with (
             patch("questionary.confirm", prompt),
             patch("all_abt_ntu.cli.manage.chromium_installed", return_value=True),
-            patch("all_abt_ntu.cli.manage.subprocess.run") as run,
+            patch("all_abt_ntu.cli.manage.run_module") as run,
         ):
             result = self.invoke()
         self.assertEqual(result.exit_code, 0, result.output)

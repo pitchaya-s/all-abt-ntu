@@ -212,6 +212,7 @@ class MCPClientTests(unittest.IsolatedAsyncioTestCase):
                         "registration_notice": None,
                         "registered_courses": [],
                         "registered_courses_status": "not_present",
+                        "registered_sessions": [],
                         "planner_tables": [],
                         "timetable_tables": [],
                         "timetable_status": "not_present",

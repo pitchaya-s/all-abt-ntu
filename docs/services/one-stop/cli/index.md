@@ -2,7 +2,7 @@
 
 [Service overview](../index.md) · [MCP reference](../mcp/index.md)
 
-One Stop commands use your signed-in student account. Run `ntu onestop --help` to browse groups, or choose the task below. Data commands offer `--json` where shown; downloads and changes require local confirmation.
+One Stop commands use your signed-in student account. Sign in once with [`ntu auth microsoft login`](../../../cli/auth.md#remember-microsoft-sign-in). Run `ntu onestop --help` to browse groups, or choose the task below. Data commands offer `--json` where shown; downloads and changes require local confirmation.
 
 - [Catalog](catalog.md) — 3 commands
 - [Requests](requests.md) — 6 commands

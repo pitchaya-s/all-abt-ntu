@@ -1,11 +1,11 @@
 """Interactive setup and local tool-selection commands."""
 
 import asyncio
-import subprocess
 import sys
 from typing import NamedTuple
 
 from all_abt_ntu.shared.browser import chromium_installed
+from all_abt_ntu.shared.modules import run_module
 
 from ..config import ConfigError, load_config, save_config
 
@@ -51,13 +51,16 @@ _ORIGINAL_FAMILIES = frozenset(
 
 # Sign-in tools are not chosen on their own. They are on while a service that
 # signs in through them has a tool on.
-SIGN_IN_FAMILIES = {"microsoft": frozenset({"inplace", "intranet", "outlook"})}
+SIGN_IN_FAMILIES = {
+    "microsoft": frozenset({"inplace", "intranet", "onestop", "outlook"})
+}
 SIGN_IN_TOOLS = {
     "microsoft": frozenset(
         {
             "library_search_exam_papers",
             "library_read_exam_paper",
             "library_download_exam_paper",
+            "library_get_facility_schedule",
         }
     )
 }
@@ -72,7 +75,7 @@ def sign_in_note(family: str) -> str:
         FAMILY_LABELS.get(name, name) for name in sorted(SIGN_IN_FAMILIES[family])
     ]
     if family == "microsoft":
-        dependents.append("Library exam paper")
+        dependents += ["Library exam paper", "Library facility schedule"]
     *others, last = dependents
     services = f"{', '.join(others)} or {last}" if others else last
     return f"{FAMILY_LABELS.get(family, family)} tools are on whenever any {services} tool is on."
@@ -124,9 +127,7 @@ def ensure_chromium() -> None:
         print("Enter y or n.")
     print("Installing Playwright Chromium for the personal profile...", flush=True)
     try:
-        result = subprocess.run(
-            [sys.executable, "-m", "playwright", "install", "chromium"], check=False
-        )
+        result = run_module("playwright", "install", "chromium", check=False)
     except OSError as error:
         raise ConfigError(
             f"Could not start the Chromium installer: {error}. Your tool choices were saved; rerun setup to retry."

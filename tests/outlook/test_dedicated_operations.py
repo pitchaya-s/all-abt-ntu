@@ -89,7 +89,8 @@ function openResult(id) {
   history.replaceState(null, "", "/mail/0/search/id/result-" + id);
   setTimeout(() => {
     document.querySelector("#reader").innerHTML =
-      '<section aria-label="Email message"><div aria-label="Message body">Body ' +
+      '<section aria-label="Email message"><span role="button" aria-label="From: Example Sender"></span>' +
+      '<div aria-label="Message body">Body ' +
       id + '</div></section>';
   }, 60);
 }
@@ -290,7 +291,7 @@ function rowHtml(item, position) {
   const status = [item.unread && 'Unread', item.messages > 1 && 'Collapsed',
     item.attachments && 'Has attachments', item.flagged && 'Flagged', item.pinned && 'Pinned'].filter(Boolean);
   const label = [...status, ...(item.draft ? ['[Draft]'] : []), item.who, item.subject, item.shown,
-    item.preview + pad].join(' ');
+    item.preview + pad, ...(position ? [] : ['No conversations selected'])].join(' ');
   const control = (name, at, action) => '<button title="' + name + '" aria-label="' + name +
     '" style="visibility:hidden;position:absolute;top:2px;width:20px;height:20px;right:' + at +
     'px" onclick="event.stopPropagation();' + (action || '') + '"></button>';
@@ -343,9 +344,10 @@ function pane(item, number) {
     ' <a href="https://forms.example.invalid/register">Register here</a>';
   // Each message carries a mark of its own in the ids of its parts.
   const mark = 'MSG_' + ('K' + number + item.id).replace(/[^A-Za-z0-9]/g, '');
+  const who = number === item.messages ? item.who : 'Earlier sender ' + number;
   return '<div><div aria-label="Email message">' +
-    '<span id="' + mark + '_FROM">' + (number === item.messages ? item.who : 'Earlier sender ' + number) +
-    '</span> <span id="' + mark + '_DATETIME">' + (item.when || 'Mon 12/7/2026 9:0' + number + ' AM') +
+    '<span id="' + mark + '_FROM"><span role="button" aria-label="From: ' + who + '">' + who +
+    '</span></span> <span id="' + mark + '_DATETIME">' + (item.when || 'Mon 12/7/2026 9:0' + number + ' AM') +
     '</span>' + rich + picture + file + '<div aria-label="Message body">' +
     ((item.empty || []).includes(number) ? '' : 'Body ' + number + ' of ' + item.id + links) + '</div></div></div>';
 }
@@ -1077,6 +1079,45 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
                 [(m["to"], m["cc"], m["links"]) for m in plain["messages"]],
                 [([], [], [])] * 6,
             )
+
+    async def test_a_message_is_read_once_its_header_is_whole(self):
+        # On a page that has just loaded, Outlook draws a message's people last.
+        late = r"""
+<script>
+const whole = pane;
+window.pane = (item, number) => {
+  const holder = document.createElement('div');
+  holder.innerHTML = whole(item, number);
+  const sender = holder.querySelector('[id$="_FROM"]');
+  const { id, innerHTML: card } = sender;
+  const lines = [...holder.querySelectorAll('[aria-label^="To: "], [aria-label^="Cc: "]')];
+  const names = lines.map(line => line.innerHTML);
+  sender.innerHTML = '';
+  lines.forEach(line => line.remove());
+  const later = (delay, draw) => setTimeout(() => {
+    const shown = document.getElementById(id);
+    if (shown) draw(shown);
+  }, delay);
+  later(250, shown => { shown.innerText = sender.innerText; });
+  later(500, shown => lines.forEach(line => {
+    line.innerHTML = line.getAttribute('aria-label');
+    shown.parentElement.append(line);
+  }));
+  later(750, shown => { shown.innerHTML = card; });
+  later(900, () => lines.forEach((line, index) => { line.innerHTML = names[index]; }));
+  return holder.innerHTML;
+};
+</script>"""
+        pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX + late}
+        async with self.connect(pages) as client:
+            await self.invoke(client, "list_messages", folder="Archive")
+            result = await self.invoke(
+                client, "read_message", message_id="archive-0002"
+            )
+            message = result["messages"][0]
+            self.assertTrue(message["sender"])
+            self.assertEqual(message["to"], ["Dr Recipient", "Other, Ms"])
+            self.assertEqual(message["cc"], ["Team List"])
 
     async def test_a_folder_without_conversations_shows_single_messages(self):
         pages = {("outlook.cloud.microsoft", "/mail/0/*"): MAILBOX}
@@ -1976,6 +2017,63 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
             result = await self.invoke(client, "workspace", area="settings")
             self.assertEqual(result["area"], "settings")
 
+    async def test_task_lists_are_read_after_to_do_has_synced(self):
+        pages = {
+            ("outlook.cloud.microsoft", "/mail/0/"): "<button>New mail</button>",
+            ("outlook.office.com", "/tasks/"): """
+                <meta charset="utf-8">
+                <nav aria-label="Lists">
+                    <div role="option" aria-label="My Day, 0 tasks, Selected" aria-selected="true">My Day</div>
+                    <div role="option" aria-label="Study, 0 tasks" aria-selected="false" onclick="openStudy(this)">Study</div>
+                </nav>
+                <h2 class="listTitle">My Day</h2>
+                <div role="grid"></div>
+                <script>
+                const app = location.search === "?app";
+                if (!app) document.body.textContent = "Get to know Microsoft To Do";
+                else setTimeout(() => {
+                    document.querySelectorAll("[role=option]")[1].ariaLabel = "Study, 1 task";
+                }, 250);
+                function openStudy(list) {
+                    list.previousElementSibling.ariaSelected = "false";
+                    list.ariaSelected = "true";
+                    list.ariaLabel = "Study, 1 task, Selected";
+                    document.querySelector("h2").textContent = "Study";
+                    setTimeout(() => {
+                        document.querySelector("[role=grid]").innerHTML =
+                            '<div role="row"><div role="gridcell" aria-label="Title Read notes">Read notes</div></div>';
+                    }, 250);
+                }
+                </script>
+            """,
+        }
+        with patch.object(outlook_workspace, "_SETTLED_SECONDS", 0.5):
+            async with self.connect(pages) as client:
+                lists = await self.invoke(client, "list_tasks")
+                self.assertIn(
+                    "Study, 1 task", [control["name"] for control in lists["controls"]]
+                )
+                study = await self.invoke(client, "list_tasks", list_name="Study")
+                self.assertIn("Read notes", study["text"])
+
+    async def test_the_people_area_is_read_after_it_has_loaded(self):
+        pages = {
+            ("outlook.cloud.microsoft", "/mail/0/"): "<button>New mail</button>",
+            ("outlook.office.com", "/people/"): """
+                <button>Settings</button><p>Loading people</p>
+                <script>
+                setTimeout(() => {
+                    document.querySelector("p").outerHTML =
+                        "<button>New contact</button><h1>Your contacts</h1>";
+                }, 250);
+                </script>
+            """,
+        }
+        async with self.connect(pages) as client:
+            result = await self.invoke(client, "workspace", area="people")
+            self.assertIn("Your contacts", result["text"])
+            self.assertNotIn("Loading", result["text"])
+
     async def test_to_do_requires_the_signed_in_task_controls(self):
         pages = {
             ("outlook.cloud.microsoft", "/mail/0/"): "<button>New mail</button>",
@@ -2035,9 +2133,11 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
         body = "Long email content. " * 1900 + "This is the exact end of the email."
         fixture = f"""
         <div aria-label="Email message">
+            <span role="button" aria-label="From: Example Sender"></span>
             <iframe title="Message body" srcdoc="{escape("<p>" + body + "</p>", quote=True)}"></iframe>
         </div>
         <div aria-label="Email message">
+            <span role="button" aria-label="From: Example Sender"></span>
             <button aria-expanded="false" onclick="this.nextElementSibling.hidden = false; this.ariaExpanded = 'true'">
                 Expand message
             </button>
@@ -2072,6 +2172,25 @@ class DedicatedOutlookTests(unittest.IsolatedAsyncioTestCase):
                 client, "read_message", message_id=message_id, message_offset=1
             )
             self.assertEqual(second["messages"][0]["body"], "Full second email body.")
+
+    async def test_an_event_that_cannot_be_read_does_not_block_the_next_call(self):
+        # The first time the editor opens, one of its fields is missing.
+        broken = CALENDAR.replace(
+            "pane.querySelector('input').value = fresh ? '' : title;",
+            "pane.querySelector('input').value = title;"
+            "if (!window.opened) pane.querySelector('[aria-label=\"End date\"]').remove();"
+            "window.opened = true;",
+        )
+        self.assertNotEqual(broken, CALENDAR)
+        pages = {
+            ("outlook.cloud.microsoft", "/mail/0/"): "<button>New mail</button>",
+            ("outlook.office.com", "/calendar/"): broken,
+        }
+        target = {"label": "Workshop, Monday at 9 AM", "title": "Workshop"}
+        async with self.connect(pages) as client:
+            await self.refused(client, "read_calendar_event", target=target)
+            current = await self.invoke(client, "read_calendar_event", target=target)
+        self.assertEqual(current["event"]["title"], "Workshop")
 
     async def test_calendar_contacts_and_tasks_use_verified_visible_targets(self):
         pages = {

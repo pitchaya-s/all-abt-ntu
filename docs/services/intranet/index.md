@@ -21,7 +21,7 @@ The shared browser opens the intranet in a second page of its own browser, which
 | Pages and page folders of a site | The site's Site Pages library |
 | Document folders and files | The site's document libraries |
 | Page text | The page's stored body, in either of its two formats |
-| Document text | The file itself, read by the same sandboxed extractor as NTULearn |
+| Document text | The file itself, read by the same [separate process](../../architecture/security.md#credentials-and-external-data) as NTULearn files |
 | Events | Each site's own Events list |
 
 ## Boundaries

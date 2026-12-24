@@ -5,6 +5,7 @@ from typing import Annotated, List, Literal, Optional
 import typer
 
 from ..execution import application_scope
+from ..renderers import inplace as views
 from ..services import invoke
 
 app = typer.Typer(
@@ -25,14 +26,18 @@ FileId = Annotated[
 def cmd_overview(json_output: Json = False):
     """Show your to-do items, notifications and counts."""
     with application_scope() as application:
-        return invoke(application.inplace.get_overview, {}, json_output)
+        return invoke(
+            application.inplace.get_overview, {}, json_output, presenter=views.overview
+        )
 
 
 @app.command("filters")
 def cmd_filters(json_output: Json = False):
     """List the opportunity types and tags to filter by."""
     with application_scope() as application:
-        return invoke(application.inplace.list_filters, {}, json_output)
+        return invoke(
+            application.inplace.list_filters, {}, json_output, presenter=views.filters
+        )
 
 
 @app.command("opportunities")
@@ -62,7 +67,9 @@ def cmd_opportunities(
     ] = False,
     starts_after: Annotated[Optional[str], typer.Option(help="YYYY-MM-DD.")] = None,
     starts_before: Annotated[Optional[str], typer.Option(help="YYYY-MM-DD.")] = None,
-    limit: Annotated[int, typer.Option("--limit", "-l")] = 20,
+    limit: Annotated[
+        int, typer.Option("--limit", "-l", help="Results to return.")
+    ] = 20,
     offset: Annotated[int, typer.Option(help="Result to start from.")] = 0,
     json_output: Json = False,
 ):
@@ -84,6 +91,7 @@ def cmd_opportunities(
                 "offset": offset,
             },
             json_output,
+            presenter=views.opportunities,
         )
 
 
@@ -100,6 +108,7 @@ def cmd_opportunity(
             application.inplace.get_opportunity,
             {"opportunity_id": opportunity_id},
             json_output,
+            presenter=views.opportunity,
         )
 
 
@@ -120,6 +129,7 @@ def cmd_shortlist(
             {"opportunity_id": opportunity_id, "shortlisted": not remove},
             json_output,
             side_effect=True,
+            presenter=views.shortlist,
         )
 
 
@@ -127,7 +137,12 @@ def cmd_shortlist(
 def cmd_requirements(json_output: Json = False):
     """Show the placement and volunteering hours your programme requires."""
     with application_scope() as application:
-        return invoke(application.inplace.get_requirements, {}, json_output)
+        return invoke(
+            application.inplace.get_requirements,
+            {},
+            json_output,
+            presenter=views.requirements,
+        )
 
 
 @app.command("placements")
@@ -141,7 +156,10 @@ def cmd_placements(
     """List your confirmed placements and applications."""
     with application_scope() as application:
         return invoke(
-            application.inplace.list_placements, {"status": status}, json_output
+            application.inplace.list_placements,
+            {"status": status},
+            json_output,
+            presenter=views.placements,
         )
 
 
@@ -161,6 +179,7 @@ def cmd_calendar(
             application.inplace.list_calendar,
             {"start_date": start_date, "end_date": end_date},
             json_output,
+            presenter=views.calendar,
         )
 
 
@@ -174,7 +193,10 @@ def cmd_documents(
     """List the documents InPlace shares with you, such as placement letters."""
     with application_scope() as application:
         return invoke(
-            application.inplace.list_documents, {"archived": archived}, json_output
+            application.inplace.list_documents,
+            {"archived": archived},
+            json_output,
+            presenter=views.documents,
         )
 
 
@@ -193,6 +215,7 @@ def cmd_read(
             application.inplace.read_file,
             {"file_id": file_id, "max_chars": max_chars, "max_pages": max_pages},
             json_output,
+            presenter=views.read,
         )
 
 
@@ -209,4 +232,5 @@ def cmd_download(
             {"file_id": file_id, "destination": destination},
             json_output,
             side_effect=True,
+            presenter=views.download,
         )

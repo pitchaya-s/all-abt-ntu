@@ -142,7 +142,7 @@ Use `ntu learn digest --help` for the current interface.
 - `--until`: End of the date or time range in ISO format.
 - `--course-ids`: A JSON array of course codes or Blackboard course IDs.
 - `--max-items`: Maximum number of items to include. Default: `200`.
-- `--max-requests`: Maximum number of upstream requests the operation may make. Default: `100`.
+- `--max-requests`: Maximum number of upstream requests the operation may make. Default: `200`.
 - `--refresh`, `-r`: Fetch fresh data instead of using an available cached result.
 - `--json`, `-j`: Write the result as JSON to stdout; diagnostics go to stderr.
 

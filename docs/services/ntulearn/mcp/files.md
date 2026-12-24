@@ -45,6 +45,8 @@ Read an attachment inline as text: PDF, DOCX, PPTX, XLSX and UTF text/code. Get 
 
 **Returns:** the filename, extracted `text`, `truncated`, retrieval time, and PDF page counts when applicable. Supports PDF, DOCX, PPTX including text notes, XLSX, and supported UTF-8/UTF-16 text/code files. PDFs are read from the beginning up to the page/character limit. Extraction is text-only: scanned images and diagrams are not interpreted, and OCR is not performed. Temporary files are removed after extraction.
 
+Each Word or PowerPoint paragraph is one line. Spreadsheet rows are lines with tabs between columns, and an empty cell leaves its column blank. A cell with a formula shows the result saved in the file, or the formula itself when the file holds no result.
+
 Unsupported, encrypted, malformed, or oversized documents produce an actionable error. Inline reading supports files up to 20 MB and has a 30-second extraction timeout. Use `ntulearn_download_file` to save larger files for local viewing.
 
 ```json

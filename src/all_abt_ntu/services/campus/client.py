@@ -122,9 +122,11 @@ class ServiceClient:
                             snapshot["retrieved_at"], current["retrieved_at"]
                         )
                         snapshot["cached"] = snapshot["cached"] and current["cached"]
+        # Two outlets can share a name and an address. A page that shifted while it
+        # was read repeats an entry in full.
         if (
             len(rows) != total
-            or len({(item.name, item.address) for item in rows}) != total
+            or len({tuple(dict(item).values()) for item in rows}) != total
         ):
             for item in snapshots:
                 if item.get("source_url"):

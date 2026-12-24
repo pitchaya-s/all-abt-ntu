@@ -44,7 +44,7 @@ If you run MCP through `uvx`, use `uvx --python '>=3.10,<3.15' --from 'all-abt-n
 
 Your password is hidden while typing and stored encrypted locally in your OS keyring. The server never includes it in MCP responses sent to the LLM.
 
-The prompts save one account for STARS, NTULearn, Outlook, LibFacilities, One Stop and CareerAxis and enable automatic login/session recovery. Run `ntu auth save` again to update it, `ntu auth status` to check storage without revealing credentials, or `ntu auth delete` to remove it. MCP setup can also offer to save credentials when you enable personal tools.
+The prompts save one account for STARS, NTULearn, Outlook, LibFacilities, One Stop and CareerAxis and enable automatic login/session recovery. Outlook, LibFacilities and One Stop also need a [Microsoft sign-in](cli/auth.md#remember-microsoft-sign-in), as do the Student Intranet, InPlace and Library exam papers: run `ntu auth microsoft login` and approve it on your phone. Run `ntu auth save` again to update it, `ntu auth status` to check storage without revealing credentials, or `ntu auth delete` to remove it. MCP setup can also offer to save credentials when you enable personal tools.
 
 The keyring must be available and unlocked: Secret Service or KWallet on Linux, Keychain on macOS, Credential Manager on Windows. There is no plaintext fallback. Passwords are not accepted through MCP, command arguments, environment variables, `.env`, or client configuration. Remove any credentials left in your old configuration; the server no longer reads them. More details: [shared credential storage](architecture/credentials.md#credential-storage).
 

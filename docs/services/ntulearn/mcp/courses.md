@@ -107,11 +107,11 @@ None.
 
 ### `ntulearn_list_courses`
 
-List your enrolled NTULearn courses and organizations, including published availability and course IDs.
+List your enrolled NTULearn courses and organizations, including published availability and course IDs. Courses whose available is No or Disabled are closed to you and cannot be read.
 
 **Inputs:** common pagination and refresh parameters.
 
-**Returns:** enrolled course and organization memberships with `id`, `course_code`, `name`, availability, role, and organization flag when NTU provides them. Available memberships may include older sites and training; availability does not establish current-semester registration.
+**Returns:** enrolled course and organization memberships with `id`, `course_code`, `name`, availability, role, and organization flag when NTU provides them. `available` is `No` for a closed course and `Disabled` when your own enrolment is switched off; cross-course tools skip both. Available memberships may include older sites and training; availability does not establish current-semester registration.
 
 **Inputs**
 

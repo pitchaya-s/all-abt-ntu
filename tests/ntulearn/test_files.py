@@ -102,7 +102,7 @@ class FileTests(unittest.IsolatedAsyncioTestCase):
         module = "all_abt_ntu.shared.documents"
         with (
             patch(f"{module}.find_spec", return_value=None),
-            patch(f"{module}.subprocess.run") as run,
+            patch(f"{module}.run_module") as run,
         ):
             with self.assertRaisesRegex(DocumentError, "personal extra"):
                 extract(Path("notes.pdf"))

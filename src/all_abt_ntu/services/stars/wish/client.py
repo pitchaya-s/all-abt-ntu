@@ -19,7 +19,7 @@ class StarsPlannerClient:
         self.session = session
 
     def get_stars_planner(self, refresh: bool = False) -> StarsPlannerResult:
-        """Get registered courses, the published term, and saved Plans 1–3 with indexes and timetables. Use refresh after editing a plan."""
+        """Get registered courses with their classes (registered_sessions), the published term, and saved Plans 1–3 with indexes and timetables. Use refresh after editing a plan."""
         return cast(
             StarsPlannerResult,
             personal_fields(self.session.get_stars_planner(refresh=refresh)),

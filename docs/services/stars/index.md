@@ -44,7 +44,7 @@ Only NTU endpoints supply timetable and academic records. Forms are followed wit
 
 The client sends the Class Schedule form's published fields without credentials.
 
-WISH authentication follows NTU's [login workflow](https://wish.wis.ntu.edu.sg/pls/webexe/ldap_login.login). Credentials come from the [shared credential store](../../architecture/credentials.md#credential-storage), also used by NTULearn and LibFacilities; access restrictions and challenges are respected. Manage it locally with `ntu auth save`, `auth status`, and `auth delete`. Passwords are never accepted as MCP arguments or read from environment variables/config files.
+WISH authentication follows NTU's [login workflow](https://wish.wis.ntu.edu.sg/pls/webexe/ldap_login.login). Credentials come from the [shared credential store](../../architecture/credentials.md#credential-storage), also used by NTULearn; access restrictions and challenges are respected. Manage it locally with `ntu auth save`, `auth status`, and `auth delete`. Passwords are never accepted as MCP arguments or read from environment variables/config files.
 
 ### Tests
 

@@ -1,6 +1,6 @@
 """Human and JSON presentations of representative service results."""
 
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
 import shlex
@@ -8,11 +8,23 @@ import unittest
 from unittest.mock import patch
 
 from all_abt_ntu.cli.cli import create_app
+from all_abt_ntu.cli.common import fail
 from all_abt_ntu.cli.output import render
-from all_abt_ntu.cli.renderers import bus, learn, onestop, research, stars
-from all_abt_ntu.cli.renderers.common import auth_status, pagination
+from all_abt_ntu.cli.renderers import (
+    bus,
+    inplace,
+    intranet,
+    learn,
+    onestop,
+    outlook,
+    research,
+    stars,
+)
+from all_abt_ntu.cli.renderers.common import auth_status, pagination, table
 from all_abt_ntu.services.omnibus.models import Stop, Stops
 from datetime import datetime, timezone
+from rich.console import Console
+import typer
 from typer.testing import CliRunner
 
 
@@ -22,6 +34,205 @@ class OutputTests(unittest.TestCase):
         with redirect_stdout(stream):
             render(value, json_output=json_output, presenter=presenter)
         return stream.getvalue()
+
+    def test_upstream_text_cannot_control_the_terminal(self):
+        # A clipboard write, a screen clear, and the same introducer as one character.
+        hostile = "Hi \x1b]52;c;ZXZpbA==\x07\x1b[2J\x9b31m\ttab\nline"
+        data = {"announcements": [{"title": hostile, "body": hostile}]}
+        for presenter in (learn.announcements, None):
+            with self.subTest(presenter=presenter):
+                output = self.output(data, presenter)
+                self.assertNotRegex(output, r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+                self.assertIn("Hi ", output)
+                self.assertIn("line", output)
+        encoded = self.output(data, None, json_output=True)
+        self.assertNotRegex(encoded, r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+        self.assertEqual(json.loads(encoded), data)
+
+    def test_no_terminal_width_drops_a_column_or_breaks_an_identifier(self):
+        row = {
+            "title": "An example title of several words",
+            "authors": ["Somebody, Example"],
+            "publication_dates": ["2015"],
+            "resource_types": ["books"],
+            "availability_label": "Not available",
+            "record_id": "alma991008214229705146",
+            "context": "LC",
+            "url": "https://example.invalid/" + "a" * 60,
+        }
+        for width in (30, 80, 100, 120, 130, 160, 240):
+            with self.subTest(width=width):
+                stream = StringIO()
+                table(
+                    Console(file=stream, width=width, markup=False, emoji=False),
+                    "Records",
+                    [row, row],
+                    tuple(row),
+                )
+                output = stream.getvalue()
+                self.assertEqual(output.count(row["record_id"]), 2)
+                self.assertEqual(output.count(row["url"]), 2)
+                self.assertEqual(output.count("LC"), 2)
+                if "┏" in output:
+                    self.assertTrue(output.rstrip().endswith("┘"))
+                    self.assertLessEqual(max(map(len, output.splitlines())), width)
+                else:
+                    self.assertIn("  Context: LC", output)
+
+    def test_text_that_looks_like_an_emoji_code_is_left_alone(self):
+        for presenter in (learn.announcements, None):
+            with self.subTest(presenter=presenter):
+                output = self.output(
+                    {"announcements": [{"title": "cdi:a:100", "body": "1:100:5"}]},
+                    presenter,
+                )
+                self.assertIn("cdi:a:100", output)
+                self.assertIn("1:100:5", output)
+
+    def test_intranet_results_keep_addresses_whole_and_name_the_next_page(self):
+        url = "https://entuedu.sharepoint.com/sites/Student/" + "a" * 120 + ".pdf"
+        output = self.output(
+            {
+                "total": 348,
+                "results": [
+                    {
+                        "title": "Example guide",
+                        "url": url,
+                        "kind": "document",
+                        "site": "Example Office",
+                        "modified": "2026-10-19T02:43:14Z",
+                        "snippet": "About the guide",
+                    }
+                ],
+                "next_start": 1,
+            },
+            intranet.search,
+        )
+        self.assertIn(url, output)
+        self.assertIn("document · Example Office · changed 2026-10-19", output)
+        self.assertIn("More results: --start 1", output)
+        cursor = "Paged=TRUE&p_Modified=20261111%2010%3a05%3a25&" + "p" * 90
+        output = self.output(
+            {"pages": [], "next_cursor": cursor, "site": "x"}, intranet.pages
+        )
+        self.assertEqual(
+            shlex.split(output.split("--cursor", 1)[1].splitlines()[0]), [cursor]
+        )
+        output = self.output(
+            {"events": [], "sites_failed": 2, "truncated": True}, intranet.events
+        )
+        self.assertIn("More events match", output)
+        self.assertIn("2 site(s) could not be read", output)
+
+    def test_inplace_opportunities_show_dates_places_and_the_next_page(self):
+        output = self.output(
+            {
+                "total": 140,
+                "opportunities": [
+                    {
+                        "opportunity_id": "a3946437-9e39-41e6-bd63-08df4223532d",
+                        "name": "Example volunteering",
+                        "agency": "Example Agency",
+                        "type": "Volunteering Opportunity",
+                        "new": True,
+                        "starts": "2027-01-25T00:00:00+08:00",
+                        "ends": "2027-11-12T23:59:00+08:00",
+                        "durations": ["40 hours"],
+                        "applications_open": "2027-01-09T09:00:00+08:00",
+                        "applications_close": None,
+                        "can_apply": False,
+                        "places": 6,
+                        "places_available": 0,
+                    }
+                ],
+                "next_offset": 1,
+            },
+            inplace.opportunities,
+        )
+        for expected in (
+            "Example Agency · Volunteering Opportunity · New",
+            "2027-01-25 00:00 to 2027-11-12 23:59 · 40 hours",
+            "Applications: 2027-01-09 09:00; cannot apply now",
+            "Places available: 0 of 6",
+            "ID: a3946437-9e39-41e6-bd63-08df4223532d",
+            "More results: --offset 1",
+        ):
+            self.assertIn(expected, output)
+
+    def test_outlook_listings_keep_identifiers_and_cursors_whole(self):
+        message_id = "AAQkAGI2" * 10 + "="
+        cursor = f"1|45|conversation:{message_id}"
+        output = self.output(
+            {
+                "view": "focused",
+                "total_in_view": 45,
+                "complete": False,
+                "inbox_unread_count": 2,
+                "messages": [
+                    {
+                        "message_id": message_id,
+                        "sender": "Example Sender",
+                        "subject": "Example subject",
+                        "received": "Mon 2:15 PM",
+                        "preview": "An example preview",
+                        "unread": True,
+                        "pinned": False,
+                        "display_lines": ["Example Sender", "Example subject"],
+                    },
+                    {"message_id": None, "display_lines": ["A row", "of its own"]},
+                ],
+                "next_cursor": cursor,
+            },
+            outlook.messages,
+        )
+        self.assertIn(
+            "Example subject\n  Example Sender · Mon 2:15 PM · Unread", output
+        )
+        self.assertIn(f"  ID: {message_id}\n", output)
+        self.assertIn("of its own", output)
+        self.assertEqual(
+            shlex.split(output.split("--cursor", 1)[1].splitlines()[0]), [cursor]
+        )
+
+    def test_outlook_messages_say_how_to_read_on(self):
+        output = self.output(
+            {
+                "subject": "Example thread",
+                "message_count": 5,
+                "message_offset": 2,
+                "messages": [
+                    {
+                        "item_id": "AAexample",
+                        "sender": "Example Sender",
+                        "to": ["First Person", "Second Person"],
+                        "received": "Mon 12/7/2026 9:01 AM",
+                        "body": "Hello",
+                        "next_body_offset": 300,
+                        "attachments": [{"name": "notes.pdf", "size": "345 KB"}],
+                    }
+                ],
+                "undisplayed_messages": 1,
+                "next_message_offset": 3,
+            },
+            outlook.conversation,
+        )
+        for expected in (
+            "Message 3 of 5",
+            "From: Example Sender",
+            "To: First Person, Second Person",
+            "--message-offset 2 --body-offset 300",
+            "Attachment: notes.pdf (345 KB)",
+            "Item ID: AAexample",
+            "did not show 1 more message",
+            "More messages: --message-offset 3",
+        ):
+            self.assertIn(expected, output)
+
+    def test_error_text_cannot_control_the_terminal(self):
+        stream = StringIO()
+        with redirect_stderr(stream), self.assertRaises(typer.Exit):
+            fail(RuntimeError("Refused \x1b]0;title\x07 by the service"))
+        self.assertEqual(stream.getvalue(), "Error: Refused ]0;title by the service\n")
 
     def test_courses_only_show_selected_fields(self):
         data = {
@@ -239,20 +450,49 @@ class OutputTests(unittest.TestCase):
         for expected in ("Plan 1", "ZZ0001", "MON", "09:30", "LT1"):
             self.assertIn(expected, output)
 
-    def test_registered_courses_include_published_column_names(self):
+    def test_registered_courses_and_all_their_classes_are_shown(self):
         value = {
             "registered_courses": [
                 {
                     "course_code": "ZZ0001",
-                    "Course Title": "Example",
-                    "Index No": "10001",
-                    "Course AU": "3",
+                    "Title": "Example",
+                    "Index Number": "10001",
+                    "AU": "3",
+                    "Course Type": "Core",
+                    "Status": "Waitlist",
                 }
-            ]
+            ],
+            "registered_sessions": [
+                {"course_code": "ZZ0001", "day": "WED", "venue": venue}
+                for venue in ("ONLINE", "ROOM 1")
+            ],
         }
         output = self.output(value, stars.planner_show)
-        for expected in ("ZZ0001", "Example", "10001", "3"):
+        for expected in ("Example", "10001", "Core", "Waitlist", "ONLINE", "ROOM 1"):
             self.assertIn(expected, output)
+
+    def test_ntulearn_times_are_shown_in_singapore_time(self):
+        # 23:59 on the last day of the year, which Blackboard states in UTC.
+        item = {"title": "Essay", "start": "2026-12-31T15:59:00Z", "end": None}
+        for presenter, value in (
+            (learn.calendar, {"items": [item]}),
+            (learn.digest, {"upcoming": [item]}),
+            (
+                learn.grades,
+                {"columns": [{"id": "a", "name": "Essay 1", "due": item["start"]}]},
+            ),
+            (
+                learn.announcements,
+                {"announcements": [{"title": "x", "created": item["start"]}]},
+            ),
+        ):
+            with self.subTest(presenter=presenter):
+                output = self.output(value, presenter)
+                self.assertIn("2026-12-31 23:59", output)
+                self.assertIn("Singapore time", output)
+        self.assertIn(
+            item["start"], self.output({"items": [item]}, None, json_output=True)
+        )
 
     def test_grades_include_feedback_and_unmatched_grade_pages(self):
         value = {

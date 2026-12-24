@@ -52,7 +52,7 @@ Course inputs accept a unique enrolled course code or a Blackboard course ID fro
 
 Paginated tools accept `limit` from 1–100 with default 50, nonnegative `offset` with default 0, and `refresh` with default `false`. Follow `next_offset` until it is `null`. `refresh: true` bypasses cached JSON reads where that parameter is available. Responses include `retrieved_at`, `from_cache`, and `cache_age_seconds`.
 
-Recursive and cross-course tools add `complete`, `issues`, and `requests_used`. Inspect `issues` before treating a result as full coverage. `max_requests` is 1–200, normally defaulting to 100; it accounts for cached calls and reserves conservative units for multi-request operations. Narrow the course selection if the budget is exhausted.
+Recursive and cross-course tools add `complete`, `issues`, and `requests_used`. Inspect `issues` before treating a result as full coverage. `max_requests` is 1–200, normally defaulting to 100, and to 200 for the digest and course downloads; it accounts for cached calls and reserves conservative units for multi-request operations. Narrow the course selection if the budget is exhausted.
 
 Traversal uses `max_depth` of 1–10 with default 5, and `max_nodes` of 1–5000 with default 1000. Root items are depth 1. Depth, node, permission, and request limits are reported rather than silently hiding coverage gaps.
 

@@ -11,6 +11,7 @@ from all_abt_ntu.services.ntulearn.client.session import Session
 from all_abt_ntu.services.onestop.models import OneStopError
 from all_abt_ntu.services.onestop.session import OneStopSession
 from all_abt_ntu.services.stars.wish.session import WishSessionManager
+from tests.shared.microsoft.fake_session import FakeMicrosoftSession
 
 
 class ServiceAuthTests(unittest.TestCase):
@@ -39,7 +40,7 @@ class ServiceAuthTests(unittest.TestCase):
         self.assertTrue(status["session_verified"])
 
     def test_onestop_login_failure_is_not_reported_as_authenticated(self):
-        session = OneStopSession()
+        session = OneStopSession(FakeMicrosoftSession())
         self.addCleanup(session.close)
         with (
             patch.object(session, "_credentials", return_value=Mock()),

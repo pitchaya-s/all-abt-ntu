@@ -229,11 +229,12 @@ class FormService:
             )
         page = session._context.new_page()
         try:
-            page.goto(
-                page_url("sc_cat_item", {"sys_id": item_id}),
-                wait_until="networkidle",
-                timeout=PAGE_LOAD_MS,
-            )
+            url = page_url("sc_cat_item", {"sys_id": item_id})
+            page.goto(url, wait_until="networkidle", timeout=PAGE_LOAD_MS)
+            if not session.logged_in(page):
+                # One Stop ended the session since the last call.
+                session.renew()
+                page.goto(url, wait_until="networkidle", timeout=PAGE_LOAD_MS)
             page.wait_for_function(
                 "typeof angular!=='undefined' && [...document.querySelectorAll('[form-model][mandatory]')].some(e=>{const s=angular.element(e).isolateScope();return s?.formModel?.sys_id&&s.getGlideForm?.();})",
                 timeout=15000,

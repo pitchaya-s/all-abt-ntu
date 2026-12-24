@@ -5,6 +5,7 @@ from typing import Annotated, Literal, Optional
 import typer
 
 from ..execution import application_scope
+from ..renderers import intranet as views
 from ..services import invoke
 
 app = typer.Typer(
@@ -57,6 +58,7 @@ def cmd_search(
                 "start": start,
             },
             json_output,
+            presenter=views.search,
         )
 
 
@@ -64,7 +66,9 @@ def cmd_search(
 def cmd_filters(json_output: Json = False):
     """List the site paths, kinds, file types and catalogue values the other commands accept."""
     with application_scope() as application:
-        return invoke(application.intranet.list_filters, {}, json_output)
+        return invoke(
+            application.intranet.list_filters, {}, json_output, presenter=views.filters
+        )
 
 
 @app.command("sites")
@@ -76,7 +80,12 @@ def cmd_sites(
 ):
     """List the office, school and programme sites under the Student Intranet."""
     with application_scope() as application:
-        return invoke(application.intranet.list_sites, {"query": query}, json_output)
+        return invoke(
+            application.intranet.list_sites,
+            {"query": query},
+            json_output,
+            presenter=views.sites,
+        )
 
 
 @app.command("eservices")
@@ -94,8 +103,10 @@ def cmd_eservices(
     office: Annotated[
         Optional[str], typer.Option(help="An office code such as OAS.")
     ] = None,
-    limit: Annotated[int, typer.Option("--limit", "-l")] = 25,
-    offset: Annotated[int, typer.Option()] = 0,
+    limit: Annotated[
+        int, typer.Option("--limit", "-l", help="Results to return.")
+    ] = 25,
+    offset: Annotated[int, typer.Option(help="Result to start from.")] = 0,
     json_output: Json = False,
 ):
     """List the E-Services catalogue of student applications and systems."""
@@ -111,6 +122,7 @@ def cmd_eservices(
                 "offset": offset,
             },
             json_output,
+            presenter=views.eservices,
         )
 
 
@@ -118,7 +130,12 @@ def cmd_eservices(
 def cmd_navigation(json_output: Json = False):
     """Show the Student Intranet's top and side menus."""
     with application_scope() as application:
-        return invoke(application.intranet.get_navigation, {}, json_output)
+        return invoke(
+            application.intranet.get_navigation,
+            {},
+            json_output,
+            presenter=views.navigation,
+        )
 
 
 @app.command("pages")
@@ -127,7 +144,9 @@ def cmd_pages(
     title_contains: Annotated[
         Optional[str], typer.Option(help="Words in the page title.")
     ] = None,
-    limit: Annotated[int, typer.Option("--limit", "-l")] = 25,
+    limit: Annotated[
+        int, typer.Option("--limit", "-l", help="Results to return.")
+    ] = 25,
     cursor: Annotated[
         Optional[str], typer.Option(help="next_cursor from the previous call.")
     ] = None,
@@ -144,6 +163,7 @@ def cmd_pages(
                 "cursor": cursor,
             },
             json_output,
+            presenter=views.pages,
         )
 
 
@@ -153,7 +173,9 @@ def cmd_documents(
         Optional[str],
         typer.Argument(help="A folder path such as dept/sasd/oas/Shared Documents."),
     ] = None,
-    limit: Annotated[int, typer.Option("--limit", "-l")] = 100,
+    limit: Annotated[
+        int, typer.Option("--limit", "-l", help="Results to return.")
+    ] = 100,
     json_output: Json = False,
 ):
     """List the folders and files in one document folder."""
@@ -162,6 +184,7 @@ def cmd_documents(
             application.intranet.list_documents,
             {"folder": folder, "limit": limit},
             json_output,
+            presenter=views.documents,
         )
 
 
@@ -181,6 +204,7 @@ def cmd_page(
             application.intranet.read_page,
             {"url": url, "max_chars": max_chars},
             json_output,
+            presenter=views.page,
         )
 
 
@@ -201,6 +225,7 @@ def cmd_read(
             application.intranet.read_document,
             {"url": url, "max_chars": max_chars, "max_pages": max_pages},
             json_output,
+            presenter=views.read,
         )
 
 
@@ -219,6 +244,7 @@ def cmd_download(
             {"url": url, "destination": destination},
             json_output,
             side_effect=True,
+            presenter=views.download,
         )
 
 
@@ -229,7 +255,9 @@ def cmd_events(
         Optional[str], typer.Option(help="YYYY-MM-DD; default today.")
     ] = None,
     end_date: Annotated[Optional[str], typer.Option(help="YYYY-MM-DD.")] = None,
-    limit: Annotated[int, typer.Option("--limit", "-l")] = 25,
+    limit: Annotated[
+        int, typer.Option("--limit", "-l", help="Results to return.")
+    ] = 25,
     json_output: Json = False,
 ):
     """List events that offices and schools publish, earliest first, in Singapore time."""
@@ -243,4 +271,5 @@ def cmd_events(
                 "limit": limit,
             },
             json_output,
+            presenter=views.events,
         )

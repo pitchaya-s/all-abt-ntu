@@ -1,6 +1,6 @@
 import unittest
 from pathlib import Path
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 import httpx
 
@@ -181,6 +181,35 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(len(course.indexes), 36)
         self.assertIsNone(course.course_description)
         self.assertEqual(course.course_description_status, "unavailable")
+
+    def test_missing_description_is_read_again_before_the_schedule_expires(
+        self,
+    ) -> None:
+        content = "all_abt_ntu.services.stars.client.courses._fetch_course_content_html"
+        clock = Mock(return_value=10_000.0)
+        with (
+            patch(
+                "all_abt_ntu.services.stars.client.courses._fetch_html",
+                return_value=(HTML, "https://ntu.example/course"),
+            ) as schedule,
+            patch.object(courses.time, "monotonic", clock),
+        ):
+            with patch(content, side_effect=NTURequestError("unavailable")) as failed:
+                get_course("ZZ0001", 2026, 1)
+                clock.return_value += 59
+                again = get_course("ZZ0001", 2026, 1)
+            self.assertEqual(again.course_description_status, "unavailable")
+            failed.assert_called_once()
+            schedule.assert_called_once()
+            with patch(
+                content, return_value=(CONTENT_HTML, "https://ntu.example/content")
+            ) as recovered:
+                clock.return_value += 1
+                course = get_course("ZZ0001", 2026, 1)
+                self.assertEqual(course.course_description_status, "available")
+                clock.return_value += courses.CACHE_TTL_SECONDS - 1
+                get_course("ZZ0001", 2026, 1)
+            recovered.assert_called_once()
 
     def test_cache_evicts_oldest_entry_at_its_limit(self) -> None:
         def html_for(code: str) -> tuple[str, str]:

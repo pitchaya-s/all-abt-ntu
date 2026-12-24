@@ -21,7 +21,7 @@ The shared browser opens InPlace in a second page of its own browser. It presses
 | Confirmed placements and applications | The portal's Confirmed page |
 | Calendar | The portal's calendar, every kind of event and shift |
 | Shared documents | The portal's Shared Documents page, current or archived |
-| Document and attachment text | The file itself, read by the same sandboxed extractor as NTULearn |
+| Document and attachment text | The file itself, read by the same [separate process](../../architecture/security.md#credentials-and-external-data) as NTULearn files |
 
 Times are Singapore time, as InPlace keeps them.
 

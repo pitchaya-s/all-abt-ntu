@@ -19,6 +19,9 @@ from ..parser import (
     parse_course_prerequisite_metadata,
 )
 
+# How long a course is kept when its description could not be read.
+_DESCRIPTION_RETRY_SECONDS = 60
+
 _cache_lock = Lock()
 _cache: dict[tuple[int, str, str], tuple[float, Course]] = {}
 _prerequisite_cache: dict[tuple[int, str, str], tuple[float, dict[str, object]]] = {}
@@ -137,6 +140,9 @@ def get_course(course_code: str, academic_year: int, semester: int | str) -> Cou
             if key not in cache and len(cache) >= MAX_CACHE_ENTRIES:
                 oldest = min(cache, key=lambda cache_key: cache[cache_key][0])
                 del cache[oldest]
+            if description_status == "unavailable":
+                # Read the description again soon instead of leaving it out for a full TTL.
+                cached_at -= max(0, ttl - _DESCRIPTION_RETRY_SECONDS)
             cache[key] = (cached_at, course)
     return course
 

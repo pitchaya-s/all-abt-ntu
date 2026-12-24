@@ -1,14 +1,17 @@
 """Small presentation primitives shared by service-specific renderers."""
 
 from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime, timedelta, timezone
 from shlex import quote
 from typing import Any
 
 from rich.console import Console
 from rich.filesize import decimal
+from rich.padding import Padding
 from rich.table import Table
 from rich.tree import Tree
 
+_SINGAPORE = timezone(timedelta(hours=8))
 Data = Mapping[str, Any]
 Renderer = Callable[[Console, Data], None]
 
@@ -57,7 +60,23 @@ def file_size(bytes_count: int | None) -> str | None:
     return decimal(bytes_count) if bytes_count is not None else None
 
 
+# The narrowest a column of ordinary words is drawn before rows become blocks.
+_NARROWEST = 14
+
+
+def _whole(field: str) -> bool:
+    """An identifier or address is of use only in one piece."""
+    return field.split(".")[-1].split("_")[-1] in ("id", "url")
+
+
+def _width(field: str, cells: Sequence[str]) -> int:
+    words = [word for cell in (label(field), *cells) for word in cell.split() or [""]]
+    longest = max(len(word) for word in words)
+    return longest if _whole(field) else min(longest, _NARROWEST)
+
+
 def table(console: Console, title: str, rows, fields: Sequence[str]) -> None:
+    """Rows as a table, or as a block each where the terminal is too narrow for one."""
     rows = list(rows or [])
     if not rows:
         console.print(f"{title}: No results.")
@@ -70,16 +89,33 @@ def table(console: Console, title: str, rows, fields: Sequence[str]) -> None:
     if not fields:
         console.print(f"{title}: No displayable results.")
         return
+    columns = {field: [text(value_at(row, field)) for row in rows] for field in fields}
+    widths = {field: _width(field, cells) for field, cells in columns.items()}
+    names = {field: label(field.split(".")[-1]) for field in fields}
+    if sum(widths.values()) + 3 * len(fields) + 1 > console.width:
+        console.rule(title, style="bold")
+        heading = next((field for field in fields if not _whole(field)), fields[0])
+        for index in range(len(rows)):
+            entry(console, columns[heading][index])
+            for field in fields:
+                cell = columns[field][index]
+                if field == heading or not cell:
+                    continue
+                if _whole(field):
+                    console.print(f"  {names[field]}: {cell}", soft_wrap=True)
+                else:
+                    console.print(Padding(f"{names[field]}: {cell}", (0, 0, 0, 2)))
+        return
     result = Table(title=title)
     for field in fields:
-        minimum = None
-        if field.endswith("_id") or field == "id":
-            minimum = min(36, max(len(text(value_at(row, field))) for row in rows))
         result.add_column(
-            label(field.split(".")[-1]), min_width=minimum, overflow="fold"
+            names[field],
+            # Only the other columns shrink to fit.
+            no_wrap=_whole(field),
+            overflow="fold",
         )
-    for row in rows:
-        result.add_row(*(text(value_at(row, field)) for field in fields))
+    for cells in zip(*columns.values()):
+        result.add_row(*cells)
     console.print(result)
 
 
@@ -208,7 +244,7 @@ def sections(
         for row in rows:
             console.rule(text(row.get(heading) or title), style="bold")
             if date and row.get(date):
-                console.print(f"{label(date)}: {text(row[date])}")
+                console.print(f"{label(date)}: {clock(row[date])} (Singapore time)")
             if row.get(body):
                 console.print(text(row[body]), markup=False)
         pagination(console, data)
@@ -250,3 +286,40 @@ def download(console, data):
         {"path": data.get("path"), "size": file_size(data.get("bytes_written"))},
         ("path", "size"),
     )
+
+
+def entry(console: Console, title, *lines, url: str | None = None) -> None:
+    """One result as a heading with indented lines, for text too long for a table."""
+    console.print(text(title) or "Untitled", style="bold")
+    for line in lines:
+        if line:
+            console.print(Padding(text(line), (0, 0, 0, 2)))
+    if url:
+        # An address broken over two lines cannot be opened or copied.
+        console.print("  " + url, soft_wrap=True)
+
+
+def file_text(console: Console, data: Data) -> None:
+    console.rule(text(data.get("name") or "File"), style="bold")
+    if data.get("total_pages"):
+        console.print(f"Read {data.get('pages_read')} of {data['total_pages']} pages.")
+    console.print(data.get("text") or "No text was found.")
+    if data.get("truncated"):
+        console.print("The text was limited by the requested page or character count.")
+
+
+def clock(value: str | None) -> str:
+    """An ISO 8601 time as the date and time in Singapore."""
+    if not value:
+        return ""
+    try:
+        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return value
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(_SINGAPORE)
+    return moment.strftime("%Y-%m-%d %H:%M")
+
+
+def span(start: str | None, end: str | None) -> str:
+    return " to ".join(clock(value) for value in (start, end) if value)

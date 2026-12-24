@@ -8,10 +8,15 @@ from ..models import CourseGroups, CourseUsers, Group, Person
 from ..parser.response import required, text
 
 
+# Blackboard fills name fields with these: which name the person chose to display,
+# written as GivenName or GIVEN_NAME depending on the endpoint.
+_NAME_SETTINGS = {"givenname", "familyname", "othername", "both"}
+
+
 def _name(value):
     if isinstance(value, str):
         value = value.strip()
-        if value and value.casefold() not in {"givenname", "familyname"}:
+        if value and value.casefold().replace("_", "") not in _NAME_SETTINGS:
             return value
     return None
 

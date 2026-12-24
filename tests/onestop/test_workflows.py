@@ -31,6 +31,7 @@ from all_abt_ntu.services.onestop.session import BASE, OneStopSession, PortalPag
 from all_abt_ntu.services.onestop.services.tickets import TicketContext, TicketService
 from tests.shared.browser import launch_chromium
 from tests.shared.credential_fixtures import stored_credentials
+from tests.shared.microsoft.fake_session import FakeMicrosoftSession
 
 
 ITEM, RECORD, COMMENT = "a" * 32, "b" * 32, "c" * 32
@@ -113,7 +114,7 @@ class SubmissionTests(unittest.TestCase):
         self.assertEqual(fn.call_count, 1)
 
     def test_session_nested_workflows_do_not_deadlock_and_rotation_clears_handles(self):
-        s = OneStopSession()
+        s = OneStopSession(FakeMicrosoftSession())
         self.addCleanup(s.close)
         with stored_credentials():
             s._run(s._credentials)
@@ -295,6 +296,40 @@ class NativeWorkflowTests(unittest.TestCase):
         for field in ("locked", "secret", "unknown"):
             with self.assertRaises(OneStopError):
                 apply_values(d, {field: "forbidden"})
+
+    def test_a_draft_opens_after_one_stop_ended_the_session(self):
+        body = """<script>logged_in = %s; angular = {element: () => ({isolateScope:
+          () => ({formModel: {sys_id: 'x'}, getGlideForm: () => ({})})})}</script>
+          <div form-model mandatory></div>"""
+        session = self.session
+        session.signed_in = False
+        session._context = self.context
+        self.context.unroute("**/*")
+        self.context.route(
+            "**/*",
+            lambda route: route.fulfill(
+                status=200,
+                body=body % str(session.signed_in).lower(),
+                content_type="text/html",
+            ),
+        )
+
+        def renew():
+            session.signed_in = True
+
+        session.renew = Mock(side_effect=renew)
+        session.logged_in = lambda page: page.evaluate(OneStopSession._ready)
+        prepared = object()
+        with patch(
+            "all_abt_ntu.services.onestop.services.forms.apply_values",
+            return_value=prepared,
+        ):
+            self.assertIs(FormService(session).prepare(ITEM), prepared)
+            session.renew.assert_called_once_with()
+            # A session that still works is left alone.
+            FormService(session).prepare(ITEM)
+        session.renew.assert_called_once_with()
+        self.assertEqual(len(session._drafts), 2)
 
     def test_partial_form_edit_disposes_draft_before_it_can_be_submitted(self):
         service, draft = self.form()

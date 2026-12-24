@@ -1,6 +1,6 @@
 import time
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from jsonschema import Draft202012Validator
 from mcp import Client
@@ -16,6 +16,7 @@ from all_abt_ntu.shared.credentials import (
     save_credentials,
 )
 from tests.shared.credential_fixtures import stored_credentials
+from tests.shared.microsoft.fake_session import FakeMicrosoftSession
 from tests.onestop.fixtures import (
     ARTICLE,
     CATEGORY,
@@ -54,6 +55,23 @@ class ClientTests(unittest.TestCase):
         )
         with self.assertRaises(OneStopError):
             self.client.list_catalog_items(query="help", category_id=CATEGORY)
+
+    def test_a_category_is_complete_when_nothing_was_cut_off_by_the_limit(self):
+        read = self.session.read
+        # One Stop's total also counts items it does not offer this account.
+        for limit, complete in ((500, True), ("15", True), (3, False), (None, False)):
+            with self.subTest(limit=limit):
+
+                def category(*args, **kwargs):
+                    page = read(*args, **kwargs)
+                    if limit is not None:
+                        page.data["category"]["limit"] = limit
+                    return page
+
+                with patch.object(self.session, "read", side_effect=category):
+                    items = self.client.list_catalog_items(category_id=CATEGORY)
+                self.assertEqual((items.available_count, items.total_count), (3, 4))
+                self.assertIs(items.complete, complete)
 
     def test_knowledge_text_pagination_links_and_nonexhaustive_search(self):
         results = self.client.search_knowledge(" VPN ")
@@ -171,7 +189,7 @@ class ClientTests(unittest.TestCase):
 
 class SessionTests(unittest.TestCase):
     def setUp(self):
-        self.session = OneStopSession()
+        self.session = OneStopSession(FakeMicrosoftSession())
         self.addCleanup(self.session.close)
 
     def test_revoked_credentials_block_cached_reads_and_clear_status(self):
@@ -226,100 +244,6 @@ class SessionTests(unittest.TestCase):
             self.session._run(fail)
         self.assertNotIn("private-test-secret", str(error.exception))
         self.assertNotIn("session-secret", str(error.exception))
-
-    def test_unsupported_login_host_receives_no_password(self):
-        with stored_credentials():
-            self.session._page = Mock(url="https://unexpected.invalid/adfs/ls/")
-            with patch.object(self.session, "_open"):
-                with self.assertRaisesRegex(OneStopError, "unsupported login host"):
-                    self.session._login(read_credentials())
-            self.session._page.locator.assert_not_called()
-
-    def test_recent_password_failure_does_not_block_an_existing_valid_session(self):
-        with stored_credentials():
-            self.session._page = Mock(
-                url="https://ntuadminonestop.service-now.com/ntussp"
-            )
-            self.session._page.evaluate.return_value = True
-            self.session._login_not_before = time.monotonic() + 60
-            with patch.object(self.session, "_open"):
-                self.session._login(read_credentials())
-            self.assertTrue(self.session._verified)
-            self.assertEqual(self.session._login_not_before, 0)
-            self.session._page.locator.assert_not_called()
-
-    def test_password_cooldown_blocks_only_another_password_submission(self):
-        with stored_credentials():
-            page = Mock(url="https://loginfs.ntu.edu.sg/adfs/ls/")
-            body = Mock()
-            body.inner_text.return_value = "Sign in"
-            password = Mock()
-            password.count.return_value = 1
-            page.locator.side_effect = lambda selector: {
-                "body": body,
-                "#passwordInput:visible": password,
-            }.get(selector, Mock())
-            self.session._page = page
-            self.session._login_not_before = time.monotonic() + 60
-            with (
-                patch.object(self.session, "_open"),
-                self.assertRaisesRegex(OneStopError, "Wait one minute"),
-            ):
-                self.session._login(read_credentials())
-            page.locator.assert_any_call("body")
-            self.assertFalse(page.locator("#userNameInput").fill.called)
-
-    def test_redirected_portal_text_is_not_a_password_rejection(self):
-        with stored_credentials():
-            page = Mock(url="https://loginfs.ntu.edu.sg/adfs/ls/")
-            page.evaluate.return_value = True
-            body, password, submit = Mock(), Mock(), Mock()
-            password.count.return_value = 1
-
-            def portal_body():
-                page.url = "https://ntuadminonestop.service-now.com/ntussp"
-                return (
-                    '"Incorrect filter on the table": "Incorrect filter on the table"'
-                )
-
-            responses = iter(("Sign in", None))
-
-            def read_body(**kwargs):
-                return next(responses) or portal_body()
-
-            body.inner_text.side_effect = read_body
-            page.locator.side_effect = lambda selector: {
-                "body": body,
-                "#passwordInput:visible": password,
-                "#submitButton": submit,
-            }.get(selector, Mock())
-            self.session._page = page
-            with patch.object(self.session, "_open"):
-                self.session._login(read_credentials())
-            self.assertTrue(self.session._verified)
-            submit.click.assert_called_once()
-
-    def test_visible_identity_provider_error_is_a_login_rejection(self):
-        with stored_credentials():
-            page = Mock(url="https://loginfs.ntu.edu.sg/adfs/ls/")
-            body, password, error, submit = Mock(), Mock(), Mock(), Mock()
-            body.inner_text.return_value = "Sign in"
-            password.count.return_value = 1
-            error.count.return_value = 1
-            error.inner_text.return_value = "The user name or password is incorrect."
-            page.locator.side_effect = lambda selector: {
-                "body": body,
-                "#passwordInput:visible": password,
-                "#errorText:visible": error,
-                "#submitButton": submit,
-            }.get(selector, Mock())
-            self.session._page = page
-            with (
-                patch.object(self.session, "_open"),
-                self.assertRaisesRegex(OneStopError, "rejected"),
-            ):
-                self.session._login(read_credentials())
-            submit.click.assert_called_once()
 
 
 class ProtocolTests(unittest.IsolatedAsyncioTestCase):

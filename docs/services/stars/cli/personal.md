@@ -75,7 +75,7 @@ Use `ntu stars planner show --help` for the current interface.
 
 #### Result
 
-The result may include: `service`, `page_title`, `academic_year`, `semester`, `registration_notice`, `registered_courses`, `registered_courses_status`, `planner_tables`, `timetable_tables`, `timetable_status`, `saved_plans`, `source_url`, `retrieved_at`, `from_cache`, `cache_age_seconds`.
+The result may include: `service`, `page_title`, `academic_year`, `semester`, `registration_notice`, `registered_courses`, `registered_sessions`, `registered_courses_status`, `planner_tables`, `timetable_tables`, `timetable_status`, `saved_plans`, `source_url`, `retrieved_at`, `from_cache`, `cache_age_seconds`.
 
 For the corresponding MCP operation and its field types, see the [MCP schema](../mcp/personal.md#stars_get_stars_planner).
 

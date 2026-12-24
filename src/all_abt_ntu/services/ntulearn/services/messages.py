@@ -13,7 +13,7 @@ from ..client.client import PREFIX, identifier, mapping, model, page_parameters
 from ..models import LearnError, MessageDetail, Messages, MessageSummary, Person
 from ..parser.response import record_page, required, text
 from .people import person
-from .scan import LimitReached, Scan, aware, resolve_course_ids
+from .scan import CLOSED, LimitReached, Scan, aware, pages, resolve_course_ids
 
 
 def _cursor(query):
@@ -111,6 +111,13 @@ async def _mailbox(client, scan, course_id, refresh):
     own = await scan.get(client, PREFIX + "/users/me", refresh=refresh)
     own_id = identifier(required(own, "id"))
     if courses is None:
+        closed = {
+            course.id
+            async for course in pages(
+                scan, client.list_courses, "courses", refresh=refresh
+            )
+            if course.available in CLOSED
+        }
         courses = [
             identifier(required(row, "courseId"))
             async for row in _rows(
@@ -119,6 +126,13 @@ async def _mailbox(client, scan, course_id, refresh):
             if row.get("isCourseMessagesEnabled") is not False
             and row.get("isUserAvailable") is not False
         ]
+        unread = closed.intersection(courses)
+        if unread:
+            scan.issue(
+                "messages",
+                f"Courses now closed to you, whose messages cannot be read: {len(unread)}.",
+            )
+            courses = [course for course in courses if course not in unread]
 
     async def course_conversations(course):
         summaries = []
@@ -225,7 +239,7 @@ async def read_message(
     max_requests: RequestBudget = 100,
     refresh: bool = False,
 ) -> MessageDetail:
-    "Read a message's full body and published conversation recipients. Supply course_id and conversation_id from ntulearn_list_messages for direct lookup, or omit both for a bounded mailbox search. Conversation participants may differ from a message's exact To/Cc/Bcc recipients; this scope is explicit in the result. Does not mark messages read."
+    "Read a message's full body and published conversation recipients. Supply course_id and conversation_id from ntulearn_list_messages for direct lookup, or omit both for a bounded mailbox search. Conversation participants may differ from a message's exact To/Cc/Bcc recipients; this scope is explicit in the result. When includes_all_course_members is true, recipients lists only people with a published name and recipient_count gives the total. Does not mark messages read."
     async with client.session.operation():
         message_id = identifier(message_id)
         if (course_id is None) != (conversation_id is None):
@@ -304,14 +318,20 @@ async def read_message(
                 for user in people.values()
                 if user.id != summary.sender.id and user.id not in excluded
             ]
+            recipient_count = len(recipients)
+            everyone = conversation.get("includesAllMembers")
+            if everyone is True:
+                # A whole course can be thousands of people, most without a name here.
+                recipients = [user for user in recipients if user.name]
             return model(
                 MessageDetail,
                 message=summary,
                 body=text(body),
                 recipients=recipients,
+                recipient_count=recipient_count,
                 recipient_categories=categories,
                 excluded_participant_ids=excluded,
-                includes_all_course_members=conversation.get("includesAllMembers"),
+                includes_all_course_members=everyone,
                 **scan.metadata(),
             )
         raise LearnError(

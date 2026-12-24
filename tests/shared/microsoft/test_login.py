@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 import os
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 from urllib.parse import urlsplit
 
 from mcp import Client
@@ -24,9 +24,50 @@ from all_abt_ntu.shared.credentials import Credentials
 from all_abt_ntu.shared.microsoft.login import (
     AUTHENTICATOR_APPROVAL,
     MicrosoftInteractionRequired,
+    MicrosoftLoginError,
     microsoft_browser,
+    sign_in,
 )
 from all_abt_ntu.shared.microsoft.profile import MicrosoftProfile
+
+
+class SignInLoopTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_redirect_that_leaves_no_page_text_does_not_end_the_sign_in(self):
+        from playwright.async_api import TimeoutError as BrowserTimeout
+
+        page = Mock(url="https://login.microsoftonline.com/authorize")
+        page.goto = AsyncMock()
+
+        async def no_body(**kwargs):
+            page.url = "https://site.example/home"
+            raise BrowserTimeout("no body")
+
+        page.locator.return_value.inner_text = no_body
+        await sign_in(
+            page,
+            Credentials(),
+            entry_url="https://site.example/",
+            service_hosts={"site.example"},
+            signed_in=AsyncMock(return_value=True),
+            resume_only=True,
+        )
+
+    async def test_a_slow_service_is_not_reported_as_an_expired_sign_in(self):
+        page = Mock(url="https://site.example/home")
+        page.goto = AsyncMock()
+        page.wait_for_timeout = AsyncMock()
+        with (
+            patch("all_abt_ntu.shared.microsoft.login._RESUME_SECONDS", 0.05),
+            self.assertRaisesRegex(MicrosoftLoginError, "did not reach the service"),
+        ):
+            await sign_in(
+                page,
+                Credentials(),
+                entry_url="https://site.example/",
+                service_hosts={"site.example"},
+                signed_in=AsyncMock(return_value=False),
+                resume_only=True,
+            )
 
 
 class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):

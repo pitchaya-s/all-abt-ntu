@@ -34,8 +34,19 @@ _AREA_URLS = {
     "mail": "https://outlook.office.com/mail/",
     "calendar": "https://outlook.office.com/calendar/",
     "people": "https://outlook.office.com/people/",
-    "tasks": "https://outlook.office.com/tasks/",
+    # Without ?app, Microsoft shows a page about To Do instead of the task lists.
+    "tasks": "https://outlook.office.com/tasks/?app",
     "settings": "https://outlook.cloud.microsoft/mail/0/options/mail/layout",
+}
+
+# To Do has synced once its lists and rows have not changed for this long.
+_SETTLED_SECONDS = 1.5
+_SETTLE_LIMIT_SECONDS = 10
+
+# A command that appears once the area has loaded, not only Outlook's own frame.
+_READY_BUTTONS = {
+    "calendar": re.compile(r"^New event\b", re.I),
+    "people": re.compile(r"^New contact\b", re.I),
 }
 
 
@@ -101,22 +112,46 @@ async def _require_tasks(page: Page) -> None:
     await page.add_locator_handler(welcome, dismiss_welcome)
 
 
+async def _settle_tasks(page: Page) -> None:
+    """Wait until To Do stops changing: it draws every list empty, then syncs."""
+    options = task_lists(page).get_by_role("option")
+    rows = page.get_by_role("row")
+    previous = None
+    deadline = anyio.current_time() + _SETTLE_LIMIT_SECONDS
+    unchanged_since = anyio.current_time()
+    while anyio.current_time() < deadline:
+        current = (
+            await options.evaluate_all(
+                "options => options.map(option => option.ariaLabel || option.innerText)"
+            ),
+            await rows.count(),
+        )
+        if current != previous:
+            previous, unchanged_since = current, anyio.current_time()
+        elif anyio.current_time() - unchanged_since >= _SETTLED_SECONDS:
+            return
+        await anyio.sleep(0.1)
+
+
 async def open_area(page: Page, area: OutlookArea) -> None:
     if area not in _AREA_URLS:
         raise OutlookError("Choose mail, calendar, people, tasks, or settings.")
-    if _https_host(page.url) not in _OUTLOOK_HOSTS or area_of(page) != area:
+    opened = _https_host(page.url) not in _OUTLOOK_HOSTS or area_of(page) != area
+    if opened:
         await page.goto(_AREA_URLS[area], wait_until="domcontentloaded", timeout=20_000)
     if area == "tasks":
         await _require_tasks(page)
+        if opened:
+            await _settle_tasks(page)
     elif area == "settings":
         settings = page.locator('[role="dialog"]:visible').or_(
             page.get_by_role("heading", name=re.compile(r"^Settings$", re.I))
         )
         await settings.first.wait_for(timeout=12_000)
-    elif area == "calendar":
-        await page.get_by_role(
-            "button", name=re.compile(r"^New event\b", re.I)
-        ).first.wait_for(timeout=16_000)
+    elif area in _READY_BUTTONS:
+        await page.get_by_role("button", name=_READY_BUTTONS[area]).first.wait_for(
+            timeout=16_000
+        )
     else:
         await page.locator("button:visible, [role=tab]:visible").first.wait_for(
             timeout=12_000

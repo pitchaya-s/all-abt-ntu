@@ -2,6 +2,7 @@
 
 import typer
 
+from ...common import printable
 from ...execution import application_scope
 from ...output import render
 from ...renderers import onestop as views
@@ -18,8 +19,8 @@ def _show_workflow(value, presenter):
 
 def _choose(choices, label):
     for index, choice in enumerate(choices, 1):
-        typer.echo(f"{index}. {choice.label}", err=True)
-    number = typer.prompt(label, type=int, err=True)
+        typer.echo(f"{index}. {printable(choice.label)}", err=True)
+    number = typer.prompt(printable(label), type=int, err=True)
     if not 1 <= number <= len(choices):
         raise typer.BadParameter("Choose a number from the displayed list.")
     return choices[number - 1]
@@ -46,7 +47,9 @@ def _fill_draft(draft, *, allow_appointment=False):
                     return draft
                 typer.echo(
                     "Editable fields: "
-                    + ", ".join(f"{field.name} ({field.label})" for field in editable),
+                    + printable(
+                        ", ".join(f"{field.name} ({field.label})" for field in editable)
+                    ),
                     err=True,
                 )
                 name = typer.prompt("Field name", err=True)
@@ -60,7 +63,7 @@ def _fill_draft(draft, *, allow_appointment=False):
                 if field.name not in missing or field.read_only:
                     continue
                 if getattr(field, "reference", False):
-                    query = typer.prompt(f"Search {field.label}", err=True)
+                    query = typer.prompt(printable(f"Search {field.label}"), err=True)
                     matches = invoke(
                         application.onestop_forms.search_references,
                         {
@@ -84,7 +87,7 @@ def _fill_draft(draft, *, allow_appointment=False):
                         field.choices, f"Choose {field.label}"
                     ).value
                 else:
-                    values[field.name] = typer.prompt(field.label, err=True)
+                    values[field.name] = typer.prompt(printable(field.label), err=True)
             if not values:
                 raise typer.BadParameter(
                     "The form needs a field that cannot be filled here; use the One Stop portal."

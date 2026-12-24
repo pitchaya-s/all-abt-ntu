@@ -26,7 +26,9 @@ _TIMEOUT_MS = 30_000
 # person to answer that challenge.
 _REACH_SECONDS = 60
 # How long a saved sign-in has to reach the service without anyone signing in.
-_RESUME_SECONDS = 15
+# A page that asks for the account ends the wait early, so this only bounds a slow site.
+_RESUME_SECONDS = 30
+_BODY_TIMEOUT_MS = 5000
 _CHALLENGE_SECONDS = 180
 # The address and password fields of Microsoft and of NTU, and the account picker.
 _ASKS = (
@@ -238,6 +240,8 @@ async def sign_in(
     With a choice, the service's own sign-in page is also expected; its button is
     pressed once, and nothing else on that page is touched.
     """
+    from playwright.async_api import TimeoutError as BrowserTimeout
+
     if _https_host(entry_url) not in service_hosts:
         raise MicrosoftLoginError("The sign-in entry URL has an unexpected host.")
     await page.goto(entry_url, wait_until="domcontentloaded", timeout=_TIMEOUT_MS)
@@ -264,7 +268,11 @@ async def sign_in(
         if host is None or host not in _IDENTITY_HOSTS:
             raise MicrosoftLoginError("The login reached an unexpected host.")
 
-        body = await page.locator("body").inner_text(timeout=5000)
+        try:
+            body = await page.locator("body").inner_text(timeout=_BODY_TIMEOUT_MS)
+        except BrowserTimeout:
+            # A redirect can leave the page without a body for a moment.
+            continue
         if _https_host(page.url) != host:
             continue
         method = next(
@@ -351,7 +359,7 @@ async def sign_in(
                 await page.locator("#idBtn_Back").click()
         await page.wait_for_timeout(500)
 
-    if resume_only:
+    if resume_only and _https_host(page.url) not in service_hosts:
         raise MicrosoftInteractionRequired(
             f"The saved Microsoft sign-in needs to be renewed. {SIGN_IN_HINT}"
         )

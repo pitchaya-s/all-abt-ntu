@@ -179,6 +179,21 @@ class SessionTests(unittest.TestCase):
         self.assertTrue(s._verified)
         field.click.assert_called_once()
 
+    def test_a_confirmation_page_is_explained_instead_of_read_as_the_account(self):
+        s = self.session
+        page = s._page = Mock(
+            url="https://careeraxis.ntu.edu.sg/students/settings/communication"
+        )
+        page.goto.return_value = None
+        page.locator.return_value.inner_text.return_value = "Confirm your settings"
+        page.locator.return_value.count.return_value = 1
+        with patch.object(s, "_open"), patch.object(s, "_pace"):
+            with self.assertRaisesRegex(CareerAxisError, "review the settings"):
+                s._navigate("/students/jobs/search", Mock())
+        self.assertFalse(s._verified)
+        # Confirming records the person's choices, so nothing is pressed for them.
+        page.locator.return_value.click.assert_not_called()
+
 
 @unittest.skipUnless(
     find_spec("playwright"), "Optional personal extra is not installed"

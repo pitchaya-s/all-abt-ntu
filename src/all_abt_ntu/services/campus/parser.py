@@ -16,7 +16,7 @@ def locations(body, page):
         )
         for item in data["items"]
     ]
-    if len({(item.name, item.address) for item in rows}) != len(rows):
+    if len({tuple(dict(item).values()) for item in rows}) != len(rows):
         raise ServiceError(
             "NTU returned duplicate locations; no complete directory was inferred."
         )

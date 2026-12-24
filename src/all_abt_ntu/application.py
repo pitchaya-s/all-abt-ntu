@@ -105,7 +105,7 @@ class Application:
 
         return self._get(
             "library_session",
-            lambda: FacilitySession(browser_owner=self.chromium),
+            lambda: FacilitySession(self.outlook_session, browser_owner=self.chromium),
             lambda session: session.close(),
         )
 
@@ -216,7 +216,7 @@ class Application:
 
         return self._get(
             "onestop_session",
-            lambda: OneStopSession(browser_owner=self.chromium),
+            lambda: OneStopSession(self.outlook_session, browser_owner=self.chromium),
             lambda session: session.close(),
         )
 

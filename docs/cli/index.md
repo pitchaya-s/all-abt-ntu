@@ -13,7 +13,7 @@ The `cli` extra installs the terminal interface; `personal` adds what authentica
 
 When no credentials are saved, the credential prompt defaults to yes. If credentials are already saved, replacing them defaults to no. Setup skips the Chromium prompt when the matching Playwright browser is already installed.
 
-`ntu auth status` checks the local keyring only. Service commands such as `ntu onestop auth status` attempt a real sign-in to verify that service; they may require a network connection and can report an MFA or CAPTCHA challenge.
+`ntu auth status` checks the local keyring only. Service commands such as `ntu onestop auth status` attempt a real sign-in to verify that service; they may require a network connection and can report that a Microsoft sign-in or another check is needed.
 
 The `personal` extra includes NTULearn browser cookie discovery. See the [NTULearn session settings](../services/ntulearn/index.md#sessions) for the sign-in order and how to disable discovery.
 

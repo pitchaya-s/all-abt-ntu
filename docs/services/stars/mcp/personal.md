@@ -55,7 +55,8 @@ Get registered courses, the published term, and saved Plans 1–3 with indexes a
 | `academic_year` | `integer` or `null` | Yes | — |
 | `semester` | `integer` or `null` | Yes | — |
 | `registration_notice` | `string` or `null` | Yes | — |
-| `registered_courses` | array of object of `string` | Yes | — |
+| `registered_courses` | array of object of `string` | Yes | One row per course; its classes are in `registered_sessions` |
+| `registered_sessions` | array of [`PlannerSession`](types.md#mcp-type-plannersession) | Yes | Every class of the registered indexes, each with its course and index |
 | `registered_courses_status` | `string` | Yes | — |
 | `planner_tables` | array of [`PersonalTable`](types.md#mcp-type-personaltable) | Yes | — |
 | `timetable_tables` | array of [`PersonalTable`](types.md#mcp-type-personaltable) | Yes | — |

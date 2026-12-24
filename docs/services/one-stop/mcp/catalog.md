@@ -52,7 +52,7 @@ Unknown fields are not accepted.
 
 ### `onestop_list_catalog_items`
 
-Search the student's One Stop service catalog with query, or browse one category_id. Supply at most one filter; no filter returns popular items. Distinguishes external links, knowledge and native forms; use form_item_id for get_catalog_item. Category results can be partial. next_offset pages retrieved records only; complete=false means the source does not establish full coverage.
+Search the student's One Stop service catalog with query, or browse one category_id. Supply at most one filter; no filter returns popular items. Distinguishes external links, knowledge and native forms; use form_item_id for get_catalog_item. In a category, total_count also counts items NTU does not offer your account; complete=true means every item it does offer is listed. next_offset pages retrieved records only; complete=false means the source does not establish full coverage.
 
 **Inputs**
 

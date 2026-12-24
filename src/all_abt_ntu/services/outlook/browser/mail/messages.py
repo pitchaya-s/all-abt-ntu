@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import time
-from asyncio import gather
+from asyncio import gather, sleep
 from datetime import date
 from typing import TYPE_CHECKING, Any, Literal, cast
 from weakref import WeakKeyDictionary
@@ -130,6 +130,22 @@ _THREAD_RENDERED = """({thread, parts}) => {
     if (!stated) return true;
     return [...document.querySelectorAll(parts)].filter(shown).length >= Number(stated[1]);
 }"""
+
+# On a page that has just loaded, a message shows its date and text first, then its
+# sender, then each address line as one string, and last the cards that open from
+# the sender and from every name on those lines.
+_HEADERS_DRAWN = """(panes, body) => panes.every(pane => {
+    if (pane.matches(body)) return true;
+    const sender = pane.querySelector('[id^="MSG_"][id$="_FROM"]');
+    if (sender && !sender.innerText.trim()) return false;
+    if (!pane.querySelector('[aria-label^="From: " i]')) return false;
+    return ['To: ', 'Cc: '].every(prefix => {
+        const line = [...pane.querySelectorAll('[aria-label^="' + prefix + '" i]')]
+            .find(node => !node.matches('button, [role=button]'));
+        return !line || line.querySelector('button[aria-label], [role=button][aria-label]');
+    });
+})"""
+_HEADER_SECONDS = 2.5
 
 
 async def open_mail(page: Page) -> None:
@@ -739,6 +755,15 @@ async def message_panes(page: Page) -> tuple[Locator, bool]:
     return bodies.and_(page.locator(f":not(:is({_BODY}) *)")), False
 
 
+async def _settle_headers(panes: Locator) -> None:
+    """Wait for the senders and recipients of the displayed messages."""
+    deadline = time.monotonic() + _HEADER_SECONDS
+    while not await panes.evaluate_all(_HEADERS_DRAWN, _BODY):
+        if time.monotonic() >= deadline:
+            return  # The odd message has no card for its sender.
+        await sleep(0.05)
+
+
 async def conversation(
     page: Page,
     message_id: str,
@@ -765,6 +790,7 @@ async def conversation(
     )
     replies = page.locator(_AUTOMATIC_REPLY)
     panes, single = await message_panes(page)
+    await _settle_headers(panes)
     total = await panes.count()
     stop = min(total, message_offset + message_limit)
     found: list[tuple[dict, str | None, list[dict]]] = []

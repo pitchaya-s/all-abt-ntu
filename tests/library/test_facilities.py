@@ -13,6 +13,7 @@ from all_abt_ntu.services.library.facilities import (
 from all_abt_ntu.services.library.models import LibraryError
 from all_abt_ntu.services.library.facilities.session import FacilitySession
 from all_abt_ntu.services.library.facilities.schedule import parse_slots, schedule_path
+from tests.shared.microsoft.fake_session import FakeMicrosoftSession
 from .facility_fixtures import GRID, MAP, fake_facility_get, fake_schedule, snapshot
 
 
@@ -96,10 +97,10 @@ class FacilityTests(unittest.TestCase):
         ]:
             with self.assertRaises(LibraryError):
                 schedule_path(*ids)
-        session = FacilitySession()
+        session = FacilitySession(FakeMicrosoftSession())
         self.addCleanup(session.close)
         with patch(
-            "all_abt_ntu.services.library.facilities.session.read_credentials",
+            "all_abt_ntu.shared.microsoft.portal.read_credentials",
             side_effect=CredentialError("Keyring locked"),
         ):
             with self.assertRaisesRegex(LibraryError, "Keyring locked"):
@@ -107,7 +108,7 @@ class FacilityTests(unittest.TestCase):
         self.assertIsNone(session._context)
 
     def test_cached_personal_results_require_current_credentials_and_are_copied(self):
-        session = FacilitySession()
+        session = FacilitySession(FakeMicrosoftSession())
         self.addCleanup(session.close)
         credentials = Credentials(
             username="example", password="synthetic", revision="a" * 32
@@ -120,7 +121,7 @@ class FacilityTests(unittest.TestCase):
             fake_schedule("2026-10-24", 100),
         )
         with patch(
-            "all_abt_ntu.services.library.facilities.session.read_credentials",
+            "all_abt_ntu.shared.microsoft.portal.read_credentials",
             return_value=credentials,
         ):
             first = session.get_schedule("2026-10-24", 100)
@@ -128,7 +129,7 @@ class FacilityTests(unittest.TestCase):
             self.assertTrue(session.get_schedule("2026-10-24", 100).spaces)
             self.assertTrue(first.cached)
         with patch(
-            "all_abt_ntu.services.library.facilities.session.read_credentials",
+            "all_abt_ntu.shared.microsoft.portal.read_credentials",
             return_value=Credentials(),
         ):
             with self.assertRaises(LibraryError):
@@ -136,7 +137,7 @@ class FacilityTests(unittest.TestCase):
         self.assertFalse(session._cache)
 
     def test_browser_errors_do_not_leak_details(self):
-        session = FacilitySession()
+        session = FacilitySession(FakeMicrosoftSession())
         self.addCleanup(session.close)
         with patch.object(
             session,
@@ -156,7 +157,7 @@ class FacilityTests(unittest.TestCase):
         )
         for status in (302, 403):
             with self.subTest(status=status):
-                session = FacilitySession()
+                session = FacilitySession(FakeMicrosoftSession())
                 self.addCleanup(session.close)
                 session._revision = credentials.revision
                 session._context = MagicMock()
@@ -183,10 +184,10 @@ class FacilityTests(unittest.TestCase):
                 context = session._context
                 with (
                     patch(
-                        "all_abt_ntu.services.library.facilities.session.read_credentials",
+                        "all_abt_ntu.shared.microsoft.portal.read_credentials",
                         return_value=credentials,
                     ),
-                    patch.object(session, "_navigate") as login,
+                    patch.object(session, "_visit") as login,
                     patch.object(session, "_pace"),
                 ):
                     if status == 302:
@@ -206,82 +207,11 @@ class FacilityTests(unittest.TestCase):
                         self.assertEqual(login.call_count, 1)
                         context.clear_cookies.assert_not_called()
 
-    def test_mfa_and_wrong_password_stop_without_repeated_submission(self):
-        credentials = Credentials(
-            username="example", password="synthetic", revision="a" * 32
-        )
-        for body in (["Verify your identity"], ["Sign in", "Incorrect password"]):
-            with self.subTest(body=body):
-                session = FacilitySession()
-                self.addCleanup(session.close)
-                page = session._page = MagicMock()
-                page.url = "https://loginfs.ntu.edu.sg/adfs/ls/"
-                page.goto.return_value = None
-                body_locator = MagicMock()
-                body_locator.inner_text.side_effect = body
-                error_locator = MagicMock()
-                error_locator.count.return_value = 1
-                error_locator.inner_text.return_value = "Incorrect password"
-                field = MagicMock()
-                field.count.return_value = 1
-                page.locator.side_effect = lambda selector: {
-                    "body": body_locator,
-                    "#errorText:visible": error_locator,
-                }.get(selector, field)
-                with patch.object(session, "_open"), patch.object(session, "_pace"):
-                    with self.assertRaises(LibraryError):
-                        session._navigate("/space/100", credentials)
-                self.assertEqual(
-                    field.fill.call_count,
-                    0 if len(body) == 1 else 2,
-                )
-
-    def test_redirected_library_page_text_is_not_a_password_error(self):
-        session = FacilitySession()
-        self.addCleanup(session.close)
-        page = session._page = MagicMock()
-        page.url = "https://loginfs.ntu.edu.sg/adfs/ls/"
-        page.goto.return_value = None
-        page.evaluate.return_value = True
-        body, field = MagicMock(), MagicMock()
-        field.count.return_value = 1
-        responses = iter(("Sign in", None, "Incorrect filter on the table"))
-
-        def read_body(**kwargs):
-            value = next(responses)
-            if value is None:
-                page.url = "https://libcalendar.ntu.edu.sg/space/100"
-                return "Incorrect filter on the table"
-            return value
-
-        body.inner_text.side_effect = read_body
-        page.locator.side_effect = lambda selector: (
-            body if selector == "body" else field
-        )
-        credentials = Credentials(
-            username="example", password="synthetic", revision="a" * 32
-        )
-        with patch.object(session, "_open"), patch.object(session, "_pace"):
-            session._navigate("/space/100", credentials)
-        field.click.assert_called_once()
-
-    def test_category_session_recognizes_configuration_without_room_heading(self):
-        session = FacilitySession()
-        self.addCleanup(session.close)
-        page = session._page = MagicMock()
-        page.goto.return_value = None
-        page.url = "https://libcalendar.ntu.edu.sg/spaces?lid=10&gid=20"
-        page.locator.return_value.inner_text.return_value = "Space Availability"
-        page.evaluate.return_value = True
-        with patch.object(session, "_open"), patch.object(session, "_pace"):
-            session._navigate("/spaces?lid=10&gid=20", Credentials())
-        page.locator.return_value.fill.assert_not_called()
-
     def test_category_all_resources_sentinel_matches_the_official_grid_query(self):
         credentials = Credentials(
             username="example", password="synthetic", revision="a" * 32
         )
-        session = FacilitySession()
+        session = FacilitySession(FakeMicrosoftSession())
         self.addCleanup(session.close)
         session._revision = credentials.revision
         session._context = MagicMock()
@@ -303,10 +233,10 @@ class FacilityTests(unittest.TestCase):
         context.request.post.return_value = response
         with (
             patch(
-                "all_abt_ntu.services.library.facilities.session.read_credentials",
+                "all_abt_ntu.shared.microsoft.portal.read_credentials",
                 return_value=credentials,
             ),
-            patch.object(session, "_navigate"),
+            patch.object(session, "_visit"),
             patch.object(session, "_pace"),
         ):
             result = session.get_schedule("2026-10-24", location_id=10, group_id=20)
@@ -317,7 +247,7 @@ class FacilityTests(unittest.TestCase):
         credentials = Credentials(
             username="example", password="synthetic", revision="a" * 32
         )
-        session = FacilitySession()
+        session = FacilitySession(FakeMicrosoftSession())
         self.addCleanup(session.close)
         session._revision = credentials.revision
         session._context = MagicMock()
@@ -328,10 +258,10 @@ class FacilityTests(unittest.TestCase):
         )
         with (
             patch(
-                "all_abt_ntu.services.library.facilities.session.read_credentials",
+                "all_abt_ntu.shared.microsoft.portal.read_credentials",
                 return_value=credentials,
             ),
-            patch.object(session, "_navigate"),
+            patch.object(session, "_visit"),
         ):
             with self.assertRaisesRegex(LibraryError, "different facility"):
                 session.get_schedule("2026-10-24", 100)
