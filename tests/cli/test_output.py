@@ -2,6 +2,7 @@
 
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+from itertools import product
 import json
 import shlex
 import unittest
@@ -60,11 +61,18 @@ class OutputTests(unittest.TestCase):
             "context": "LC",
             "url": "https://example.invalid/" + "a" * 60,
         }
-        for width in (30, 80, 100, 120, 130, 160, 240):
-            with self.subTest(width=width):
+        # Older Windows consoles draw a table with other characters.
+        for width, legacy in product((30, 80, 100, 120, 130, 160, 240), (False, True)):
+            with self.subTest(width=width, legacy=legacy):
                 stream = StringIO()
                 table(
-                    Console(file=stream, width=width, markup=False, emoji=False),
+                    Console(
+                        file=stream,
+                        width=width,
+                        markup=False,
+                        emoji=False,
+                        legacy_windows=legacy,
+                    ),
                     "Records",
                     [row, row],
                     tuple(row),
@@ -73,7 +81,7 @@ class OutputTests(unittest.TestCase):
                 self.assertEqual(output.count(row["record_id"]), 2)
                 self.assertEqual(output.count(row["url"]), 2)
                 self.assertEqual(output.count("LC"), 2)
-                if "┏" in output:
+                if "┘" in output:
                     self.assertTrue(output.rstrip().endswith("┘"))
                     self.assertLessEqual(max(map(len, output.splitlines())), width)
                 else:
