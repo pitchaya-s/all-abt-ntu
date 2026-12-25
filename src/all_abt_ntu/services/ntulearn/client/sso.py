@@ -93,7 +93,7 @@ async def login(
                 if _CHALLENGE.search(body):
                     if headless:
                         raise LearnError(
-                            "NTULearn requires MFA or CAPTCHA. Set NTULEARN_HEADLESS=false and complete it in the local browser; no security checks were bypassed."
+                            "NTULearn requires MFA or CAPTCHA. Run `ntu config set browser.headless false`, then retry and complete it in the browser window; no security checks were bypassed."
                         )
                     await page.wait_for_timeout(500)
                     continue

@@ -3,10 +3,12 @@
 import unittest
 
 from tests.interface import (
+    SCHEMA,
     breaking_changes,
     current_interface,
     recorded_interface,
     render,
+    render_schema,
 )
 
 
@@ -25,6 +27,21 @@ class InterfaceTests(unittest.TestCase):
             render(current),
             "Record the additions with `uv run python -m tests.interface`.",
         )
+
+    def test_editors_get_the_current_configuration_schema(self):
+        self.assertEqual(
+            SCHEMA.read_text(encoding="utf-8"),
+            render_schema(),
+            "Write it with `uv run python -m tests.interface`.",
+        )
+
+    def test_a_tool_and_a_family_never_share_a_name(self):
+        # Their choices share one map in the configuration.
+        names = [
+            entry.split()[-1] for entry in recorded_interface() if " tool " in entry
+        ]
+        self.assertGreater(len(names), 100)
+        self.assertEqual([name for name in names if "_" not in name], [])
 
     def test_only_changes_that_stop_something_working_are_breaking(self):
         before = {"tool a": {"x", "x:integer", "!x", "y"}, "tool b": set()}

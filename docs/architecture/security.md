@@ -4,7 +4,7 @@
 
 ## Local profiles
 
-The local MCP server supports a **public** profile and a **personal** profile. The personal profile adds authenticated operations, including actions and downloads. Tool-family and individual-tool settings restrict what the server exposes and apply to MCP. Tools that a later release adds to the personal profile stay off until you review them with `ntu update`. Direct CLI commands use their own confirmation prompts.
+The local MCP server supports a **public** profile and a **personal** profile. The personal profile adds authenticated operations, including actions and downloads. You can add profiles of your own, each with its own access: public tools, personal tools that only read, or every tool. Choices for tool families and individual tools restrict what the server exposes and apply to MCP. Anything in a saved profile that the installed version does not understand counts as the strictest choice. Personal tools that a later release adds stay off until you review them with `ntu update`. Direct CLI commands use their own confirmation prompts.
 
 The hosted HTTP server registers only public, read-only tools. It does not accept NTU credentials or register personal operations. See [Hosting](../mcp/hosting.md) for deployment boundaries and request limits.
 

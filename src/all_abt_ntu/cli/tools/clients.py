@@ -131,7 +131,10 @@ def register_command(provider: str, launcher: list[str]) -> None:
         raise ConfigError(f"Could not run {provider}: {error}") from error
     if existing.returncode == 0:
         if provider == "claude":
-            print(f"{NAME} is already configured in Claude Code; left unchanged.")
+            print(
+                f"{NAME} is already configured in Claude Code; left unchanged. To replace "
+                f"it, run `claude mcp remove {NAME}` and set up again."
+            )
             return
         if not questionary.confirm(
             f"Replace the existing {NAME} configuration in Codex?", default=False
@@ -314,7 +317,8 @@ def register_claude_desktop(launcher: list[str]) -> None:
     print(f"Configured {NAME} in {path}. Quit and reopen Claude Desktop to load it.")
 
 
-def configure_clients() -> None:
+def configure_clients(profile: str | None = None) -> None:
+    """Register the server, which starts the default profile unless one is named."""
     import questionary
 
     choices = [
@@ -334,6 +338,8 @@ def configure_clients() -> None:
     if not providers:
         return
     launcher = mcp_launch_command()
+    if profile is not None:
+        launcher = [*launcher, "--profile", profile]
     failures = []
     for provider in providers:
         try:

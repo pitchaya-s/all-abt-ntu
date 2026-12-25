@@ -28,7 +28,7 @@ class UploadBoundaryTests(unittest.TestCase):
                 self.assertEqual(
                     upload_file(str(directory / "file.txt"))[2], b"permitted"
                 )
-                secret = directory.parent / "tools.json"
+                secret = directory.parent / "config.json"
                 secret.write_text("not uploadable")
                 with self.assertRaisesRegex(OneStopError, "approved"):
                     upload_file(str(secret))

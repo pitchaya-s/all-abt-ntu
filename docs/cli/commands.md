@@ -46,9 +46,9 @@ One Stop request applications and appointment bookings run as standalone interac
 
 | Command | What it does |
 | --- | --- |
-| [`ntu config list`](config.md#cmd-config-list) | Show saved service settings. |
-| [`ntu config set`](config.md#cmd-config-set) | Save a service setting, such as `ntulearn.headless`. |
-| [`ntu config unset`](config.md#cmd-config-unset) | Remove a saved service setting. |
+| [`ntu config list`](config.md#cmd-config-list) | Show saved settings and profiles. |
+| [`ntu config set`](config.md#cmd-config-set) | Save a setting, such as `ntulearn.timeout_seconds`, or the access of a profile. |
+| [`ntu config unset`](config.md#cmd-config-unset) | Remove a saved setting or profile. |
 
 ## stars
 

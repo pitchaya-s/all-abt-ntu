@@ -54,10 +54,7 @@ class Chromium:
         self._headless = (
             headless
             if headless is not None
-            else all(
-                setting_value(name, "true").lower() != "false"
-                for name in ("CAREERAXIS_HEADLESS", "NTULEARN_HEADLESS")
-            )
+            else setting_value("NTU_BROWSER_HEADLESS", "true").lower() != "false"
         )
 
     def _worker(self) -> BlockingPortal:

@@ -24,17 +24,16 @@ from all_abt_ntu.shared.microsoft.profile import (
 )
 from .common import fail
 from .config import (
-    SETTINGS,
+    BUILT_IN_PROFILES,
     ConfigError,
     load_config,
     read_config,
     save_config,
     service_environment,
-    setting_entry,
-    setting_errors,
-    visible_settings,
+    set_value,
+    unset_value,
+    visible_config,
 )
-from .helpers import Profile
 from .output import render
 
 mcp = typer.Typer(invoke_without_command=True, help="Run and configure the MCP server.")
@@ -114,10 +113,10 @@ def setup_cli(ctx: typer.Context):
 @mcp.callback()
 def mcp_main(
     ctx: typer.Context,
-    profile: Profile = typer.Option(None, help="Server profile: public or personal."),
+    profile: str | None = typer.Option(
+        None, help="Server profile: public, personal or one you named in setup."
+    ),
 ):
-    if profile not in (None, "public", "personal"):
-        raise typer.BadParameter("Choose public or personal.")
     try:
         ctx.with_resource(service_environment(load_config()))
     except ConfigError as error:
@@ -140,15 +139,17 @@ def setup(ctx: typer.Context):
 
     try:
         assert ctx.parent is not None
-        if setup_tools(ctx.parent.obj):
+        profile = ctx.parent.obj
+        if setup_tools(profile):
             save_auth()
-        configure_clients()
+        # Clients start the default profile unless setup was for a named one.
+        configure_clients(None if profile in BUILT_IN_PROFILES else profile)
     except (ConfigError, RuntimeError) as error:
         fail(error)
 
 
 def update(
-    profile: Profile = typer.Option(
+    profile: str | None = typer.Option(
         None, help="Review tools for this profile instead of the configured one."
     ),
     no_upgrade: bool = typer.Option(
@@ -372,80 +373,41 @@ def microsoft_logout():
 
 @config_app.command("list")
 def config_list():
-    """Show saved service settings as JSON."""
+    """Show saved settings and profiles as JSON."""
     try:
-        current = read_config()
-        settings = visible_settings(current["env"])
-        tools = current.get("tools", {})
-        if isinstance(tools, dict):
-            settings["tools"] = {"write": tools.get("write", True)}
-        render(settings, json_output=True)
+        render(visible_config(read_config()), json_output=True)
     except ConfigError as error:
         fail(error)
 
 
+SettingName = Annotated[
+    str,
+    typer.Argument(
+        help="Setting name, such as ntulearn.timeout_seconds or profiles.personal.access."
+    ),
+]
+
+
 @config_app.command("set")
 def config_set(
-    name: Annotated[
-        str,
-        typer.Argument(help="Setting name, such as ntulearn.headless or tools.write."),
-    ],
-    value: Annotated[
-        str, typer.Argument(help="Value to save for this service setting.")
-    ],
+    name: SettingName,
+    value: Annotated[str, typer.Argument(help="Value to save for this setting.")],
 ):
-    """Set a service setting for the CLI and MCP."""
+    """Save a setting for the CLI and MCP, or the access of an MCP profile."""
     try:
         current = read_config()
-        if name == "tools.write":
-            tools = current.setdefault("tools", {})
-            if not isinstance(tools, dict) or value.lower() not in ("true", "false"):
-                raise ConfigError(
-                    "Use true or false for tools.write in the tools object."
-                )
-            tools["write"] = value.lower() == "true"
-        else:
-            section, separator, key = name.partition(".")
-            if not separator or not section or not key:
-                raise ConfigError("Use a setting name such as ntulearn.headless.")
-            if "password" in key.lower() or "secret" in key.lower():
-                raise ConfigError("Credentials cannot be stored in configuration.")
-            _, rendered = setting_entry(section, key, value, parse=True)
-            kind = SETTINGS[section][key][1] if section != "other" else str
-            parsed = rendered == "true" if kind is bool else kind(rendered)
-            current["env"].setdefault(section, {})[key] = parsed
-            if error := setting_errors(current["env"]).get(name):
-                raise ConfigError(error)
-        path = save_config(current)
-        print(f"Updated setting in {path}.")
+        set_value(current, name, value)
+        print(f"Updated setting in {save_config(current)}.")
     except ConfigError as error:
         fail(error)
 
 
 @config_app.command("unset")
-def config_unset(
-    name: Annotated[
-        str,
-        typer.Argument(help="Setting name, such as ntulearn.headless or tools.write."),
-    ],
-):
-    """Remove a saved service setting."""
+def config_unset(name: SettingName):
+    """Remove a saved setting or profile."""
     try:
-        section, separator, key = name.partition(".")
-        if not separator or not section or not key:
-            raise ConfigError("Use a setting name such as ntulearn.headless.")
         current = read_config()
-        if name == "tools.write":
-            tools = current.get("tools", {})
-            if not isinstance(tools, dict):
-                raise ConfigError("Expected tools to be an object.")
-            tools.pop("write", None)
-        else:
-            values = current["env"].get(section, {})
-            values.pop(key, None)
-            if not values:
-                current["env"].pop(section, None)
-        path = save_config(current)
-        print(f"Updated setting in {path}.")
+        unset_value(current, name)
+        print(f"Updated setting in {save_config(current)}.")
     except ConfigError as error:
         fail(error)

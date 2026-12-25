@@ -27,8 +27,7 @@ class SharedChromiumTests(unittest.IsolatedAsyncioTestCase):
             {
                 "XDG_STATE_HOME": local.name,
                 "LOCALAPPDATA": local.name,
-                "CAREERAXIS_HEADLESS": "true",
-                "NTULEARN_HEADLESS": "true",
+                "NTU_BROWSER_HEADLESS": "true",
             },
         )
         settings.start()

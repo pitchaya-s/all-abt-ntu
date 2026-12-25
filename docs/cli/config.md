@@ -11,7 +11,7 @@
 <a id="cmd-config-list"></a>
 ### `ntu config list`
 
-Show saved service settings as JSON.
+Show saved settings and MCP profiles as JSON, in the layout of the [configuration file](../mcp/configuration.md#configuration-file).
 
 #### Usage
 
@@ -25,23 +25,25 @@ ntu config list
 
 #### Notes
 
-The CLI and local MCP server share [service settings](../mcp/configuration.md). The `tools.write` setting applies to MCP. Use `ntu mcp` to manage profiles and select individual tools.
+The CLI and local MCP server share [service settings](../mcp/configuration.md#settings). [Profiles](../mcp/configuration.md#profiles) apply only to MCP; use `ntu mcp setup` and `ntu mcp tools` to choose their tools. A value that may be a secret is shown as `[hidden]`.
 
 <a id="cmd-config-set"></a>
 ### `ntu config set`
 
-Set a service setting for the CLI and local MCP server.
+Save a setting for the CLI and local MCP server, or the access of an MCP profile.
 
 #### Usage
 
 ```sh
-ntu config set ntulearn.headless false
-ntu config set tools.write false
+ntu config set browser.headless false
+ntu config set profiles.personal.access read
+ntu config set default_profile personal
+ntu config set environment.HTTPS_PROXY http://proxy.example:8080
 ```
 
 #### Arguments and options
 
-- `NAME`: **Required.** The dotted setting name, such as `ntulearn.headless`.
+- `NAME`: **Required.** A setting such as `ntulearn.timeout_seconds`, or `default_profile`, `profiles.NAME.access` or `environment.NAME`.
 - `VALUE`: **Required.** The value to save in the setting’s expected format.
 - `--help`, `-h`: Show help.
 
@@ -52,12 +54,13 @@ Changes apply to the next CLI command. Restart the MCP server to apply them ther
 <a id="cmd-config-unset"></a>
 ### `ntu config unset`
 
-Remove a saved service setting.
+Remove a saved setting or profile.
 
 #### Usage
 
 ```sh
-ntu config unset ntulearn.headless
+ntu config unset browser.headless
+ntu config unset profiles.chatgpt
 ```
 
 #### Arguments and options
@@ -67,4 +70,4 @@ ntu config unset ntulearn.headless
 
 #### Notes
 
-After removal, the setting uses its default unless an environment variable overrides it. Restart the MCP server to apply the change.
+After removal, a setting uses its default unless an environment variable overrides it. A profile without `access` offers public tools only. Restart the MCP server to apply the change.

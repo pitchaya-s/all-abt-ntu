@@ -33,7 +33,9 @@ def _run_mcp(arguments):
         prog="ntu mcp",
         description="Run the MCP server; setup and tool management require the CLI and MCP extras.",
     )
-    parser.add_argument("--profile", choices=("public", "personal"))
+    parser.add_argument(
+        "--profile", help="public, personal or a profile you named in setup"
+    )
     parser.add_argument("command", nargs="?", choices=("setup", "tools"))
     parser.add_argument("arguments", nargs=argparse.REMAINDER)
     options = parser.parse_args(arguments)

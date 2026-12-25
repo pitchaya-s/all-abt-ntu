@@ -48,7 +48,7 @@ ntu mcp tools disable ntulearn
 ntu mcp tools enable mazemap_get_directions
 ```
 
-Run `setup` again to change your profile or family selection; press → on a family there to choose its individual tools. `tools list` shows families, and `--all` shows individual tools. `[~]` means a family is partially enabled. Commands manage tools available in the active profile. Disabling a family also disables tools added to it later. Explicitly enabling a family enables all its tools in the active profile, including actions and downloads. You can disable individual tools afterward. Restart the MCP server after changes. Settings do not affect the hosted server.
+Run `setup` again to change your access or family selection; press → on a family there to choose its individual tools. `tools list` shows families, and `--all` shows individual tools. `[~]` means a family is partially enabled. Commands manage the default profile; add `--profile NAME` before `tools` for another. Disabling a family also disables tools added to it later. Explicitly enabling a family enables all its tools in the active profile, including actions and downloads. You can disable individual tools afterward. Restart the MCP server after changes. Settings do not affect the hosted server.
 
 Without saved settings, the server uses the public profile. See [Configuration file](configuration.md#configuration-file) for the file format and service settings.
 
@@ -57,9 +57,10 @@ Without saved settings, the server uses the public profile. See [Configuration f
 Profiles limit which tools a local server can offer:
 
 - **public:** public information only.
-- **personal** includes public and authenticated tools. Actions and downloads are available by default. Set `ntu config set tools.write false` for a read-only personal server.
+- **personal** includes public and authenticated tools. Actions and downloads are available by default. Run `ntu config set profiles.personal.access read` for a read-only personal server.
+- **Your own**, each with its own access and tools. For example, `ntu mcp --profile chatgpt setup` creates one and registers it with the clients you select. See [Profiles](configuration.md#profiles).
 
-Setup saves your profile. Pass `--profile` to override it for a particular invocation. Your tool selection still applies. MCP clients can apply their own approval settings before sending an action or download call.
+Setup saves your default profile. Pass `--profile` to start another. Each profile keeps its own tool selection. MCP clients can apply their own approval settings before sending an action or download call.
 
 ## Codex
 

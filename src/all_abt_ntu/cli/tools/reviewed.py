@@ -1,10 +1,17 @@
-"""The personal profile's tools that need no review when no review was recorded.
+"""Which personal tools a person has reviewed, so that later ones start off.
 
-A configuration without tools.known was made by a release that did not record one, or
-only by `ntu config` or `ntu mcp tools`. Tools missing here are new to it and stay off
-until reviewed. Never add a tool: it would turn itself on for those people.
+The record is not a choice, so it is kept with the machine's state and not in the
+configuration. Without it, only UNRECORDED_TOOLS count as reviewed.
 """
 
+import json
+from pathlib import Path
+
+from all_abt_ntu.shared.paths import state_dir
+
+from ..config import ConfigError, write_json
+
+# Never add a tool: it would turn itself on for people who have no record.
 UNRECORDED_TOOLS = frozenset(
     """
     careeraxis_auth_status careeraxis_get_opportunity careeraxis_get_record
@@ -63,3 +70,33 @@ UNRECORDED_TOOLS = frozenset(
     stars_get_undergraduate_exam_schedule stars_save_stars_plan stars_search_courses
     """.split()
 )
+
+
+def review_record() -> Path:
+    return state_dir() / "reviewed-tools.json"
+
+
+def _recorded() -> dict:
+    try:
+        recorded = json.loads(review_record().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return recorded if isinstance(recorded, dict) else {}
+
+
+def reviewed_tools(profile: str) -> set[str] | None:
+    """The tools reviewed for a profile, or None without a usable record."""
+    names = _recorded().get(profile)
+    if not isinstance(names, list):
+        return None
+    return {name for name in names if isinstance(name, str)}
+
+
+def record_review(profile: str, names: list[str]) -> None:
+    try:
+        write_json(review_record(), {**_recorded(), profile: names})
+    except OSError as error:
+        raise ConfigError(
+            f"Your tool choices were saved, but not that you reviewed them: {error}. "
+            "New tools stay off until you review them again."
+        ) from error

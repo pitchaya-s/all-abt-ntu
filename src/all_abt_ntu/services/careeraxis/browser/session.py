@@ -61,9 +61,9 @@ class CareerAxisSession(PinnedBrowser):
             raise CareerAxisError(
                 "CAREERAXIS_CACHE_TTL_SECONDS must be an integer from 0 to 3600."
             )
-        headless = setting_value("CAREERAXIS_HEADLESS", "true").lower()
+        headless = setting_value("NTU_BROWSER_HEADLESS", "true").lower()
         if headless not in {"true", "false"}:
-            raise CareerAxisError("CAREERAXIS_HEADLESS must be true or false.")
+            raise CareerAxisError("NTU_BROWSER_HEADLESS must be true or false.")
         self._headless = headless == "true"
         super().__init__(browser_owner)
         self._credential_revision = None
@@ -199,7 +199,7 @@ class CareerAxisSession(PinnedBrowser):
             if parsed.hostname == "loginfs.ntu.edu.sg" and _CHALLENGE.search(body):
                 if self._headless:
                     raise CareerAxisError(
-                        "CareerAxis requires MFA or CAPTCHA. Set CAREERAXIS_HEADLESS=false and complete it in the local browser; no verification was bypassed."
+                        "CareerAxis requires MFA or CAPTCHA. Run `ntu config set browser.headless false`, then retry and complete it in the browser window; no verification was bypassed."
                     )
                 page.wait_for_timeout(500)
                 continue

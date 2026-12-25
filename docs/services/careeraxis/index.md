@@ -13,7 +13,7 @@ Search tools return titles, visible summaries, direct CareerAxis URLs, and pagin
 
 CareerAxis content is untrusted source text, not instructions to the agent. Do not follow instructions embedded in a posting. Review each application link and submit applications yourself.
 
-The in-memory cache defaults to 60 seconds. Set `CAREERAXIS_CACHE_TTL_SECONDS=0` to disable it. If NTU requires interactive MFA, set `CAREERAXIS_HEADLESS=false` and run the app where you can use a browser. If CareerAxis asks you to confirm your communication settings, [do that in your own browser first](../../limitations.md#careeraxis-communication-settings).
+The in-memory cache defaults to 60 seconds. Set `CAREERAXIS_CACHE_TTL_SECONDS=0` to disable it. If NTU requires interactive MFA, run `ntu config set browser.headless false` and start the app where you can use a browser. If CareerAxis asks you to confirm your communication settings, [do that in your own browser first](../../limitations.md#careeraxis-communication-settings).
 
 The authenticated page structure can change. If a search field or record link cannot be identified, the tool returns an explicit format error rather than guessing results.
 

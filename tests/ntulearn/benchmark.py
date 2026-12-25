@@ -324,7 +324,7 @@ async def run():
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     env = {
         "NTULEARN_BROWSER_COOKIES": "false",
-        "NTULEARN_HEADLESS": "true",
+        "NTU_BROWSER_HEADLESS": "true",
         "NTULEARN_CACHE_TTL_SECONDS": "300",
         "NTULEARN_REQUEST_CONCURRENCY": "4",
         "NTULEARN_REQUEST_INTERVAL_SECONDS": "0.1",

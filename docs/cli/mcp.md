@@ -24,7 +24,7 @@ ntu mcp --profile public
 
 #### Arguments and options
 
-- `--profile`: Select `public` or `personal`. Omit it to use the saved profile.
+- `--profile`: Start `public`, `personal` or a [profile you named](../mcp/configuration.md#profiles). Omit it to use the default profile.
 - `--help`, `-h`: Show server options.
 
 #### Notes
@@ -34,12 +34,13 @@ The server communicates over stdin and stdout. The hosted server is configured s
 <a id="cmd-mcp-setup"></a>
 ### `ntu mcp setup`
 
-Choose a profile, enabled tool families and clients to configure.
+Choose which tools to use and the clients to configure.
 
 #### Usage
 
 ```sh
 ntu mcp setup
+ntu mcp --profile chatgpt setup
 ```
 
 #### Arguments and options
@@ -48,7 +49,9 @@ ntu mcp setup
 
 #### Notes
 
-In the family list, press → on a family to choose its tools one by one: they start as last saved, or all on for a family that is off, space toggles one, and enter or ← goes back. A family whose tools you all turn off is unchecked, and the list shows how many tools a partly chosen family has on. In the personal profile, a tool added since your last review starts off and is marked `(new)`, and its family shows how many of its tools are new. The [Microsoft sign-in tools](../mcp/tools.md#microsoft-sign-in) are not in the list; they are on whenever a tool that needs that sign-in is on.
+Setup asks whether to use public information only, public and personal tools that only read, or every tool. It saves the first as the `public` profile and the others as `personal`, and makes it the default. With `--profile NAME` before `setup`, it creates or changes a profile of that name and registers the clients you select to start it.
+
+In the family list, press → on a family to choose its tools one by one: they start as last saved, or all on for a family that is off, space toggles one, and enter or ← goes back. A family whose tools you all turn off is unchecked, and the list shows how many tools a partly chosen family has on. In a profile with personal tools, a tool added since your last review starts off and is marked `(new)`, and its family shows how many of its tools are new. The [Microsoft sign-in tools](../mcp/tools.md#microsoft-sign-in) are not in the list; they are on whenever a tool that needs that sign-in is on.
 
 Setup requires an interactive terminal. It may offer Chromium installation and keyring authentication for personal tools. Existing client configuration is handled as described in [MCP setup](../mcp/index.md).
 
@@ -70,7 +73,7 @@ ntu mcp tools list --all
 
 #### Notes
 
-The command uses the saved profile unless a profile is selected before `tools`. In the personal profile, a tool added since your last review is marked `(new)` and stays off until you run [`ntu update`](#cmd-update) or enable it by name.
+The command uses the default profile unless you select one before `tools`, as in `ntu mcp --profile chatgpt tools list`. In a profile with personal tools, a tool added since your last review is marked `(new)` and stays off until you run [`ntu update`](#cmd-update) or enable it by name.
 
 <a id="cmd-mcp-tools-enable"></a>
 ### `ntu mcp tools enable`
@@ -90,7 +93,7 @@ ntu mcp tools enable stars
 
 #### Notes
 
-Enabling an entire family can enable its actions and downloads. Use `ntu mcp tools list --all` to inspect individual tools. The [Microsoft sign-in tools](../mcp/tools.md#microsoft-sign-in) cannot be named here: they are on whenever a tool that needs that sign-in is on.
+Enabling an entire family can enable its actions and downloads. A profile with `read` access keeps those off. Use `ntu mcp tools list --all` to inspect individual tools. The [Microsoft sign-in tools](../mcp/tools.md#microsoft-sign-in) cannot be named here: they are on whenever a tool that needs that sign-in is on.
 
 <a id="cmd-mcp-tools-disable"></a>
 ### `ntu mcp tools disable`
@@ -126,7 +129,7 @@ ntu update --no-upgrade
 
 #### Arguments and options
 
-- `--profile`: Review tools for `public` or `personal`. Omit it to use the saved profile.
+- `--profile`: Review the tools of this profile. Omit it to use the default profile.
 - `--no-upgrade`: Skip the upgrade and only review new tools.
 - `--help`, `-h`: Show help.
 
@@ -134,4 +137,4 @@ ntu update --no-upgrade
 
 For a copy installed with `uv tool install`, the command compares the installed version with the latest release on PyPI and runs `uv tool upgrade all-abt-ntu` only when a newer release exists. `uv tool upgrade` keeps a copy installed from Git, a local directory or a pinned version on that source, so for such a copy the command prints the `uv tool install --force` command that installs the release instead. A copy started through `uvx ...@latest` already runs the latest release, and a copy installed another way is left for you to upgrade; in both cases the command goes straight to the review. An upgrade can bring a Playwright version that needs a newer Chromium build; the command then tells you to run [`ntu cli setup`](index.md#installation) to install it.
 
-The review applies to the personal profile, whose tools can read and change your account. It uses the same family and tool lists as [`ntu mcp setup`](#cmd-mcp-setup), showing only the families that have tools added since your last review or setup. A new tool starts off: a new family is unchecked, and checking it turns all its tools on, while a new tool in a family you already use is unchecked inside that family. Press → on a family to choose its tools one by one; tools that can change data or save files are marked. Tools you leave off are not offered again; turn one on later with `ntu mcp setup` or `ntu mcp tools enable NAME`. Without an interactive terminal the command lists the new tools and changes nothing. Restart the MCP server to apply your choices.
+The review applies to profiles with personal tools, which can read and change your account. Each has its own review. It uses the same family and tool lists as [`ntu mcp setup`](#cmd-mcp-setup), showing only the families that have tools added since your last review or setup. A new tool starts off: a new family is unchecked, and checking it turns all its tools on, while a new tool in a family you already use is unchecked inside that family. Press → on a family to choose its tools one by one; tools that can change data or save files are marked. Tools you leave off are not offered again; turn one on later with `ntu mcp setup` or `ntu mcp tools enable NAME`. Without an interactive terminal the command lists the new tools and changes nothing. Restart the MCP server to apply your choices.

@@ -53,7 +53,7 @@ class SessionConfig:
     def from_env(cls) -> "SessionConfig":
         return cls(
             cache_ttl_seconds=_integer("NTULEARN_CACHE_TTL_SECONDS", 300, 0, 86400),
-            headless=_boolean("NTULEARN_HEADLESS", True),
+            headless=_boolean("NTU_BROWSER_HEADLESS", True),
             browser_cookies=_boolean("NTULEARN_BROWSER_COOKIES", True),
             request_concurrency=_integer("NTULEARN_REQUEST_CONCURRENCY", 4, 1, 8),
             request_interval_seconds=_seconds(

@@ -10,8 +10,19 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from all_abt_ntu.cli.cli import main
-from all_abt_ntu.cli.config import ConfigError, config_path, load_config, save_config
+from all_abt_ntu.cli.config import (
+    ConfigError,
+    config_path,
+    load_config,
+    save_config,
+    tool_profile,
+)
 from all_abt_ntu.cli.tools.commands import effective_disabled
+from all_abt_ntu.cli.tools.reviewed import (
+    record_review,
+    review_record,
+    reviewed_tools,
+)
 
 
 def tool(name, *, read_only=True, description="Fixture tool. More detail."):
@@ -38,7 +49,10 @@ class ToolReviewTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         environment = patch.dict(
             os.environ,
-            {"XDG_CONFIG_HOME": self.directory.name, "APPDATA": self.directory.name},
+            dict.fromkeys(
+                ("XDG_CONFIG_HOME", "APPDATA", "XDG_STATE_HOME", "LOCALAPPDATA"),
+                self.directory.name,
+            ),
         )
         environment.start()
         self.addCleanup(environment.stop)
@@ -52,9 +66,19 @@ class ToolReviewTests(unittest.TestCase):
         ):
             target.start()
             self.addCleanup(target.stop)
+        self.choose({})
+
+    def choose(self, tools, *, default="personal"):
         config = load_config()
-        config["profile"] = "personal"
+        config["default_profile"] = default
+        config["profiles"]["personal"] = {"access": "full", "tools": tools}
         save_config(config)
+
+    def choices(self):
+        return tool_profile(load_config(), "personal").tools
+
+    def off(self, catalogue=CATALOGUE, profile="personal"):
+        return effective_disabled(tool_profile(load_config(), profile), catalogue)
 
     def call(self, *args, terminal=True):
         out = StringIO()
@@ -73,14 +97,10 @@ class ToolReviewTests(unittest.TestCase):
         return out.getvalue()
 
     def test_tools_from_a_new_family_are_off_before_any_review(self):
-        config = load_config()
-        self.assertNotIn("known", config["tools"])
-        self.assertEqual(
-            effective_disabled(config, "personal", CATALOGUE),
-            {"canvas_list_courses", "canvas_submit"},
-        )
+        self.assertIsNone(reviewed_tools("personal"))
+        self.assertEqual(self.off(), {"canvas_list_courses", "canvas_submit"})
         # The public profile has no account access and is not gated.
-        self.assertEqual(effective_disabled(config, "public", CATALOGUE), set())
+        self.assertEqual(self.off(profile="public"), set())
 
     def test_a_later_tool_of_an_original_family_is_off_without_a_recorded_review(self):
         catalogue = [*CATALOGUE, tool("outlook_empty_mailbox", read_only=False)]
@@ -89,24 +109,39 @@ class ToolReviewTests(unittest.TestCase):
         ):
             # This saves a choice, but not which tools were reviewed.
             self.call("mcp", "tools", "disable", "news_search")
-        config = load_config()
-        self.assertNotIn("known", config["tools"])
-        disabled = effective_disabled(config, "personal", catalogue)
+        self.assertIsNone(reviewed_tools("personal"))
+        disabled = self.off(catalogue)
         self.assertIn("outlook_empty_mailbox", disabled)
         self.assertNotIn("outlook_search_messages", disabled)
 
     def test_after_a_review_any_tool_outside_it_is_off_unless_enabled_by_name(self):
-        config = load_config()
-        config["tools"]["known"] = ["news_search"]
+        record_review("personal", ["news_search"])
         self.assertEqual(
-            effective_disabled(config, "personal", CATALOGUE),
+            self.off(),
             {"outlook_search_messages", "canvas_list_courses", "canvas_submit"},
         )
-        config["tools"]["enabled"] = ["canvas_submit"]
-        self.assertEqual(
-            effective_disabled(config, "personal", CATALOGUE),
-            {"outlook_search_messages", "canvas_list_courses"},
-        )
+        self.choose({"canvas_submit": "on"})
+        self.assertEqual(self.off(), {"outlook_search_messages", "canvas_list_courses"})
+        # Turning a family on does not accept the tools a later release adds to it.
+        self.choose({"canvas": "on"})
+        self.assertIn("canvas_submit", self.off())
+
+    def test_a_lost_or_damaged_review_record_leaves_new_tools_off(self):
+        record_review("personal", NAMES)
+        record_review("work", ["news_search"])
+        self.assertEqual(self.off(), set())
+        self.assertEqual(reviewed_tools("work"), {"news_search"})
+        for content in ("{broken", "[]", '{"personal": "everything"}'):
+            with self.subTest(content):
+                review_record().write_text(content)
+                self.assertEqual(self.off(), {"canvas_list_courses", "canvas_submit"})
+        review_record().unlink()
+        self.assertEqual(self.off(), {"canvas_list_courses", "canvas_submit"})
+
+    def test_naming_a_family_accepts_its_new_tools(self):
+        self.call("mcp", "tools", "disable", "canvas_submit")
+        self.call("mcp", "tools", "enable", "canvas")
+        self.assertEqual(self.off(), set())
 
     def test_server_start_removes_unreviewed_tools_and_says_how_to_review(self):
         from all_abt_ntu.cli.mcp import run_server
@@ -124,9 +159,7 @@ class ToolReviewTests(unittest.TestCase):
     def test_a_profile_that_is_not_the_saved_one_is_named_in_the_command_to_run(self):
         from all_abt_ntu.cli.mcp import run_server
 
-        config = load_config()
-        config["profile"] = "public"
-        save_config(config)
+        self.choose({}, default="public")
         errors = StringIO()
         with patch("all_abt_ntu.server.main") as run, redirect_stderr(errors):
             run_server("personal")
@@ -202,32 +235,24 @@ class ToolReviewTests(unittest.TestCase):
         )
         self.assertIn("This version adds 2 new tool(s)", output)
         self.assertIn("Enabled 1 of 2 new tool(s)", output)
-        config = load_config()
-        self.assertEqual(config["tools"]["known"], NAMES)
-        self.assertEqual(config["tools"]["disabled"], ["canvas_submit"])
-        self.assertEqual(
-            effective_disabled(config, "personal", CATALOGUE), {"canvas_submit"}
-        )
+        self.assertEqual(reviewed_tools("personal"), set(NAMES))
+        self.assertEqual(self.choices(), {"canvas_submit": "off"})
+        self.assertEqual(self.off(), {"canvas_submit"})
         output, prompts = self.review()
         self.assertIn("No new tools", output)
         self.assertEqual(prompts, [])
         # A declined tool can still be enabled by name later.
         self.call("mcp", "tools", "enable", "canvas_submit")
-        self.assertEqual(
-            effective_disabled(load_config(), "personal", CATALOGUE), set()
-        )
+        self.assertEqual(self.off(), set())
 
     def test_checking_a_new_family_enables_all_its_tools(self):
         output, _ = self.review(["canvas"])
         self.assertIn("Enabled 2 of 2 new tool(s)", output)
-        config = load_config()
-        self.assertNotIn("canvas", config["tools"]["families"]["disabled"])
-        self.assertEqual(effective_disabled(config, "personal", CATALOGUE), set())
+        self.assertEqual(self.choices(), {})
+        self.assertEqual(self.off(), set())
 
     def test_a_new_tool_in_a_family_already_on_starts_off(self):
-        config = load_config()
-        config["tools"]["known"] = NAMES
-        save_config(config)
+        record_review("personal", NAMES)
         catalogue = [*CATALOGUE, tool("outlook_send_mail", read_only=False)]
         output, prompts = self.review(["outlook"], catalogue=catalogue)
         self.assertEqual(
@@ -236,11 +261,8 @@ class ToolReviewTests(unittest.TestCase):
         )
         # Confirming without opening the family leaves the new tool off.
         self.assertIn("Enabled 0 of 1 new tool(s)", output)
-        config = load_config()
-        self.assertEqual(config["tools"]["disabled"], ["outlook_send_mail"])
-        self.assertEqual(
-            effective_disabled(config, "personal", catalogue), {"outlook_send_mail"}
-        )
+        self.assertEqual(self.choices(), {"outlook_send_mail": "off"})
+        self.assertEqual(self.off(catalogue), {"outlook_send_mail"})
 
     def test_update_without_a_terminal_lists_new_tools_and_changes_nothing(self):
         before = config_path().read_text()
@@ -258,11 +280,9 @@ class ToolReviewTests(unittest.TestCase):
         )
 
     def test_nothing_is_new_in_the_first_personal_setup(self):
-        config = load_config()
-        config["profile"] = "public"
-        save_config(config)
+        config_path().unlink()
         radio = Mock()
-        radio.return_value.unsafe_ask.return_value = "personal"
+        radio.return_value.unsafe_ask.return_value = "full"
         checkbox = Mock()
         checkbox.return_value.unsafe_ask.side_effect = lambda: [
             choice.value
@@ -281,10 +301,8 @@ class ToolReviewTests(unittest.TestCase):
             self.call("mcp", "setup")
         titles = [choice.title for choice in checkbox.call_args.kwargs["choices"]]
         self.assertFalse([title for title in titles if "new" in title.split("(")[-1]])
-        self.assertEqual(
-            effective_disabled(load_config(), "personal", CATALOGUE), set()
-        )
-        self.assertEqual(load_config()["tools"]["known"], NAMES)
+        self.assertEqual(self.off(), set())
+        self.assertEqual(reviewed_tools("personal"), set(NAMES))
 
     def test_cancelled_review_changes_nothing(self):
         before = config_path().read_text()
@@ -296,28 +314,23 @@ class ToolReviewTests(unittest.TestCase):
 
     def test_new_tools_in_a_disabled_family_are_not_offered(self):
         self.call("mcp", "tools", "disable", "canvas")
-        config = load_config()
-        config["tools"]["disabled"] = []
-        save_config(config)
+        self.assertEqual(self.choices(), {"canvas": "off"})
         with patch("questionary.checkbox") as checkbox:
             output = self.call("update", "--no-upgrade")
         checkbox.assert_not_called()
         self.assertIn("2 new tool(s) belong to families you disabled", output)
-        self.assertEqual(
-            effective_disabled(load_config(), "personal", CATALOGUE),
-            {"canvas_list_courses", "canvas_submit"},
-        )
+        self.assertEqual(self.off(), {"canvas_list_courses", "canvas_submit"})
 
     def test_public_profile_has_nothing_to_review(self):
         self.assertIn(
             "nothing to review",
             self.call("update", "--no-upgrade", "--profile", "public"),
         )
-        self.assertNotIn("known", load_config()["tools"])
+        self.assertFalse(review_record().exists())
 
     def test_setup_leaves_a_new_family_unchecked_and_records_the_review(self):
         radio = Mock()
-        radio.return_value.unsafe_ask.return_value = "personal"
+        radio.return_value.unsafe_ask.return_value = "full"
         checkbox = Mock()
         checkbox.return_value.unsafe_ask.return_value = ["news", "outlook"]
         with (
@@ -337,21 +350,15 @@ class ToolReviewTests(unittest.TestCase):
         self.assertFalse(choices["canvas"].checked)
         self.assertTrue(choices["canvas"].title.endswith("(new)"))
         self.assertTrue(choices["outlook"].checked)
-        config = load_config()
-        self.assertEqual(config["tools"]["known"], NAMES)
-        self.assertEqual(config["tools"]["families"]["disabled"], ["canvas"])
-        self.assertEqual(
-            effective_disabled(config, "personal", CATALOGUE),
-            {"canvas_list_courses", "canvas_submit"},
-        )
+        self.assertEqual(reviewed_tools("personal"), set(NAMES))
+        self.assertEqual(self.choices(), {"canvas": "off"})
+        self.assertEqual(self.off(), {"canvas_list_courses", "canvas_submit"})
 
     def test_setup_also_starts_a_new_tool_in_an_existing_family_off(self):
-        config = load_config()
-        config["tools"]["known"] = NAMES
-        save_config(config)
+        record_review("personal", NAMES)
         catalogue = [*CATALOGUE, tool("outlook_send_mail", read_only=False)]
         radio, checkbox = Mock(), Mock()
-        radio.return_value.unsafe_ask.return_value = "personal"
+        radio.return_value.unsafe_ask.return_value = "full"
         checkbox.return_value.unsafe_ask.return_value = ["news", "outlook"]
         with (
             patch("questionary.select", radio),
@@ -369,14 +376,7 @@ class ToolReviewTests(unittest.TestCase):
             self.call("mcp", "setup")
         titles = {c.value: c.title for c in checkbox.call_args.kwargs["choices"]}
         self.assertEqual(titles["outlook"], "Outlook (1 of 2 tools, 1 new)")
-        self.assertEqual(load_config()["tools"]["disabled"], ["outlook_send_mail"])
-
-    def test_known_must_be_a_list_of_names(self):
-        config = load_config()
-        config["tools"]["known"] = "everything"
-        save_config(config)
-        with self.assertRaises(ConfigError):
-            load_config()
+        self.assertEqual(self.choices(), {"canvas": "off", "outlook_send_mail": "off"})
 
 
 class UpgradeTests(unittest.TestCase):

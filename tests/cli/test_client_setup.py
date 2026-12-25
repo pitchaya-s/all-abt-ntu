@@ -477,14 +477,29 @@ class ClientSetupTests(unittest.TestCase):
         )
         opencode.assert_called_once_with(launcher)
 
-    def test_mcp_setup_opens_client_selection(self):
-        with (
-            patch("all_abt_ntu.cli.tools.commands.setup", return_value=False),
-            patch("all_abt_ntu.cli.tools.clients.configure_clients") as configure,
+    def test_a_named_profile_is_started_by_the_clients_chosen_for_it(self):
+        launcher = [str(Path(self.directory.name) / "ntu"), "mcp"]
+        for profile, options in (
+            (None, []),
+            ("personal", []),
+            ("chatgpt", ["--profile", "chatgpt"]),
         ):
-            result = CliRunner().invoke(create_app(), ["mcp", "setup"])
-        self.assertEqual(result.exit_code, 0, result.output)
-        configure.assert_called_once_with()
+            dialog = Mock()
+            dialog.return_value.unsafe_ask.return_value = ["opencode"]
+            with (
+                self.subTest(profile),
+                patch("all_abt_ntu.cli.tools.commands.setup", return_value=False),
+                patch("questionary.checkbox", dialog),
+                patch(
+                    "all_abt_ntu.cli.tools.clients.mcp_launch_command",
+                    return_value=launcher,
+                ),
+                patch("all_abt_ntu.cli.tools.clients.register_opencode") as register,
+            ):
+                selected = ["--profile", profile] if profile else []
+                result = CliRunner().invoke(create_app(), ["mcp", *selected, "setup"])
+                self.assertEqual(result.exit_code, 0, result.output)
+                register.assert_called_once_with([*launcher, *options])
 
     def test_partial_failure_reports_error_after_other_clients(self):
         dialog = Mock()

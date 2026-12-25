@@ -10,7 +10,17 @@ from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
 from all_abt_ntu.cli.cli import main
-from all_abt_ntu.cli.config import config_path, load_config, save_config
+from all_abt_ntu.cli.config import (
+    config_path,
+    load_config,
+    save_config,
+    tool_profile,
+)
+
+
+def choices(name=None):
+    """The saved tool choices of a profile."""
+    return tool_profile(load_config(), name).tools
 
 
 def catalogue(names):
@@ -27,7 +37,10 @@ class ToolConfigTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         environment = patch.dict(
             os.environ,
-            {"XDG_CONFIG_HOME": self.directory.name, "APPDATA": self.directory.name},
+            dict.fromkeys(
+                ("XDG_CONFIG_HOME", "APPDATA", "XDG_STATE_HOME", "LOCALAPPDATA"),
+                self.directory.name,
+            ),
         )
         environment.start()
         self.addCleanup(environment.stop)
@@ -37,9 +50,11 @@ class ToolConfigTests(unittest.TestCase):
 
     def seed(self, profile, disabled, *, enabled=()):
         config = load_config()
-        config["profile"] = profile
-        config["tools"]["disabled"] = sorted(disabled)
-        config["tools"]["enabled"] = sorted(enabled)
+        config["default_profile"] = profile
+        config["profiles"][profile] = {
+            "access": "public" if profile == "public" else "full",
+            "tools": dict.fromkeys(disabled, "off") | dict.fromkeys(enabled, "on"),
+        }
         save_config(config)
 
     def call(self, *args):
@@ -65,12 +80,13 @@ class ToolConfigTests(unittest.TestCase):
     def test_enable_disable_and_list_persist(self):
         self.call("tools", "disable", "mazemap_list_campuses", "news_search")
         self.assertEqual(
-            set(load_config()["tools"]["disabled"]),
-            {"mazemap_list_campuses", "news_search"},
+            choices(), {"mazemap_list_campuses": "off", "news_search": "off"}
         )
         self.assertIn("[ ] mazemap_list_campuses", self.call("tools", "list", "--all"))
         self.call("tools", "enable", "mazemap_list_campuses")
-        self.assertEqual(load_config()["tools"]["disabled"], ["news_search"])
+        self.assertEqual(
+            choices(), {"mazemap_list_campuses": "on", "news_search": "off"}
+        )
         self.assertIn("[x] mazemap_list_campuses", self.call("tools", "list", "--all"))
 
     def test_invalid_name_does_not_modify_config(self):
@@ -86,12 +102,14 @@ class ToolConfigTests(unittest.TestCase):
             self.call()
             self.assertEqual(run.call_args.args, ("personal",))
             select = run.call_args.kwargs["select_disabled_tools"]
-            self.assertEqual(select([]), {"news_search"})
+            news = catalogue(lambda _: ["news_search"])("personal")
+            self.assertEqual(select(news), {"news_search"})
         with patch("all_abt_ntu.server.main") as run:
             self.call("--profile", "public")
             self.assertEqual(run.call_args.args, ("public",))
+            # Each profile has choices of its own.
             select = run.call_args.kwargs["select_disabled_tools"]
-            self.assertEqual(select([]), {"news_search"})
+            self.assertEqual(select(news), set())
 
     def test_corrupt_config_fails_closed(self):
         path = config_path()
@@ -149,24 +167,19 @@ class ToolConfigTests(unittest.TestCase):
             self.assertEqual(selected.color, "ansigreen")
             self.assertTrue(selected.bold)
             self.assertFalse(selected.reverse)
-            self.assertEqual(
-                load_config()["tools"]["families"]["disabled"], ["mazemap"]
-            )
             # Checking a family whose tools were all off turns them on.
-            self.assertEqual(load_config()["tools"]["disabled"], [])
+            self.assertEqual(choices(), {"mazemap": "off"})
             checkbox.return_value.unsafe_ask.return_value = None
             with self.assertRaises(SystemExit):
                 self.call("setup")
-            self.assertEqual(
-                load_config()["tools"]["families"]["disabled"], ["mazemap"]
-            )
+            self.assertEqual(choices(), {"mazemap": "off"})
 
     def setup_with(self, *answers):
         """Run setup for the personal profile, answering each checkbox in turn."""
         from unittest.mock import Mock
 
         radio, checkbox = Mock(), Mock()
-        radio.return_value.unsafe_ask.return_value = "personal"
+        radio.return_value.unsafe_ask.return_value = "full"
         checkbox.return_value.unsafe_ask.side_effect = answers
         names = [
             "news_search",
@@ -219,12 +232,10 @@ class ToolConfigTests(unittest.TestCase):
             {c.value: c.title for c in again["choices"]},
             {"news": "NTU News", "outlook": "Outlook (2 of 3 tools)"},
         )
-        config = load_config()
-        self.assertEqual(config["tools"]["disabled"], ["outlook_send_message"])
+        self.assertEqual(choices(), {"outlook_send_message": "off"})
         self.assertEqual(
             effective_disabled(
-                config,
-                "personal",
+                tool_profile(load_config(), "personal"),
                 catalogue(
                     lambda _: [
                         "news_search",
@@ -251,9 +262,7 @@ class ToolConfigTests(unittest.TestCase):
             {c.value: (c.title, c.checked) for c in prompts[2]["choices"]},
             {"news": ("NTU News", True), "outlook": ("Outlook", False)},
         )
-        config = load_config()
-        self.assertEqual(config["tools"]["families"]["disabled"], ["outlook"])
-        self.assertEqual(config["tools"]["disabled"], [])
+        self.assertEqual(choices(), {"outlook": "off"})
 
     def test_arrow_keys_end_the_family_and_tool_prompts(self):
         import questionary
@@ -314,10 +323,7 @@ class ToolConfigTests(unittest.TestCase):
     def test_unchecked_family_clears_its_explicit_tool_exceptions(self):
         from unittest.mock import Mock
 
-        config = load_config()
-        config["tools"]["enabled"] = ["news_search"]
-        config["tools"]["families"]["disabled"] = ["news"]
-        save_config(config)
+        self.seed("public", {"news"}, enabled={"news_search"})
         radio, checkbox = Mock(), Mock()
         radio.return_value.unsafe_ask.return_value = "public"
         checkbox.return_value.unsafe_ask.return_value = ["mazemap"]
@@ -333,8 +339,7 @@ class ToolConfigTests(unittest.TestCase):
             ),
         ):
             self.call("setup")
-        self.assertEqual(load_config()["tools"]["enabled"], [])
-        self.assertIn("news", load_config()["tools"]["families"]["disabled"])
+        self.assertEqual(choices(), {"news": "off"})
 
     def test_setup_reenables_family_disabled_by_cli(self):
         from unittest.mock import Mock
@@ -351,13 +356,13 @@ class ToolConfigTests(unittest.TestCase):
             self.call("setup")
         output = self.call("tools", "list", "--all")
         self.assertIn("[x] news_search", output)
-        self.assertNotIn("news", load_config()["tools"]["families"]["disabled"])
+        self.assertNotIn("news", choices())
 
     def test_personal_selection_offers_keyring_authentication(self):
         from unittest.mock import Mock
 
         radio = Mock()
-        radio.return_value.unsafe_ask.return_value = "personal"
+        radio.return_value.unsafe_ask.return_value = "full"
         checkbox = Mock()
         checkbox.return_value.unsafe_ask.return_value = [
             "news",
@@ -395,18 +400,18 @@ class ToolConfigTests(unittest.TestCase):
             auth_dialog.assert_called_once()
             save.assert_called_once_with("student001", "test-password")
             self.assertNotIn("test-password", output)
-            self.assertEqual(load_config()["profile"], "personal")
+            self.assertEqual(load_config()["default_profile"], "personal")
             save.reset_mock()
             auth_dialog.return_value.unsafe_ask.return_value = False
             self.call("setup")
             save.assert_not_called()
-            self.assertEqual(load_config()["profile"], "personal")
+            self.assertEqual(load_config()["default_profile"], "personal")
 
     def test_setup_does_not_prompt_when_credentials_exist_or_status_is_unknown(self):
         from unittest.mock import Mock
 
         radio, checkbox = Mock(), Mock()
-        radio.return_value.unsafe_ask.return_value = "personal"
+        radio.return_value.unsafe_ask.return_value = "full"
         checkbox.return_value.unsafe_ask.return_value = ["ntulearn"]
         names = lambda profile: [] if profile == "public" else ["ntulearn_list_courses"]
         with (
@@ -438,7 +443,7 @@ class ToolConfigTests(unittest.TestCase):
         from unittest.mock import Mock
 
         radio = Mock()
-        radio.return_value.unsafe_ask.return_value = "personal"
+        radio.return_value.unsafe_ask.return_value = "full"
         checkbox = Mock()
         checkbox.return_value.unsafe_ask.return_value = ["news"]
         names = lambda profile: (
@@ -464,7 +469,7 @@ class ToolConfigTests(unittest.TestCase):
         from unittest.mock import Mock
 
         radio, checkbox, auth = Mock(), Mock(), Mock()
-        radio.return_value.unsafe_ask.return_value = "personal"
+        radio.return_value.unsafe_ask.return_value = "full"
         checkbox.return_value.unsafe_ask.return_value = ["onestop"]
         auth.return_value.unsafe_ask.return_value = False
         self.seed("public", set(), enabled={"onestop_upload_attachment"})
@@ -497,18 +502,24 @@ class ToolConfigTests(unittest.TestCase):
         self.call(
             "--profile", "personal", "tools", "disable", "onestop_upload_attachment"
         )
-        config = load_config()
-        self.assertEqual(config["profile"], "public")
-        self.assertIn("onestop_upload_attachment", config["tools"]["disabled"])
+        self.assertNotIn("default_profile", load_config())
+        self.assertEqual(
+            load_config()["profiles"],
+            {
+                "personal": {
+                    "access": "full",
+                    "tools": {"onestop_upload_attachment": "off"},
+                }
+            },
+        )
         output = self.call("--profile", "personal", "tools", "list", "--all")
         self.assertIn("[ ] onestop_upload_attachment", output)
         self.assertIn("[x] stars_save_stars_plan", output)
 
-    def test_tools_write_is_saved_with_tool_selection_and_can_be_reset(self):
+    def test_read_access_leaves_out_every_tool_that_changes_data(self):
         from all_abt_ntu.cli.tools.commands import registered_tools
 
-        self.call("config", "set", "tools.write", "false")
-        self.assertIs(load_config()["tools"]["write"], False)
+        self.call("config", "set", "profiles.personal.access", "read")
         with patch(
             "all_abt_ntu.cli.tools.commands.registered_tools", wraps=registered_tools
         ) as discover:
@@ -521,8 +532,11 @@ class ToolConfigTests(unittest.TestCase):
             "[ ] outlook_send_message",
             self.call("--profile", "personal", "tools", "list", "--all"),
         )
+        # The name this had up to 0.1.0-beta.8 still works.
+        self.call("config", "set", "tools.write", "false")
+        self.assertEqual(tool_profile(load_config(), "personal").access, "read")
         self.call("config", "unset", "tools.write")
-        self.assertIs(load_config()["tools"]["write"], True)
+        self.assertEqual(tool_profile(load_config(), "personal").access, "full")
         self.assertIn(
             "[x] outlook_send_message",
             self.call("--profile", "personal", "tools", "list", "--all"),
@@ -535,18 +549,8 @@ class ToolConfigTests(unittest.TestCase):
         with patch("all_abt_ntu.server.main") as run:
             self.call()
             select = run.call_args.kwargs["select_disabled_tools"]
-            self.assertIn("news_search", select([SimpleNamespace(name="news_search")]))
-        from all_abt_ntu.cli.tools.commands import effective_disabled
-
-        with patch(
-            "all_abt_ntu.cli.tools.commands.registered_tools",
-            side_effect=catalogue(lambda profile: ["news_search", "news_new"]),
-        ):
-            self.assertTrue(
-                {"news_search", "news_new"}.issubset(
-                    effective_disabled(load_config(), "public")
-                )
-            )
+            news = catalogue(lambda _: ["news_search", "news_new"])("public")
+            self.assertEqual(select(news), {"news_search", "news_new"})
         self.call("tools", "enable", "news_search")
         self.assertIn("[x] news_search", self.call("tools", "list", "--all"))
         self.call("tools", "enable", "news")
@@ -567,7 +571,7 @@ class ToolConfigTests(unittest.TestCase):
                 if f"[x] {name}" in listing or f"[ ] {name}" in listing
             }
 
-        # Choices that earlier versions saved for sign-in tools no longer apply.
+        # Choices written for sign-in tools do not apply.
         self.seed(
             "personal",
             {
@@ -598,8 +602,8 @@ class ToolConfigTests(unittest.TestCase):
             with self.subTest(name), self.assertRaises(SystemExit):
                 self.call("tools", "disable", name)
         self.assertEqual(config_path().read_text(), before)
-        # A read-only server keeps only the sign-in tool that reads.
-        self.call("config", "set", "tools.write", "false")
+        # Read access keeps only the sign-in tool that reads.
+        self.call("config", "set", "profiles.personal.access", "read")
         self.assertEqual(
             states(),
             {
@@ -634,25 +638,30 @@ class ToolConfigTests(unittest.TestCase):
         ) as prepare:
             self.call("--profile", "personal", "tools", "enable", "onestop")
             prepare.assert_called_once()
-        self.assertIn("onestop_upload_attachment", load_config()["tools"]["enabled"])
+        self.assertEqual(choices("personal")["onestop"], "on")
         self.assertIn(
             "[x] onestop_upload_attachment",
             self.call("--profile", "personal", "tools", "list", "--all"),
         )
 
     def test_service_settings_are_typed_and_survive_tool_changes(self):
-        self.call("config", "set", "ntulearn.headless", "false")
+        self.call("config", "set", "browser.headless", "false")
         self.call("config", "set", "stars.cache_ttl_seconds", "120")
         self.call("config", "set", "onestop.upload_dir", self.directory.name)
-        self.call("config", "set", "other.EXAMPLE_SETTING", "value")
+        self.call("config", "set", "environment.EXAMPLE_SETTING", "value")
         self.call("tools", "disable", "news")
-        env = load_config()["env"]
-        self.assertIs(env["ntulearn"]["headless"], False)
-        self.assertEqual(env["stars"]["cache_ttl_seconds"], 120)
-        self.assertEqual(env["onestop"]["upload_dir"], self.directory.name)
-        self.assertEqual(env["other"]["EXAMPLE_SETTING"], "value")
+        config = load_config()
+        self.assertEqual(
+            config["settings"],
+            {
+                "browser": {"headless": False},
+                "stars": {"cache_ttl_seconds": 120},
+                "onestop": {"upload_dir": self.directory.name},
+            },
+        )
+        self.assertEqual(config["environment"], {"EXAMPLE_SETTING": "value"})
         with self.assertRaises(SystemExit):
-            self.call("config", "set", "ntulearn.headless", "no")
+            self.call("config", "set", "browser.headless", "no")
         with self.assertRaises(SystemExit):
             self.call("config", "set", "onestop.upload_dir", "relative")
         with (
@@ -663,31 +672,36 @@ class ToolConfigTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.call("config", "set", "public_http.concurrency", "999")
         with self.assertRaises(SystemExit):
-            self.call("config", "set", "other.XDG_CONFIG_HOME", "elsewhere")
-        self.call("config", "unset", "ntulearn.headless")
-        self.assertNotIn("ntulearn", load_config()["env"])
+            self.call("config", "set", "environment.XDG_CONFIG_HOME", "elsewhere")
+        self.call("config", "unset", "browser.headless")
+        self.call("config", "unset", "environment.EXAMPLE_SETTING")
+        config = load_config()
+        self.assertNotIn("browser", config["settings"])
+        self.assertEqual(config["environment"], {})
 
     def test_ntulearn_session_cookie_cannot_be_saved_in_config(self):
         with self.assertRaises(SystemExit):
-            self.call("config", "set", "other.NTULEARN_SESSION_COOKIE", "fake-cookie")
+            self.call(
+                "config", "set", "environment.NTULEARN_SESSION_COOKIE", "fake-cookie"
+            )
         self.assertFalse(config_path().exists())
 
     def test_minimal_handwritten_settings_keep_public_defaults(self):
         path = config_path()
         path.parent.mkdir(parents=True)
-        path.write_text('{"env":{"stars":{"cache_ttl_seconds":120}}}', encoding="utf-8")
+        path.write_text(
+            '{"settings":{"stars":{"cache_ttl_seconds":120}}}', encoding="utf-8"
+        )
         config = load_config()
-        self.assertEqual(config["profile"], "public")
-        self.assertEqual(config["tools"]["enabled"], [])
-        self.assertEqual(config["tools"]["families"]["disabled"], [])
-        self.assertEqual(config["env"]["stars"]["cache_ttl_seconds"], 120)
+        self.assertEqual(tool_profile(config), ("public", "public", {}))
+        self.assertEqual(config["settings"]["stars"]["cache_ttl_seconds"], 120)
 
     def test_settings_apply_after_import_and_process_environment_wins(self):
         import subprocess
         import sys
 
         config = load_config()
-        config["env"] = {"stars": {"cache_ttl_seconds": 123}}
+        config["settings"] = {"stars": {"cache_ttl_seconds": 123}}
         save_config(config)
         command = [
             sys.executable,
@@ -720,11 +734,19 @@ class ToolConfigTests(unittest.TestCase):
                     )
                     self.assertIn(f"TTL: {override or '123'}", result.stdout)
 
-    def test_duplicate_environment_setting_is_rejected_without_saving(self):
+    def test_a_setting_has_one_place_in_the_file(self):
         self.call("config", "set", "ntulearn.headless", "false")
         before = config_path().read_text()
-        with self.assertRaises(SystemExit):
-            self.call("config", "set", "other.NTULEARN_HEADLESS", "true")
+        for variable in ("NTU_BROWSER_HEADLESS", "NTULEARN_HEADLESS"):
+            errors = StringIO()
+            with (
+                self.subTest(variable),
+                patch("sys.argv", ["ntu", "config", "set", f"other.{variable}", "1"]),
+                redirect_stderr(errors),
+                self.assertRaises(SystemExit),
+            ):
+                main()
+            self.assertIn("as browser.headless instead", errors.getvalue())
         self.assertEqual(config_path().read_text(), before)
 
     def test_chromium_install_asks_and_respects_answer(self):
@@ -790,7 +812,10 @@ class FamilyProtocolTests(unittest.IsolatedAsyncioTestCase):
         import sys
 
         with tempfile.TemporaryDirectory() as directory:
-            env = {**os.environ, "XDG_CONFIG_HOME": directory, "APPDATA": directory}
+            env = os.environ | dict.fromkeys(
+                ("XDG_CONFIG_HOME", "APPDATA", "XDG_STATE_HOME", "LOCALAPPDATA"),
+                directory,
+            )
             command = [
                 sys.executable,
                 "-c",

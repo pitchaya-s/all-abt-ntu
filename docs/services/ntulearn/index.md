@@ -15,7 +15,7 @@ NTULearn reuses a validated session for as long as it can. When it needs a sessi
 
 1. **Browser cookies.** By default, NTULearn checks Edge, Chrome, Firefox, Brave, Safari, Chromium, Opera, Opera GX, Vivaldi, Arc, and LibreWolf. It tries each browser separately and stops after NTULearn accepts a session. Run `ntu config set ntulearn.browser_cookies false` to disable discovery for the CLI and local MCP. Restart a running MCP server to apply the change there.
 2. **Environment cookie.** Set `NTULEARN_SESSION_COOKIE` in the process environment to a current NTULearn `BbRouter` value. Both the raw value and `BbRouter=<value>` are accepted. Treat it like a password and keep it out of chat, shell command arguments, and configuration files.
-3. **Playwright sign-in.** Save an account with `ntu auth save` and install Chromium. If NTU requires an interactive challenge, set `NTULEARN_HEADLESS=false` and run the process where you can use the browser. A rejected password is never retried automatically.
+3. **Playwright sign-in.** Save an account with `ntu auth save` and install Chromium. If NTU requires an interactive challenge, run `ntu config set browser.headless false` and start the process where you can use the browser. A rejected password is never retried automatically.
 
 Both cookie sources are validated with NTULearn before use. Once a cookie is accepted, NTULearn can read courses and report the session status without opening the keyring or a sign-in window. It uses the account that owns the first valid session. Browser detection depends on the operating system and access to the local profile. Arc and Safari detection require macOS with the current cookie library. The environment cookie is sent only to `ntulearn.ntu.edu.sg`.
 
@@ -29,7 +29,7 @@ NTULearn uses a pooled asynchronous HTTP client for read requests. Multi-course 
 | --- | ---: | --- |
 | `NTULEARN_BROWSER_COOKIES` | `true` | `false` skips local browser discovery |
 | `NTULEARN_SESSION_COOKIE` | Unset | Optional current `BbRouter` cookie, tried after browser discovery |
-| `NTULEARN_HEADLESS` | `true` | `false` shows Chromium for interactive SSO challenges |
+| `NTU_BROWSER_HEADLESS` | `true` | `false` shows Chromium for interactive SSO challenges in any service |
 | `NTULEARN_CACHE_TTL_SECONDS` | `300` | 0–86400; `0` disables the in-memory response cache |
 | `NTULEARN_REQUEST_CONCURRENCY` | `4` | 1–8 shared HTTP requests |
 | `NTULEARN_REQUEST_INTERVAL_SECONDS` | `0.1` | 0–5 minimum seconds between request starts |

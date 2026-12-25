@@ -19,12 +19,17 @@ Run `uv run ntu --help` for the local CLI and `uv run ntu mcp` for the stdio ser
 
 ### Keeping upgrades safe
 
-An upgrade must not break the settings, scripts and MCP client entries people already have. `tests/interface.txt` records the names they depend on: commands and options, tools and parameters, settings and their limits, and the names of the saved file, keyring entry and client entry. A test compares it with the code. Record an addition with `uv run python -m tests.interface`, and treat a removed line or part in its diff as a breaking change.
+An upgrade must not break the settings, scripts and MCP client entries people already have. `tests/interface.txt` records the names they depend on: commands and options, tools and parameters, settings and their limits, and the names of the saved file, keyring entry and client entry. `docs/config.schema.json` describes the saved file to editors. Tests compare both with the code. Record an addition with `uv run python -m tests.interface`, and treat a removed line or part in its diff as a breaking change.
 
 - **Add rather than change.** Give a new option or parameter a default that keeps the old behavior. To rename something, add the new name, keep the old one working, and say in the release notes when it will go.
-- **Settings:** a removed setting is ignored where it was saved, so its value is lost. When renaming one, read the old name as well. Do not narrow a setting's limits: a value saved earlier would be refused.
-- **Saved file:** a new key that is safe to ignore needs nothing more. For a change that an earlier release would misread, such as a new way to restrict tools, raise `CONFIG_VERSION` and convert older files in `read_config`. Earlier releases then refuse the file, except 0.1.0-beta.8 and older, which do not check. Test the conversion with a file from the previous layout.
-- **Tools:** a renamed tool counts as a new one, so it is off in the personal profile until reviewed, and saved choices no longer apply to it. Never add a name to `UNRECORDED_TOOLS`.
+- **Settings:** a removed setting is ignored where it was saved, so its value is lost. When renaming one, add the old name to `FORMER_SETTINGS`, and its variable to `FORMER_VARIABLES`. Do not narrow a setting's limits: a value saved earlier would be refused.
+- **Saved file:** the layout of `config.json` is meant to stay. Keep what makes that possible:
+    - Give each thing one place, and key every group by name instead of using a list.
+    - Save a choice that could gain an option as a word, not as true or false.
+    - Save only what the person chose. Records the app keeps for itself belong in the state folder.
+    - Put what one AI client needs in its profile, such as an account or a download folder. An earlier release that finds a key or word it does not know in a profile offers only public tools, so this needs no new version.
+    - For a change elsewhere that is not safe to ignore, raise `CONFIG_VERSION` and convert older files in `read_config`. Earlier releases then refuse the file. Test the conversion with a file from the previous layout.
+- **Tools:** a renamed tool counts as a new one, so it is off in personal profiles until reviewed, and saved choices no longer apply to it. Name every tool `family_action`, with no underscore in the family: tools and families share one map. Never add a name to `UNRECORDED_TOOLS`.
 - **Update command:** `ntu update` starts the version it has just installed as `ntu update --no-upgrade --profile NAME`, so earlier releases need both options to stay.
 - **Dependencies:** people install without the lockfile. Keep the upper limits in `pyproject.toml`, and raise a lower limit when the code needs a newer release.
 

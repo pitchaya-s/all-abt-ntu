@@ -3,13 +3,10 @@
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Literal, Optional
 from zoneinfo import ZoneInfo
 
 import typer
 from typer.core import TyperGroup
-
-Profile = Optional[Literal["public", "personal"]]
 
 
 class DefaultGroup(TyperGroup):

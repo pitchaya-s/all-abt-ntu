@@ -1,4 +1,9 @@
+built-in profiles | personal=full public=public
 client entry | all-abt-ntu-mcp uvx_--python_>=3.10,<3.15_--from_all-abt-ntu[mcp,personal]@latest_ntu_mcp
+former setting careeraxis.headless | browser.headless
+former setting ntulearn.headless | browser.headless
+former variable CAREERAXIS_HEADLESS | NTU_BROWSER_HEADLESS
+former variable NTULEARN_HEADLESS | NTU_BROWSER_HEADLESS
 ntu | --install-completion --show-completion --version
 ntu auth |
 ntu auth delete |
@@ -413,6 +418,7 @@ personal tool stars_get_stars_planner | refresh refresh:boolean
 personal tool stars_get_undergraduate_exam_schedule | !course_code academic_year academic_year:integer academic_year:null course_code course_code:string semester semester:integer semester:null semester=1 semester=2
 personal tool stars_save_stars_plan | !academic_year !courses !plan_number !semester academic_year academic_year:integer courses courses:array plan_number plan_number:integer plan_number=1 plan_number=2 plan_number=3 semester semester:integer semester=1 semester=2
 personal tool stars_search_courses | !academic_year !query !semester academic_year academic_year:integer limit limit:integer offset offset:integer query query:string semester semester=1 semester=2 semester=S study_mode study_mode:string study_mode=full_time study_mode=part_time
+profile access | full public read
 public tool drntu_browse | community_id community_id:null community_id:string kind kind:string kind=collections kind=communities page page:integer page_size page_size:integer refresh refresh:boolean
 public tool drntu_get_dataset | !persistent_id limit limit:integer offset offset:integer persistent_id persistent_id:string refresh refresh:boolean version version:null version:string
 public tool drntu_get_facets | entity_type entity_type:string entity_type=Person entity_type=Publication entity_type=all facet facet:null facet:string filters filters:array filters:null page page:integer page_size page_size:integer query query:string refresh refresh:boolean scope_id scope_id:null scope_id:string
@@ -459,15 +465,14 @@ public tool stars_get_room_schedule | !academic_year !semester !venue academic_y
 public tool stars_get_undergraduate_exam_schedule | !course_code academic_year academic_year:integer academic_year:null course_code course_code:string semester semester:integer semester:null semester=1 semester=2
 public tool stars_search_courses | !academic_year !query !semester academic_year academic_year:integer limit limit:integer offset offset:integer query query:string semester semester=1 semester=2 semester=S study_mode study_mode:string study_mode=full_time study_mode=part_time
 saved credentials | all-abt-ntu-mcp/ntu-account
-saved settings | all-abt-ntu/tools.json version=1
+saved settings | all-abt-ntu/config.json version=1
 setting browser.browsers_path | PLAYWRIGHT_BROWSERS_PATH str
+setting browser.headless | NTU_BROWSER_HEADLESS bool
 setting browser.idle_seconds | NTU_BROWSER_IDLE_SECONDS int max=86400 min=60
 setting careeraxis.cache_ttl_seconds | CAREERAXIS_CACHE_TTL_SECONDS int max=3600 min=0
-setting careeraxis.headless | CAREERAXIS_HEADLESS bool
 setting downloads.dir | NTU_DOWNLOAD_DIR str
 setting ntulearn.browser_cookies | NTULEARN_BROWSER_COOKIES bool
 setting ntulearn.cache_ttl_seconds | NTULEARN_CACHE_TTL_SECONDS int max=86400 min=0
-setting ntulearn.headless | NTULEARN_HEADLESS bool
 setting ntulearn.request_concurrency | NTULEARN_REQUEST_CONCURRENCY int max=8 min=1
 setting ntulearn.request_interval_seconds | NTULEARN_REQUEST_INTERVAL_SECONDS float max=5 min=0
 setting ntulearn.timeout_seconds | NTULEARN_TIMEOUT_SECONDS float max=120 min=1

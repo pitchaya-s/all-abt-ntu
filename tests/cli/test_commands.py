@@ -10,7 +10,7 @@ from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import ANY, AsyncMock, PropertyMock, patch
+from unittest.mock import AsyncMock, PropertyMock, patch
 
 from rich.text import Text
 from typer.main import get_command
@@ -164,7 +164,7 @@ class UnifiedCLITests(unittest.TestCase):
         listed_tools = []
         select = server.call_args.kwargs["select_disabled_tools"]
         self.assertEqual(select(listed_tools), {"news_search"})
-        disabled.assert_called_once_with(ANY, "personal", listed_tools)
+        disabled.assert_called_once_with(("personal", "full", {}), listed_tools)
 
     def test_direct_command_does_not_load_mcp_registration(self):
         program = (
@@ -602,9 +602,9 @@ class UnifiedCLITests(unittest.TestCase):
 
     def test_cli_loads_service_settings_independently_of_mcp_policy(self):
         current = load_config()
-        current["profile"] = "invalid-mcp-profile"
-        current["tools"]["disabled"] = ["ntulearn_list_courses"]
-        current["env"] = {"ntulearn": {"browser_cookies": False}}
+        current["default_profile"] = "missing-mcp-profile"
+        current["profiles"] = {"personal": {"tools": "invalid"}}
+        current["settings"] = {"ntulearn": {"browser_cookies": False}}
         save_config(current)
 
         seen = []
@@ -631,8 +631,7 @@ class UnifiedCLITests(unittest.TestCase):
 
     def test_cli_ignores_mcp_tool_selection_and_refuses_noninteractive_actions(self):
         current = load_config()
-        current["tools"]["families"]["disabled"] = ["news"]
-        current["tools"]["enabled"] = ["ntulearn_download_file"]
+        current["profiles"]["public"] = {"tools": {"news": "off"}}
         save_config(current)
         with patch("all_abt_ntu.cli.services.run", return_value={}):
             result = self.runner.invoke(self.app, ["news", "search", "test", "--json"])
@@ -859,11 +858,7 @@ class UnifiedCLITests(unittest.TestCase):
         from all_abt_ntu.cli.commands.onestop.requests import cmd_requests_apply
 
         current = load_config()
-        current["profile"] = "personal"
-        current["tools"]["enabled"] = [
-            "onestop_prepare_request",
-            "onestop_submit_request",
-        ]
+        current["default_profile"] = "personal"
         save_config(current)
         draft = SimpleNamespace(
             draft_id="draft",

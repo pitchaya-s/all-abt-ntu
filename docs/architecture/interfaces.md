@@ -28,4 +28,4 @@ One Stop forms and appointment slots can contain process-local state. MCP client
 
 ## Configuration
 
-Direct CLI commands and local MCP share saved service settings. Process environment values take precedence. The MCP profile and tool selection apply to the local MCP server. Credentials are stored in the native OS keyring. See [MCP configuration](../mcp/configuration.md) and [Credentials and keyring access](credentials.md).
+Direct CLI commands and local MCP share saved service settings. Process environment values take precedence. MCP profiles, with their access and tool selection, apply to the local MCP server. Credentials are stored in the native OS keyring. See [MCP configuration](../mcp/configuration.md) and [Credentials and keyring access](credentials.md).

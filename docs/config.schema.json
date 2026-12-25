@@ -1,0 +1,763 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://pitchaya-s.github.io/all-abt-ntu/config.schema.json",
+  "title": "All About NTU configuration",
+  "definitions": {
+    "choice": {
+      "enum": [
+        "on",
+        "off"
+      ]
+    }
+  },
+  "description": "Settings of the ntu command and its local MCP server.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "description": "The layout of this file.",
+      "const": 1
+    },
+    "default_profile": {
+      "description": "The profile that `ntu mcp` starts without --profile.",
+      "type": "string"
+    },
+    "profiles": {
+      "description": "MCP profiles by name. `ntu mcp --profile NAME` starts one.",
+      "type": "object",
+      "additionalProperties": {
+        "description": "What one MCP server may offer.",
+        "type": "object",
+        "properties": {
+          "access": {
+            "description": "public: public tools only. read: public and personal tools that only read. full: every tool.",
+            "enum": [
+              "public",
+              "read",
+              "full"
+            ]
+          },
+          "tools": {
+            "description": "Tool and family names. The choice for a tool goes before the one for its family. A tool without either is on, unless a later release added it and you have not reviewed it.",
+            "type": "object",
+            "properties": {
+              "careeraxis": {
+                "$ref": "#/definitions/choice"
+              },
+              "careeraxis_auth_status": {
+                "$ref": "#/definitions/choice"
+              },
+              "careeraxis_get_opportunity": {
+                "$ref": "#/definitions/choice"
+              },
+              "careeraxis_get_record": {
+                "$ref": "#/definitions/choice"
+              },
+              "careeraxis_search_appointment_topics": {
+                "$ref": "#/definitions/choice"
+              },
+              "careeraxis_search_events": {
+                "$ref": "#/definitions/choice"
+              },
+              "careeraxis_search_internship_jobs": {
+                "$ref": "#/definitions/choice"
+              },
+              "careeraxis_search_opportunities": {
+                "$ref": "#/definitions/choice"
+              },
+              "careeraxis_search_organisations": {
+                "$ref": "#/definitions/choice"
+              },
+              "careeraxis_search_resources": {
+                "$ref": "#/definitions/choice"
+              },
+              "drntu": {
+                "$ref": "#/definitions/choice"
+              },
+              "drntu_browse": {
+                "$ref": "#/definitions/choice"
+              },
+              "drntu_get_dataset": {
+                "$ref": "#/definitions/choice"
+              },
+              "drntu_get_facets": {
+                "$ref": "#/definitions/choice"
+              },
+              "drntu_get_item": {
+                "$ref": "#/definitions/choice"
+              },
+              "drntu_list_bundles": {
+                "$ref": "#/definitions/choice"
+              },
+              "drntu_list_files": {
+                "$ref": "#/definitions/choice"
+              },
+              "drntu_oai_get_record": {
+                "$ref": "#/definitions/choice"
+              },
+              "drntu_oai_identify": {
+                "$ref": "#/definitions/choice"
+              },
+              "drntu_oai_list_metadata_formats": {
+                "$ref": "#/definitions/choice"
+              },
+              "drntu_oai_list_records": {
+                "$ref": "#/definitions/choice"
+              },
+              "drntu_oai_list_sets": {
+                "$ref": "#/definitions/choice"
+              },
+              "drntu_search": {
+                "$ref": "#/definitions/choice"
+              },
+              "faculty": {
+                "$ref": "#/definitions/choice"
+              },
+              "faculty_list_interests": {
+                "$ref": "#/definitions/choice"
+              },
+              "faculty_search": {
+                "$ref": "#/definitions/choice"
+              },
+              "inplace": {
+                "$ref": "#/definitions/choice"
+              },
+              "inplace_download_file": {
+                "$ref": "#/definitions/choice"
+              },
+              "inplace_get_opportunity": {
+                "$ref": "#/definitions/choice"
+              },
+              "inplace_get_overview": {
+                "$ref": "#/definitions/choice"
+              },
+              "inplace_get_requirements": {
+                "$ref": "#/definitions/choice"
+              },
+              "inplace_list_calendar": {
+                "$ref": "#/definitions/choice"
+              },
+              "inplace_list_documents": {
+                "$ref": "#/definitions/choice"
+              },
+              "inplace_list_filters": {
+                "$ref": "#/definitions/choice"
+              },
+              "inplace_list_opportunities": {
+                "$ref": "#/definitions/choice"
+              },
+              "inplace_list_placements": {
+                "$ref": "#/definitions/choice"
+              },
+              "inplace_read_file": {
+                "$ref": "#/definitions/choice"
+              },
+              "inplace_shortlist_opportunity": {
+                "$ref": "#/definitions/choice"
+              },
+              "intranet": {
+                "$ref": "#/definitions/choice"
+              },
+              "intranet_download_file": {
+                "$ref": "#/definitions/choice"
+              },
+              "intranet_get_navigation": {
+                "$ref": "#/definitions/choice"
+              },
+              "intranet_list_documents": {
+                "$ref": "#/definitions/choice"
+              },
+              "intranet_list_eservices": {
+                "$ref": "#/definitions/choice"
+              },
+              "intranet_list_events": {
+                "$ref": "#/definitions/choice"
+              },
+              "intranet_list_filters": {
+                "$ref": "#/definitions/choice"
+              },
+              "intranet_list_pages": {
+                "$ref": "#/definitions/choice"
+              },
+              "intranet_list_sites": {
+                "$ref": "#/definitions/choice"
+              },
+              "intranet_read_document": {
+                "$ref": "#/definitions/choice"
+              },
+              "intranet_read_page": {
+                "$ref": "#/definitions/choice"
+              },
+              "intranet_search": {
+                "$ref": "#/definitions/choice"
+              },
+              "library": {
+                "$ref": "#/definitions/choice"
+              },
+              "library_download_exam_paper": {
+                "$ref": "#/definitions/choice"
+              },
+              "library_get_availability": {
+                "$ref": "#/definitions/choice"
+              },
+              "library_get_facility_schedule": {
+                "$ref": "#/definitions/choice"
+              },
+              "library_get_map_availability": {
+                "$ref": "#/definitions/choice"
+              },
+              "library_get_record": {
+                "$ref": "#/definitions/choice"
+              },
+              "library_list_facilities": {
+                "$ref": "#/definitions/choice"
+              },
+              "library_read_exam_paper": {
+                "$ref": "#/definitions/choice"
+              },
+              "library_search": {
+                "$ref": "#/definitions/choice"
+              },
+              "library_search_exam_papers": {
+                "$ref": "#/definitions/choice"
+              },
+              "mazemap": {
+                "$ref": "#/definitions/choice"
+              },
+              "mazemap_get_directions": {
+                "$ref": "#/definitions/choice"
+              },
+              "mazemap_get_place": {
+                "$ref": "#/definitions/choice"
+              },
+              "mazemap_list_buildings": {
+                "$ref": "#/definitions/choice"
+              },
+              "mazemap_list_campuses": {
+                "$ref": "#/definitions/choice"
+              },
+              "mazemap_search_places": {
+                "$ref": "#/definitions/choice"
+              },
+              "news": {
+                "$ref": "#/definitions/choice"
+              },
+              "news_get_article": {
+                "$ref": "#/definitions/choice"
+              },
+              "news_list_categories": {
+                "$ref": "#/definitions/choice"
+              },
+              "news_search": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_auth_status": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_download_course": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_download_file": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_download_video": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_get_announcements": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_get_calendar": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_get_content_attachments": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_get_content_tree": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_get_course_contents": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_get_gradebook": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_get_group_members": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_get_upcoming": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_list_course_groups": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_list_course_users": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_list_courses": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_list_messages": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_read_file_content": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_read_message": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_search_all_courses": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_search_course_content": {
+                "$ref": "#/definitions/choice"
+              },
+              "ntulearn_whats_new": {
+                "$ref": "#/definitions/choice"
+              },
+              "omnibus": {
+                "$ref": "#/definitions/choice"
+              },
+              "omnibus_get_arrivals": {
+                "$ref": "#/definitions/choice"
+              },
+              "omnibus_get_live_buses": {
+                "$ref": "#/definitions/choice"
+              },
+              "omnibus_get_service_status": {
+                "$ref": "#/definitions/choice"
+              },
+              "omnibus_list_routes": {
+                "$ref": "#/definitions/choice"
+              },
+              "omnibus_list_stops": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_auth_status": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_book_appointment": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_delete_attachment": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_discard_request_draft": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_download_attachment": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_get_appointment_slots": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_get_catalog_item": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_get_dashboard": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_get_knowledge_article": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_get_my_request": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_get_payment_service": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_get_request_activity": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_get_request_draft": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_list_attachments": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_list_catalog_categories": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_list_catalog_items": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_list_my_requests": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_list_payment_services": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_prepare_payment": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_prepare_request": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_reply_to_request": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_search_form_references": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_search_knowledge": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_submit_request": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_take_request_action": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_update_request_draft": {
+                "$ref": "#/definitions/choice"
+              },
+              "onestop_upload_attachment": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_archive_message": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_calendar_view": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_create_calendar_event": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_create_contact": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_create_draft": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_create_task": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_delete_calendar_event": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_delete_contact": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_delete_message": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_delete_task": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_download_attachment": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_forward_message": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_list_contacts": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_list_folders": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_list_inbox": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_list_messages": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_list_tasks": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_mark_as_read": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_mark_as_unread": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_move_message": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_pin_message": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_read_calendar_event": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_read_message": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_read_messages": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_rename_task": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_reply_message": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_search_messages": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_send_message": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_set_task_completion": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_unpin_message": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_update_calendar_event": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_update_contact": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_workspace": {
+                "$ref": "#/definitions/choice"
+              },
+              "outlook_workspace_action": {
+                "$ref": "#/definitions/choice"
+              },
+              "service": {
+                "$ref": "#/definitions/choice"
+              },
+              "service_list_filters": {
+                "$ref": "#/definitions/choice"
+              },
+              "service_search": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars_auth_status": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars_compare_indexes": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars_find_available_rooms": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars_find_matching_indexes": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars_get_course_indexes": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars_get_course_metadata": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars_get_degree_audit": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars_get_graduate_course_schedule": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars_get_index": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars_get_prerequisite_tree": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars_get_room_schedule": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars_get_stars_planner": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars_get_undergraduate_exam_schedule": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars_save_stars_plan": {
+                "$ref": "#/definitions/choice"
+              },
+              "stars_search_courses": {
+                "$ref": "#/definitions/choice"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "access"
+        ]
+      }
+    },
+    "settings": {
+      "description": "Service settings, shared by the CLI and the local MCP server.",
+      "type": "object",
+      "properties": {
+        "stars": {
+          "description": "Settings of stars.",
+          "type": "object",
+          "properties": {
+            "cache_ttl_seconds": {
+              "description": "A whole number, at least 0. The environment variable NTU_CACHE_TTL_SECONDS takes precedence.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "personal_cache_ttl_seconds": {
+              "description": "A whole number, 0 to 86400. The environment variable NTU_PERSONAL_CACHE_TTL_SECONDS takes precedence.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400
+            }
+          },
+          "additionalProperties": false
+        },
+        "ntulearn": {
+          "description": "Settings of ntulearn.",
+          "type": "object",
+          "properties": {
+            "cache_ttl_seconds": {
+              "description": "A whole number, 0 to 86400. The environment variable NTULEARN_CACHE_TTL_SECONDS takes precedence.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400
+            },
+            "browser_cookies": {
+              "description": "True or false. The environment variable NTULEARN_BROWSER_COOKIES takes precedence.",
+              "type": "boolean"
+            },
+            "request_concurrency": {
+              "description": "A whole number, 1 to 8. The environment variable NTULEARN_REQUEST_CONCURRENCY takes precedence.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            },
+            "request_interval_seconds": {
+              "description": "A number, 0 to 5. The environment variable NTULEARN_REQUEST_INTERVAL_SECONDS takes precedence.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 5
+            },
+            "timeout_seconds": {
+              "description": "A number, 1 to 120. The environment variable NTULEARN_TIMEOUT_SECONDS takes precedence.",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 120
+            }
+          },
+          "additionalProperties": false
+        },
+        "careeraxis": {
+          "description": "Settings of careeraxis.",
+          "type": "object",
+          "properties": {
+            "cache_ttl_seconds": {
+              "description": "A whole number, 0 to 3600. The environment variable CAREERAXIS_CACHE_TTL_SECONDS takes precedence.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3600
+            }
+          },
+          "additionalProperties": false
+        },
+        "onestop": {
+          "description": "Settings of onestop.",
+          "type": "object",
+          "properties": {
+            "upload_dir": {
+              "description": "An absolute path. The environment variable NTU_ONESTOP_UPLOAD_DIR takes precedence.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outlook": {
+          "description": "Settings of outlook.",
+          "type": "object",
+          "properties": {
+            "upload_dir": {
+              "description": "An absolute path. The environment variable NTU_OUTLOOK_UPLOAD_DIR takes precedence.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "downloads": {
+          "description": "Settings of downloads.",
+          "type": "object",
+          "properties": {
+            "dir": {
+              "description": "An absolute path. The environment variable NTU_DOWNLOAD_DIR takes precedence.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "public_http": {
+          "description": "Settings of public_http.",
+          "type": "object",
+          "properties": {
+            "concurrency": {
+              "description": "A whole number, 1 to 8. The environment variable NTU_PUBLIC_HTTP_CONCURRENCY takes precedence.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            },
+            "interval_seconds": {
+              "description": "A number, 0 to 10. The environment variable NTU_PUBLIC_HTTP_INTERVAL_SECONDS takes precedence.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10
+            },
+            "timeout_seconds": {
+              "description": "A number, 1 to 120. The environment variable NTU_PUBLIC_HTTP_TIMEOUT_SECONDS takes precedence.",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 120
+            },
+            "max_retry_delay_seconds": {
+              "description": "A number, 0 to 30. The environment variable NTU_PUBLIC_HTTP_MAX_RETRY_DELAY_SECONDS takes precedence.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 30
+            }
+          },
+          "additionalProperties": false
+        },
+        "browser": {
+          "description": "Settings of browser.",
+          "type": "object",
+          "properties": {
+            "headless": {
+              "description": "True or false. The environment variable NTU_BROWSER_HEADLESS takes precedence.",
+              "type": "boolean"
+            },
+            "browsers_path": {
+              "description": "Text. The environment variable PLAYWRIGHT_BROWSERS_PATH takes precedence.",
+              "type": "string"
+            },
+            "idle_seconds": {
+              "description": "A whole number, 60 to 86400. The environment variable NTU_BROWSER_IDLE_SECONDS takes precedence.",
+              "type": "integer",
+              "minimum": 60,
+              "maximum": 86400
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "environment": {
+      "description": "Other environment variables. Keep credentials out.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}
