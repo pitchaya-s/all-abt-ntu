@@ -18,7 +18,7 @@ for (const profile of ["public", "personal"]) {
   try {
     await profileClient.connect(new StdioClientTransport({
       command: "python",
-      args: ["-c", `from all_abt_ntu.cli.tools.commands import effective_disabled; from all_abt_ntu.server import main; main('${profile}', disabled_tools=effective_disabled({'tools': {'enabled': [], 'disabled': [], 'families': {'enabled': [], 'disabled': []}}}, '${profile}'))`],
+      args: ["-c", `from all_abt_ntu.cli.config import tool_profile; from all_abt_ntu.cli.tools.commands import effective_disabled; from all_abt_ntu.server import main; profile = tool_profile({'profiles': {}}, '${profile}', create=True); main(profile.catalogue, select_disabled_tools=lambda tools: effective_disabled(profile, tools))`],
       cwd: profileCwd,
       env: { PYTHONPATH: join(tests, "..", "src"), PYTHON_KEYRING_BACKEND: "keyring.backends.null.Keyring" },
     }));

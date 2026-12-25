@@ -274,6 +274,8 @@ class ConfigVersionTests(ConfigTestCase):
         jsonschema.Draft7Validator.check_schema(schema)
         validator = jsonschema.Draft7Validator(schema)
         self.assertEqual(list(validator.iter_errors(example)), [])
+        # The path in the guide is not absolute on Windows.
+        example["settings"]["onestop"]["upload_dir"] = str(config_path().parent)
         self.write(example)
         errors = StringIO()
         with redirect_stderr(errors):
