@@ -54,6 +54,13 @@ class AppointmentService:
             draft.page.locator("sn-app-booking-availibility").wait_for(
                 state="attached", timeout=20000
             )
+        # The element is in the page before its widget has loaded the settings that
+        # a lookup needs, so the first lookup on a draft could fail.
+        draft.page.wait_for_function(
+            """() => angular.element(document.querySelector('sn-app-booking-availibility'))
+              .isolateScope()?.config""",
+            timeout=20000,
+        )
         draft.page.wait_for_load_state("networkidle", timeout=20000)
 
     def slots(

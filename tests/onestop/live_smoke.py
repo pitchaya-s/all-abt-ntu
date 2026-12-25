@@ -1,7 +1,6 @@
 """Opt-in authenticated reads; prints statuses, never account records or cookies."""
 
 import asyncio
-import os
 import sys
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -10,15 +9,10 @@ from jsonschema import Draft202012Validator
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
-from tests.live import failure_kind
+from tests.live import failure_kind, personal_environment
 
 
 async def main():
-    env = {
-        key: os.environ[key]
-        for key in ("DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR")
-        if key in os.environ
-    }
     params = StdioServerParameters(
         command=sys.executable,
         args=[
@@ -28,7 +22,7 @@ async def main():
             "--profile",
             "personal",
         ],
-        env=env,
+        env=personal_environment(),
     )
     async with Client(params) as client:
         tools = {

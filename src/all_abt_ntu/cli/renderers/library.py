@@ -96,5 +96,8 @@ def facilities_schedule(console, data):
             ("start", "end", "status"),
         )
     if data.get("window_end") and data.get("date"):
-        console.print(f"Booking window ends on {data['date']}.")
+        console.print(
+            f"LibFacilities takes no bookings after {data['date']}, and possibly none "
+            "on it. Try an earlier date if no times are shown."
+        )
     pagination(console, data)

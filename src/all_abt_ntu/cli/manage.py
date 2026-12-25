@@ -163,6 +163,12 @@ def update(
         fail(error)
     if exit_code is not None:
         raise typer.Exit(exit_code)
+    if find_spec("playwright") is not None and not chromium_installed():
+        # Each Playwright version needs its own build, which an upgrade does not bring.
+        print(
+            "Browser-based personal services need the Chromium build for this version. "
+            "Run `ntu cli setup` to install it."
+        )
     if find_spec("mcp") is None:
         print("MCP support is not installed, so there are no MCP tools to review.")
         return

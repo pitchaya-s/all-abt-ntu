@@ -73,7 +73,9 @@ If you run MCP through `uvx`, save credentials with the following command.
 uvx --python '>=3.10,<3.15' --from 'all-abt-ntu[cli,personal]@latest' ntu auth save
 ```
 
-Outlook, the Student Intranet and InPlace share a Microsoft sign-in in a local browser profile. Run `ntu auth microsoft login` once and approve the Authenticator prompt on your phone; later commands and the MCP server reuse it. When it needs renewing over MCP, your AI client shows you the prompt and number to approve.
+Outlook, the Student Intranet, InPlace, One Stop, Library exam papers and Library facility schedules share a Microsoft sign-in in a local browser profile. Run `ntu auth microsoft login` once and approve the Authenticator prompt on your phone; later commands and the MCP server reuse it. When it needs renewing over MCP, your AI client shows you the prompt and number to approve.
+
+NTULearn first looks for a signed-in NTULearn session in the browsers on your computer. To turn that off, run `ntu config set ntulearn.browser_cookies false`. See [how NTULearn signs in](https://pitchaya-s.github.io/all-abt-ntu/services/ntulearn/#sessions).
 
 See [credentials and platform setup](https://pitchaya-s.github.io/all-abt-ntu/getting-started/#credentials) for more details.
 

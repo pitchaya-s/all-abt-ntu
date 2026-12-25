@@ -105,12 +105,27 @@ def configure_codex_forwarding() -> None:
         )
 
 
+def client_command(provider: str, *arguments: str) -> list[str] | str:
+    """The command that runs a client, which npm installs as a batch file on Windows."""
+    if sys.platform != "win32":
+        return [provider, *arguments]
+    command = [shutil.which(provider) or provider, *arguments]
+    if not command[0].lower().endswith((".cmd", ".bat")):
+        return command
+    # Windows runs a batch file through cmd.exe, which would read the < and > of an
+    # unquoted version range as redirections.
+    return " ".join(f'"{part}"' for part in command)
+
+
 def register_command(provider: str, launcher: list[str]) -> None:
     import questionary
 
     try:
         existing = subprocess.run(
-            [provider, "mcp", "get", NAME], capture_output=True, text=True, check=False
+            client_command(provider, "mcp", "get", NAME),
+            capture_output=True,
+            text=True,
+            check=False,
         )
     except OSError as error:
         raise ConfigError(f"Could not run {provider}: {error}") from error
@@ -123,12 +138,14 @@ def register_command(provider: str, launcher: list[str]) -> None:
         ).unsafe_ask():
             print("Existing Codex configuration left unchanged.")
             return
-    command = [provider, "mcp", "add"]
-    if provider == "claude":
-        command += ["--scope", "user"]
-    command += [NAME, "--", *launcher]
+    scope = ["--scope", "user"] if provider == "claude" else []
     try:
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        result = subprocess.run(
+            client_command(provider, "mcp", "add", *scope, NAME, "--", *launcher),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
     except OSError as error:
         raise ConfigError(f"Could not run {provider}: {error}") from error
     if result.returncode:

@@ -25,7 +25,7 @@ Local settings are stored in `$XDG_CONFIG_HOME/all-abt-ntu/tools.json` (normally
 }
 ```
 
-The server enables every tool in the selected profile when you first set it up. In the personal profile, a tool added by a later release stays off until you review it with [`ntu update`](../cli/mcp.md#cmd-update) or enable it by name; `tools.known` records the tools you have reviewed, and setup and `ntu update` maintain it. Family settings apply to tools added later. The Microsoft sign-in tools are not a family you choose: they are on whenever any Outlook tool is on. An individually enabled tool can be used within a disabled family, and an individually disabled tool stays off within an enabled family. `tools enable` and `tools disable` accept families or individual names and update the file.
+The server enables every tool in the selected profile when you first set it up. In the personal profile, a tool added by a later release stays off until you review it with [`ntu update`](../cli/mcp.md#cmd-update) or enable it by name; `tools.known` records the tools you have reviewed, and setup and `ntu update` maintain it. Family settings apply to tools added later. The [Microsoft sign-in tools](tools.md#microsoft-sign-in) are not a family you choose: they are on whenever a tool that needs that sign-in is on. An individually enabled tool can be used within a disabled family, and an individually disabled tool stays off within an enabled family. `tools enable` and `tools disable` accept families or individual names and update the file.
 
 Set `tools.write` to `false` to advertise only read-only tools in the personal profile. The setting covers actions and downloads, including individually enabled actions. Restart the local MCP server or its tunnel to apply the change.
 
@@ -68,7 +68,7 @@ Use JSON booleans for switches, numbers for durations and limits, and strings fo
 
 ## Local files
 
-Tools called through MCP save downloads only inside one download directory. The default is `~/Downloads/all-abt-ntu`, created on first use with owner-only access. A destination is a file name or a path inside that directory; anything that resolves outside it, including through `..` or a symbolic link, is refused. Choose another directory with `ntu config set downloads.dir /absolute/directory` or `NTU_DOWNLOAD_DIR`. CLI download commands save wherever you tell them and are not restricted.
+Tools called through MCP save downloads only inside one download directory. The default is `~/Downloads/all-abt-ntu`, created on first use with owner-only access. A destination is a file name or a path inside that directory, and missing folders in the path are created; anything that resolves outside it, including through `..` or a symbolic link, is refused. Choose another directory with `ntu config set downloads.dir /absolute/directory` or `NTU_DOWNLOAD_DIR`. CLI download commands save wherever you tell them and are not restricted.
 
 One Stop and Outlook uploads read only regular files placed directly inside that service's upload directory, from both the CLI and MCP. The defaults are `onestop-uploads` and `outlook-uploads` under the app configuration directory. Set `onestop.upload_dir` or `outlook.upload_dir` to another absolute directory, or to an empty string to disable uploads for that service.
 

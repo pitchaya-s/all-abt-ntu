@@ -182,7 +182,7 @@ Uses the shared [Microsoft sign-in](../../../mcp/tools.md#microsoft-sign-in) to 
 
 The browser starts only for authenticated calls and is reused with in-memory cookies. Results are cached in memory for 60 seconds, with at most 32 entries; deleting or updating keyring credentials invalidates access to cached personal results. When the session expires, it is renewed from the saved Microsoft sign-in. If that sign-in has expired too, the tool asks you to sign in again. Staff and NIE accounts are not verified. No booking, cart, checkout, loan, hold or renewal action is exposed.
 
-One request covers one day and up to 180 resources, following resource pages. For larger groups, request a particular `space_id`. Empty grids do not prove spaces are free or within the booking window.
+One request covers one day and up to 180 resources, following resource pages. For larger groups, request a particular `space_id`. Empty grids do not prove spaces are free or within the booking window. When `window_end` is `true`, LibFacilities takes no bookings after that date, and possibly none on it.
 
 **Inputs**
 
@@ -206,7 +206,7 @@ One request covers one day and up to 180 resources, following resource pages. Fo
 | `title` | `string` | Yes | — |
 | `description` | `string` or `null` | Yes | — |
 | `spaces` | array of [`SpaceSchedule`](types.md#mcp-type-spaceschedule) | Yes | — |
-| `window_end` | `boolean` or `null` | Yes | — |
+| `window_end` | `boolean` or `null` | Yes | LibFacilities takes no bookings after this date, and possibly none on it. Empty slots then do not mean the space is closed or full. |
 
 Unknown fields are not accepted.
 

@@ -25,6 +25,9 @@ Every service has a command group. Open its reference for examples, arguments an
 | --- | --- |
 | Search courses, compare indexes or inspect prerequisites | [STARS](../services/stars/cli/index.md) |
 | Browse my courses, materials, grades or calendar | [NTULearn](../services/ntulearn/cli/index.md) |
+| Read and organize my NTU mail, calendar, contacts or tasks | [Outlook](../services/outlook/cli/index.md) |
+| Search the Student Intranet's pages, documents and events | [Student Intranet](../services/intranet/cli/index.md) |
+| Find placements or check my hour requirements | [InPlace](../services/inplace/cli/index.md) |
 | Find internships, employers or career events | [CareerAxis](../services/careeraxis/cli/index.md) |
 | Find a place or get directions | [MazeMap](../services/mazemap/cli/index.md) |
 | Search research publications and datasets | [DR-NTU](../services/drntu/cli/index.md) |
@@ -45,7 +48,7 @@ Use `--json` when supported to write machine-readable results to stdout. Many li
 
 ## Examples
 
-Use `ntu --help` to explore all eleven service families. For example:
+Use `ntu --help` to explore every service. For example:
 
 ```sh
 # STARS: search courses, inspect a course, and browse its indexes
@@ -76,7 +79,7 @@ ntu bus arrivals --route Blue --stop "Hall 6"
 ntu onestop catalog search "transcript" --limit 10 --offset 0
 ```
 
-`ZZ0001` is a fictional course. For NTULearn, replace it and the example content and attachment IDs with the IDs returned by the preceding commands; NTULearn uses its own course IDs. Downloads require local confirmation; choose new file paths for individual files and videos. NTULearn, CareerAxis, and One Stop commands require an authenticated account.
+`ZZ0001` is a fictional course. For NTULearn, replace it and the example content and attachment IDs with the IDs returned by the preceding commands; NTULearn uses its own course IDs. Downloads require local confirmation; choose new file paths for individual files and videos. NTULearn, Outlook, Student Intranet, InPlace, CareerAxis and personal One Stop commands require an authenticated account.
 
 You can also pass an NTULearn document or lecture launch URL in place of the course and content IDs. The `https://` prefix is optional. Quote the URL so the shell preserves its query string:
 

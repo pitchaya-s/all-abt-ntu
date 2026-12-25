@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import logging
+import os
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -10,6 +11,7 @@ from jsonschema import Draft202012Validator
 from mcp import Client
 
 from all_abt_ntu.server import create_server
+from tests import SAVED_STATE
 from tests.live import failure_kind
 
 
@@ -121,7 +123,27 @@ async def onestop(call):
     await call("onestop_list_my_requests")
 
 
+def smoke_failure(error):
+    """The failure inside the task groups that the SDK client wraps around it."""
+    while isinstance(error, BaseException) and hasattr(error, "exceptions"):
+        error = next(
+            (item for item in error.exceptions if smoke_failure(item)),
+            error.exceptions[0],
+        )
+    return error if isinstance(error, SmokeFailure) else None
+
+
+def use_saved_state():
+    """One Stop and LibFacilities can only resume the person's Microsoft sign-in."""
+    for name, value in SAVED_STATE.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+
+
 async def main(service):
+    use_saved_state()
     # HTTP client and SDK debug logs can contain request URLs or external text.
     logging.disable(logging.CRITICAL)
     server = create_server("personal")
@@ -152,7 +174,8 @@ if __name__ == "__main__":
         parser.error("pass --authenticated to enable real sign-in")
     try:
         asyncio.run(main(args.service))
-    except SmokeFailure as error:
-        parser.exit(1, f"{error}\n")
     except Exception as error:
-        parser.exit(1, f"Live probe stopped ({type(error).__name__}).\n")
+        failure = smoke_failure(error)
+        parser.exit(
+            1, f"{failure or f'Live probe stopped ({type(error).__name__}).'}\n"
+        )

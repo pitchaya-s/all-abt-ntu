@@ -254,9 +254,7 @@ class OutlookSignInTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.is_error)
         self.assertEqual(result.structured_content["state"], "signed_out")
         self.assertTrue(result.structured_content["remembered"])
-        self.assertIn(
-            "python -m playwright install chromium", result.structured_content["error"]
-        )
+        self.assertIn("ntu cli setup", result.structured_content["error"])
         self.assertNotIn(missing_path, str(result.content))
         self.assertNotIn(missing_path, str(log.output))
         self.assertEqual(self.posts, [])

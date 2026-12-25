@@ -51,11 +51,19 @@ async def _check_form(page, field, expected_host: str) -> None:
         raise LearnError("The identity provider returned an unexpected sign-in form.")
 
 
+class BrowserMissing(LearnError):
+    """Chromium is not installed, so no sign-in was attempted."""
+
+
 async def login(
     credentials: Credentials, *, headless: bool
 ) -> tuple[SessionCookie, ...]:
     """Run the regular NTU SSO flow; interactive challenges are never bypassed."""
-    from all_abt_ntu.shared.chromium import browser_context
+    from all_abt_ntu.shared.chromium import (
+        CHROMIUM_HINT,
+        browser_context,
+        chromium_missing,
+    )
 
     try:
         async with browser_context(
@@ -149,7 +157,12 @@ async def login(
         ) from None
     except LearnError:
         raise
-    except Exception:  # noqa: BLE001 - browser exceptions can include credentials, URLs, or page contents.
+    except Exception as error:  # noqa: BLE001 - browser exceptions can include credentials, URLs, or page contents.
+        if chromium_missing(error):
+            raise BrowserMissing(
+                "NTULearn sign-in needs the Chromium build for this Playwright installation. "
+                + CHROMIUM_HINT
+            ) from None
         raise LearnError(
             "NTULearn login failed or timed out; no automatic password retry was made."
         ) from None

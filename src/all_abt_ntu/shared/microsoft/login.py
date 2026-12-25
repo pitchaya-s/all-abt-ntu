@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
 
-from ..chromium import browser_context
+from ..chromium import CHROMIUM_HINT, browser_context, chromium_missing
 from ..credentials import Credentials
 from ..errors import OperationError, describe_failure
 from .profile import MicrosoftProfile, MicrosoftProfileError
@@ -202,10 +202,10 @@ async def microsoft_browser(
         logging.getLogger(__name__).warning(
             "Microsoft browser failed with %s", describe_failure(error)
         )
-        if "Executable doesn't exist at" in str(error):
+        if chromium_missing(error):
             raise MicrosoftLoginError(
                 "Microsoft sign-in needs the Chromium build for this Playwright installation. "
-                "Run `python -m playwright install chromium` in the environment that runs `ntu`."
+                + CHROMIUM_HINT
             ) from None
         raise MicrosoftLoginError(
             "Chromium could not start or complete Microsoft sign-in. Check the server log."

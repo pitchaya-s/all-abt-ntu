@@ -3,7 +3,6 @@
 import asyncio
 import argparse
 from datetime import datetime, timedelta
-import os
 import sys
 from zoneinfo import ZoneInfo
 
@@ -11,15 +10,11 @@ from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 from jsonschema import Draft202012Validator
 
-from tests.live import failure_kind
+from tests.live import failure_kind, personal_environment
 
 
 async def main(personal=False):
-    env = {
-        key: os.environ[key]
-        for key in ("DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR")
-        if personal and key in os.environ
-    }
+    env = personal_environment() if personal else {}
     args = ["-c", "from all_abt_ntu.cli.cli import main; main()", "mcp"]
     if personal:
         args.extend(["--profile", "personal"])
@@ -42,10 +37,12 @@ async def main(personal=False):
         second = await call(
             "library_search", query="algorithms", limit=2, offset=first["next_offset"]
         )
+        # OneSearch can rank a blended search differently from one request to the
+        # next, so pages may repeat a record but must not be the same page.
         assert first["records"] and second["records"]
-        assert not {r["record_id"] for r in first["records"]}.intersection(
+        assert [r["record_id"] for r in first["records"]] != [
             r["record_id"] for r in second["records"]
-        )
+        ]
         local = next(r for r in first["records"] if r["context"] == "L")
         detail = await call(
             "library_get_record", record_id=local["record_id"], context=local["context"]

@@ -555,7 +555,7 @@ Create a plain-text draft with the supplied recipients, subject, and body. `save
 
 ### `outlook_download_attachment`
 
-Download one attachment named by Outlook. Use the exact displayed filename and a new file name or path inside the [download directory](../../../mcp/configuration.md#local-files); its parent directory must already exist. The result gives the absolute path where the attachment was saved.
+Download one attachment named by Outlook. Use the exact displayed filename and a new file name or path inside the [download directory](../../../mcp/configuration.md#local-files); missing folders in the path are created. The result gives the absolute path where the attachment was saved.
 
 Messages of one conversation can carry files of the same name, such as two versions of a document. The tool then names the messages that carry it. Choose one by its `item_id` from `outlook_read_message`, which stays the same when a new message joins the conversation, or by `message_offset`, its place in the `messages` of `outlook_read_message`, counted from 0. Give one of the two. An unread message is still unread after the download.
 

@@ -16,6 +16,7 @@ from all_abt_ntu.cli.renderers import (
     inplace,
     intranet,
     learn,
+    library,
     onestop,
     outlook,
     research,
@@ -49,6 +50,18 @@ class OutputTests(unittest.TestCase):
         encoded = self.output(data, None, json_output=True)
         self.assertNotRegex(encoded, r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
         self.assertEqual(json.loads(encoded), data)
+
+    def test_a_date_past_the_booking_window_is_not_named_as_its_end(self):
+        data = {
+            "date": "2027-01-12",
+            "title": "Example Room",
+            "spaces": [{"item_id": "1", "name": "R1", "slots": []}],
+            "window_end": True,
+        }
+        output = " ".join(self.output(data, library.facilities_schedule).split())
+        self.assertIn("no bookings after 2027-01-12, and possibly none on it", output)
+        output = self.output(data | {"window_end": False}, library.facilities_schedule)
+        self.assertNotIn("bookings", output)
 
     def test_no_terminal_width_drops_a_column_or_breaks_an_identifier(self):
         row = {

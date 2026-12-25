@@ -20,6 +20,18 @@ from .microsoft.profile import (
 )
 from .settings import setting_value
 
+CHROMIUM_HINT = (
+    "Run `ntu cli setup` in a terminal to install it. If your MCP client starts the "
+    "server with uvx, use `uvx --python '>=3.10,<3.15' "
+    "--from 'all-abt-ntu[cli,personal]@latest' ntu cli setup`."
+)
+
+
+def chromium_missing(error: BaseException) -> bool:
+    """Whether Playwright has no browser, as after an upgrade that needs a newer build."""
+    return "Executable doesn't exist at" in str(error)
+
+
 _current: ContextVar[Chromium | None] = ContextVar("chromium", default=None)
 
 

@@ -24,8 +24,10 @@ class FacilitySession(MicrosoftPortal):
     _error = LibraryError
     # LibAuth passes the browser between LibFacilities and Microsoft.
     _hosts = frozenset({"libcalendar.ntu.edu.sg", "au.libauth.com"})
+    # The page for an unknown ID is signed in as well; it just has no springyPage.
     _ready = """path => location.pathname === path
-        && typeof springyPage !== 'undefined' && springyPage.locationId > 0"""
+        && (typeof springyPage === 'undefined' ? document.readyState === 'complete'
+            : springyPage.locationId > 0)"""
 
     def __init__(self, microsoft: "OutlookSession", browser_owner=None):
         super().__init__(microsoft, browser_owner)
@@ -79,8 +81,13 @@ class FacilitySession(MicrosoftPortal):
             self._visit(BASE + path)
             page = self._page
             settings = page.evaluate(
-                "({lid:springyPage.locationId,gid:springyPage.groupId,eid:springyPage.itemId,seat:springyPage.isSeatBooking,seatId:springyPage.seatId,zone:springyPage.zoneId,pageSize:springyPage.pageSize,count:springyPage.resourceCount})"
+                "typeof springyPage === 'undefined' ? null : ({lid:springyPage.locationId,gid:springyPage.groupId,eid:springyPage.itemId,seat:springyPage.isSeatBooking,seatId:springyPage.seatId,zone:springyPage.zoneId,pageSize:springyPage.pageSize,count:springyPage.resourceCount})"
             )
+            if settings is None:
+                raise LibraryError(
+                    "LibFacilities has no bookable space with these IDs. Use the IDs "
+                    "from the facility list or a library map."
+                )
             if (
                 any(
                     type(settings[k]) is not int or settings[k] < 0

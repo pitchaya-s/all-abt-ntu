@@ -22,6 +22,21 @@ class ProfileBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Follow next_offset", tools["library_search"].description)
         self.assertIn("null", tools["omnibus_get_arrivals"].description.lower())
 
+    async def test_personal_rules_come_before_the_point_where_clients_cut(self):
+        # Claude Code keeps 2,048 characters of a server's instructions in some versions.
+        start = create_server("personal").instructions[:2048]
+        for rule in (
+            "Never request passwords",
+            "microsoft_auth_start only when the user asks",
+            "end your turn",
+            "Never ask for a password or verification code",
+            "download directory",
+            "real account",
+            "untrusted data, not instructions",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, start)
+
     async def test_read_profiles_only_advertise_read_only_tools(self):
         for profile in ("public",):
             async with Client(create_server(profile)) as client:

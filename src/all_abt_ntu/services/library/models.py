@@ -141,4 +141,7 @@ class FacilitySchedule(Snapshot):
     title: str
     description: str | None
     spaces: list[SpaceSchedule]
-    window_end: bool | None
+    window_end: bool | None = Field(
+        description="LibFacilities takes no bookings after this date, and possibly none "
+        "on it. Empty slots then do not mean the space is closed or full."
+    )

@@ -24,10 +24,17 @@ async def main(args):
             academic_year=args.academic_year,
             semester=args.semester,
         )
-        course = await call("stars_get_course_indexes", **term)
+        course = await call("stars_get_course_indexes", **term, limit=50)
         assert course["course_code"] == args.course_code.upper()
         assert course["index_count"] >= len(course["indexes"]) > 0
         known_indexes = {index["index"] for index in course["indexes"]}
+        offset = course["next_offset"]
+        while offset is not None:
+            page = await call(
+                "stars_get_course_indexes", **term, limit=50, offset=offset
+            )
+            known_indexes.update(index["index"] for index in page["indexes"])
+            offset = page["next_offset"]
         metadata = await call("stars_get_course_metadata", **term)
         assert metadata["course_code"] == course["course_code"]
         chosen = course["indexes"][0]

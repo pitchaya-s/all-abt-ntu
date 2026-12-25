@@ -454,7 +454,9 @@ class NativeWorkflowTests(unittest.TestCase):
           const selector=install('sn-appointment-booking-select',{config:{service_config:{appointment_duration:'15',future_bookable_max_days:'14'}}},
             {isConfigValid:true,isAppointmentMandatory:true,cancel:()=>calls.push({action:'close_local_modal'})});
           selector.c.data=selector.data;selector.isAppointmentMandatoryFilled=()=>window.selected===true;
-          const calendar=document.createElement('sn-app-booking-availibility');calendar.native={config:{uiRenderTz:'Singapore'}};document.body.appendChild(calendar);
+          // The portal attaches the calendar before its widget is ready.
+          const calendar=document.createElement('sn-app-booking-availibility');document.body.appendChild(calendar);
+          setTimeout(()=>{calendar.native={config:{uiRenderTz:'Singapore'}};},1500);
           services.appointmentBookingUtil={getMomentTimeZone:()=> 'Asia/Singapore',localizeSelectedWindow:()=>({start:'09:00',end:'09:15'})};
           services.appointmentBooking={getAppointments:async(start,end,config,next)=>{calls.push({action:'availability',start,end,next});return {
             time_zone:'Singapore',time_zone_display_value:'SGT',availability:[{available:true,start_date:'2030-01-02 09:00:00',

@@ -81,7 +81,7 @@ Unsupported, encrypted, malformed, or oversized documents produce an actionable 
 
 Download a Blackboard attachment or a file embedded in an Ultra Document to a new local file. Set `max_bytes` to impose a size limit.
 
-**Inputs:** `course_id`, `content_id`, `attachment_id`, and a `destination`: a file name or a path inside the [download directory](../../../mcp/configuration.md#local-files). Its parent directory must already exist.
+**Inputs:** `course_id`, `content_id`, `attachment_id`, and a `destination`: a file name or a path inside the [download directory](../../../mcp/configuration.md#local-files). Missing folders in the path are created.
 
 **Returns:** saved path, bytes written, and download time. Downloads never overwrite an existing file. Supported redirects stay on NTU or Blackboard delivery hosts. University cookies stay on NTULearn.
 
@@ -107,7 +107,7 @@ Download a Blackboard attachment or a file embedded in an Ultra Document to a ne
 
 Download a Kaltura video embedded in an NTULearn content item to a new local file. Uses your normal course access and a short-lived viewer session; max_mb is 1–2000, existing files are never overwritten, and NTULearn is not modified.
 
-**Inputs:** `course_id`, `content_id`, a `destination` that is a file name or a path inside the [download directory](../../../mcp/configuration.md#local-files), and optional `max_mb` from 1–2000 (default 1000). The parent directory must already exist.
+**Inputs:** `course_id`, `content_id`, a `destination` that is a file name or a path inside the [download directory](../../../mcp/configuration.md#local-files), and optional `max_mb` from 1–2000 (default 1000). Missing folders in the path are created.
 
 **Returns:** saved path, bytes written, and download time. Supports Kaltura players embedded in NTULearn content. It obtains the player’s short-lived viewer session in a temporary Chromium context, then streams the Kaltura download to disk. NTU cookies are used only for the NTULearn WebDAV wrapper and are never sent to Blackboard or Kaltura. Existing files and symbolic-link directories are rejected; failed partial downloads are removed. The item must be visible to your account and Kaltura must provide a downloadable source. This tool requires the optional `personal` dependencies and installed Chromium.
 

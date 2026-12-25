@@ -17,7 +17,7 @@ from .browser_cookies import (
 )
 from .config import SessionConfig
 from .http import LearnHTTP, json_body
-from .sso import login
+from .sso import BrowserMissing, login
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,7 +178,14 @@ class Authenticator:
                     "A recent login did not complete. Wait one minute before retrying to avoid repeated password attempts."
                 )
             self._login_not_before = time.monotonic() + 60
-            cookies = await self.sso_login(credentials, headless=self.config.headless)
+            try:
+                cookies = await self.sso_login(
+                    credentials, headless=self.config.headless
+                )
+            except BrowserMissing:
+                # No password was sent, so a retry after installing it need not wait.
+                self._login_not_before = 0.0
+                raise
             self.transport.set_cookies(cookies, generation)
             if not await self._validate():
                 self.transport.clear_cookies(generation)

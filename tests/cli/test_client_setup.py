@@ -1,6 +1,8 @@
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -169,6 +171,40 @@ class ClientSetupTests(unittest.TestCase):
         ):
             clients.configure_codex_forwarding()
         self.assertEqual(path.read_text(encoding="utf-8"), "invalid = [")
+
+    def test_windows_batch_launchers_receive_a_quoted_version_range(self):
+        shim = r"C:\Users\A Student\npm\codex.CMD"
+        with (
+            patch("all_abt_ntu.cli.tools.clients.sys.platform", "win32"),
+            patch("all_abt_ntu.cli.tools.clients.shutil.which") as which,
+        ):
+            which.return_value = shim
+            self.assertEqual(
+                clients.client_command("codex", "mcp", "add", "--", ">=3.10,<3.15"),
+                f'"{shim}" "mcp" "add" "--" ">=3.10,<3.15"',
+            )
+            which.return_value = r"C:\bin\claude.exe"
+            self.assertEqual(
+                clients.client_command("claude", "mcp", "list"),
+                [r"C:\bin\claude.exe", "mcp", "list"],
+            )
+            which.return_value = None
+            self.assertEqual(clients.client_command("codex", "mcp"), ["codex", "mcp"])
+
+    @unittest.skipUnless(sys.platform == "win32", "Runs a Windows batch file")
+    def test_windows_runs_an_npm_style_launcher(self):
+        folder = Path(self.directory.name) / "npm folder"
+        folder.mkdir()
+        script = folder / "echo.py"
+        script.write_text("import json, sys; print(json.dumps(sys.argv[1:]))")
+        (folder / "codex.cmd").write_text(
+            f'@ECHO off\r\n"{sys.executable}" "{script}" %*\r\n'
+        )
+        path = os.pathsep.join([str(folder), os.environ["PATH"]])
+        with patch.dict(os.environ, {"PATH": path}):
+            command = clients.client_command("codex", "--", *clients.UVX_COMMAND)
+            result = subprocess.run(command, capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(result.stdout), ["--", *clients.UVX_COMMAND])
 
     def test_existing_codex_requires_confirmation(self):
         existing = SimpleNamespace(returncode=0, stdout="", stderr="")

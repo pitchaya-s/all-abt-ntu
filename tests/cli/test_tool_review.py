@@ -44,6 +44,7 @@ class ToolReviewTests(unittest.TestCase):
         self.addCleanup(environment.stop)
         for target in (
             patch("all_abt_ntu.cli.tools.clients.configure_clients"),
+            patch("all_abt_ntu.cli.manage.chromium_installed", return_value=True),
             patch(
                 "all_abt_ntu.cli.tools.commands.registered_tools",
                 return_value=CATALOGUE,
@@ -214,6 +215,43 @@ class ToolReviewTests(unittest.TestCase):
         self.assertIn("canvas_list_courses", output)
         self.assertIn("stay off", output)
         self.assertEqual(config_path().read_text(), before)
+
+    def test_update_names_a_chromium_build_the_upgrade_left_behind(self):
+        with patch("all_abt_ntu.cli.manage.chromium_installed", return_value=False):
+            output = self.call("update", "--no-upgrade", "--profile", "public")
+        self.assertIn("ntu cli setup", output)
+        self.assertNotIn(
+            "Chromium", self.call("update", "--no-upgrade", "--profile", "public")
+        )
+
+    def test_nothing_is_new_in_the_first_personal_setup(self):
+        config = load_config()
+        config["profile"] = "public"
+        save_config(config)
+        radio = Mock()
+        radio.return_value.unsafe_ask.return_value = "personal"
+        checkbox = Mock()
+        checkbox.return_value.unsafe_ask.side_effect = lambda: [
+            choice.value
+            for choice in checkbox.call_args.kwargs["choices"]
+            if choice.checked
+        ]
+        with (
+            patch("questionary.select", radio),
+            patch("questionary.checkbox", checkbox),
+            patch("all_abt_ntu.cli.tools.commands.ensure_chromium"),
+            patch(
+                "all_abt_ntu.shared.credentials.credential_status",
+                return_value={"credential_error": None, "credentials_configured": True},
+            ),
+        ):
+            self.call("mcp", "setup")
+        titles = [choice.title for choice in checkbox.call_args.kwargs["choices"]]
+        self.assertFalse([title for title in titles if "new" in title.split("(")[-1]])
+        self.assertEqual(
+            effective_disabled(load_config(), "personal", CATALOGUE), set()
+        )
+        self.assertEqual(load_config()["tools"]["known"], NAMES)
 
     def test_cancelled_review_changes_nothing(self):
         before = config_path().read_text()

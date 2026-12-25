@@ -131,7 +131,8 @@ def download_path(value: str) -> Path:
     """Resolve a download destination.
 
     The CLI accepts any path the person typed. An MCP call may only name a
-    path inside the download directory; a relative path is taken from there.
+    path inside the download directory; a relative path is taken from there,
+    and folders missing from it are created.
     """
     if not isinstance(value, str) or not value or "\0" in value:
         raise OperationError("Choose a destination for the download.")
@@ -154,6 +155,14 @@ def download_path(value: str) -> Path:
             "file name or a path inside it, or change the directory with "
             "`ntu config set downloads.dir <directory>`."
         )
+    if root is not None and path != root:
+        # An MCP client has no other way to create a folder for its downloads.
+        try:
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        except OSError:
+            raise OperationError(
+                "The folder for this download could not be created."
+            ) from None
     return path
 
 

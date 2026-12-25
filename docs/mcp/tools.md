@@ -84,7 +84,7 @@ The local server reads the OS keyring while signing in. Passwords, verification 
 | [`intranet_list_events`](../services/intranet/mcp/index.md) | List events that offices and schools publish, earliest first, in Singapore time | Yes |
 | [`intranet_download_file`](../services/intranet/mcp/index.md) | Save an intranet file to a new local file inside the download directory | Yes |
 
-These tools are new to the personal profile and stay off until you review them with [`ntu update`](../cli/index.md). They use the shared [Microsoft sign-in](#microsoft-sign-in).
+If you set up the personal profile before these tools were added, they stay off until you review them with [`ntu update`](../cli/mcp.md#cmd-update). They use the shared [Microsoft sign-in](#microsoft-sign-in).
 
 ## InPlace
 
@@ -104,7 +104,7 @@ These tools are new to the personal profile and stay off until you review them w
 | [`inplace_read_file`](../services/inplace/mcp/index.md) | Read the text of a shared document or an opportunity's attachment | Yes |
 | [`inplace_download_file`](../services/inplace/mcp/index.md) | Save a shared document or an attachment to a new local file inside the download directory | Yes |
 
-These tools are new to the personal profile and stay off until you review them with [`ntu update`](../cli/index.md). They use the shared [Microsoft sign-in](#microsoft-sign-in).
+If you set up the personal profile before these tools were added, they stay off until you review them with [`ntu update`](../cli/mcp.md#cmd-update). They use the shared [Microsoft sign-in](#microsoft-sign-in).
 
 ## Outlook
 

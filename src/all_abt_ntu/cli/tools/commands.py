@@ -397,6 +397,7 @@ def setup(profile_override: str | None = None) -> bool:
     import questionary
 
     config = load_config()
+    first_personal = config["profile"] != "personal" and "known" not in config["tools"]
     neutral_style = questionary.Style(
         [
             (name, "fg:default noreverse")
@@ -428,7 +429,8 @@ def setup(profile_override: str | None = None) -> bool:
     names = sorted(tool.name for tool in catalogue)
     families = tool_families(names)
     tools = config["tools"]
-    unreviewed = unreviewed_tools(config, profile, names)
+    # Nothing is new to a person who has not used the personal profile before.
+    unreviewed = set() if first_personal else unreviewed_tools(config, profile, names)
     selected, chosen = choose_tools(
         families, catalogue, tools, unreviewed, family_style()
     )

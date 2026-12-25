@@ -1,3 +1,4 @@
+from contextlib import suppress
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -14,6 +15,7 @@ class SiteCookieTests(unittest.IsolatedAsyncioTestCase):
         session._status = MicrosoftAuthStatus(state="signed_in")
         self.extra = Mock(close=AsyncMock())
         self.extra.context.cookies = AsyncMock(return_value=cookies)
+        self.extra.context.clear_cookies = AsyncMock()
         session._workspace = Mock()
         session._workspace.page.context.new_page = AsyncMock(return_value=self.extra)
         self.credentials = Mock(revision="revision")
@@ -89,8 +91,37 @@ class SiteCookieTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(found, cookies)
         self.extra.context.cookies.assert_awaited_once_with(ENTRY)
+        self.extra.context.clear_cookies.assert_not_awaited()
         self.assertTrue(sign_in.await_args.kwargs["resume_only"])
         self.extra.close.assert_awaited_once()
+
+    async def test_a_finished_sign_in_leaves_no_cookies_of_hosts_it_passed(self):
+        # LibAuth counts completed sign-ins there and refuses the sixth.
+        for error in (None, OutlookError("no")):
+            with self.subTest(error=error):
+                session = self.session([])
+                with (
+                    patch(
+                        "all_abt_ntu.services.outlook.browser.session.read_credentials",
+                        return_value=self.credentials,
+                    ),
+                    patch(
+                        "all_abt_ntu.services.outlook.browser.session.sign_in",
+                        AsyncMock(side_effect=error),
+                    ),
+                    suppress(OutlookError),
+                ):
+                    await session.site_session(
+                        "https://libcalendar.ntu.edu.sg/space/1",
+                        hosts={"libcalendar.ntu.edu.sg", "au.libauth.com"},
+                        ready=AsyncMock(),
+                    )
+                cleared = self.extra.context.clear_cookies
+                if error is None:
+                    cleared.assert_awaited_once_with(domain="au.libauth.com")
+                else:
+                    # A sign-in that keeps failing still meets LibAuth's limit.
+                    cleared.assert_not_awaited()
 
     async def test_a_changed_account_is_rejected_before_opening_a_site_page(self):
         session = self.session([])

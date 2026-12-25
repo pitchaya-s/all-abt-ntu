@@ -18,6 +18,7 @@ from all_abt_ntu.shared.local_files import (
     open_download,
     read_upload,
     upload_directory,
+    write_download,
 )
 from tests.shared.microsoft.fake_session import FakeMicrosoftSession
 
@@ -69,6 +70,20 @@ class DownloadPathTests(unittest.TestCase):
                         download_path(destination)
         self.assertEqual(self.root.stat().st_mode & 0o777, 0o700)
 
+    def test_missing_folders_are_created_only_for_mcp_downloads(self):
+        with confined_downloads():
+            target = download_path("SC1007/week 1/notes.txt")
+            write_download(target, b"notes")
+            self.assertEqual(target.read_bytes(), b"notes")
+            with self.assertRaisesRegex(OperationError, "folder for this download"):
+                download_path("SC1007/week 1/notes.txt/inner.txt")
+            with self.assertRaisesRegex(OperationError, "downloads.dir"):
+                download_path("../elsewhere/notes.txt")
+        self.assertFalse((self.root.parent / "elsewhere").exists())
+        typed = self.outside / "typed" / "notes.txt"
+        self.assertEqual(download_path(str(typed)), typed)
+        self.assertFalse(typed.parent.exists())
+
     def test_empty_destination_is_rejected(self):
         with self.assertRaisesRegex(OperationError, "destination"):
             download_path("")
@@ -114,7 +129,6 @@ class DownloadPathTests(unittest.TestCase):
     def test_destination_parent_is_rechecked_at_file_creation(self):
         with confined_downloads():
             target = download_path("course/notes.txt")
-            target.parent.mkdir()
             target.parent.rename(self.root / "old-course")
             target.parent.symlink_to(self.outside, target_is_directory=True)
             with self.assertRaises(OSError):

@@ -243,6 +243,25 @@ class FacilityTests(unittest.TestCase):
         self.assertEqual(result.spaces[0].item_id, "100")
         self.assertEqual(context.request.post.call_args.kwargs["form"]["eid"], -1)
 
+    def test_a_page_without_a_facility_is_an_unknown_id(self):
+        credentials = Credentials(
+            username="example", password="synthetic", revision="a" * 32
+        )
+        session = FacilitySession(FakeMicrosoftSession())
+        self.addCleanup(session.close)
+        session._revision = credentials.revision
+        session._context, session._page = MagicMock(), MagicMock()
+        session._page.evaluate.return_value = None
+        with (
+            patch(
+                "all_abt_ntu.shared.microsoft.portal.read_credentials",
+                return_value=credentials,
+            ),
+            patch.object(session, "_visit"),
+        ):
+            with self.assertRaisesRegex(LibraryError, "no bookable space"):
+                session.get_schedule("2026-10-24", 100)
+
     def test_wrong_facility_metadata_is_rejected_before_grid_query(self):
         credentials = Credentials(
             username="example", password="synthetic", revision="a" * 32

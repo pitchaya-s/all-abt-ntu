@@ -203,7 +203,11 @@ def _download_manifest_url(manifest_url: str, expected_entry: str) -> str:
 
 
 async def _capture_viewer_manifest(player_url: str, entry_id: str) -> str:
-    from all_abt_ntu.shared.chromium import browser_context
+    from all_abt_ntu.shared.chromium import (
+        CHROMIUM_HINT,
+        browser_context,
+        chromium_missing,
+    )
 
     loop = asyncio.get_running_loop()
     captured: asyncio.Future[str] = loop.create_future()
@@ -272,11 +276,16 @@ async def _capture_viewer_manifest(player_url: str, entry_id: str) -> str:
             return captured.result()
     except ImportError:
         raise LearnError(
-            "Kaltura video downloads need the optional personal dependencies and Chromium. Install them with `uv sync --extra personal` and `uv run playwright install chromium`."
+            "Kaltura video downloads need the personal extra. Install 'all-abt-ntu[cli,personal]', or 'all-abt-ntu[mcp,personal]' for the MCP server."
         ) from None
     except LearnError:
         raise
-    except Exception:
+    except Exception as error:
+        if chromium_missing(error):
+            raise LearnError(
+                "Kaltura video downloads need the Chromium build for this Playwright installation. "
+                + CHROMIUM_HINT
+            ) from None
         raise LearnError(
             "Could not open the Kaltura player or obtain its short-lived viewer session."
         ) from None

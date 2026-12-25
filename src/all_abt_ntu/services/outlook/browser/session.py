@@ -443,7 +443,14 @@ class OutlookSession:
         async with self._site_page(
             entry_url, hosts=hosts, ready=ready, expected_revision=expected_revision
         ) as page:
-            return [dict(cookie) for cookie in await page.context.cookies(entry_url)]
+            context = page.context
+            cookies = [dict(cookie) for cookie in await context.cookies(entry_url)]
+            # LibAuth, which LibFacilities passes through, counts sign-ins in a cookie
+            # and refuses a sixth in five minutes even though the others succeeded.
+            # This sign-in is finished, so the saved profile need not keep its cookies.
+            for host in set(hosts) - {_https_host(entry_url)}:
+                await context.clear_cookies(domain=host)
+            return cookies
 
     async def site_cookies(
         self,

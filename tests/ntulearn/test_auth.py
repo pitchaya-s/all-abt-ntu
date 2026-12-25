@@ -1168,6 +1168,47 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(LearnError, "never overwritten"):
                 await session.download(path, Path(directory) / "first.pdf")
 
+    async def test_items_that_hold_no_attachments_say_so(self):
+        def handler(request):
+            path = request.url.path
+            if path == PREFIX + "/users/me":
+                return self.authenticated_handler(request)
+            if path.endswith("/attachments"):
+                return api_response(request, status=400)
+            return api_response(
+                request,
+                data={"id": "_2_1", "contentHandler": {"id": "resource/x-bb-folder"}},
+            )
+
+        session = self.make_session(
+            handler, browser_reader=lambda: [cookies()], browser_cookies=True
+        )
+        with self.assertRaisesRegex(LearnError, "cannot hold attachments"):
+            await LearnClient(session).get_content_attachments("_1_1", "_2_1")
+
+    async def test_a_missing_browser_is_named_and_does_not_start_the_cooldown(self):
+        from playwright.async_api import BrowserType, Error as BrowserError
+
+        from all_abt_ntu.services.ntulearn.client.sso import login
+
+        location = "/private/location/chromium"
+        session = self.make_session(self.authenticated_handler, sso_login=login)
+        with (
+            patch(
+                "all_abt_ntu.services.ntulearn.client.auth.read_credentials",
+                return_value=LOGIN_CREDENTIALS,
+            ),
+            patch.object(
+                BrowserType,
+                "launch",
+                side_effect=BrowserError(f"Executable doesn't exist at {location}"),
+            ),
+        ):
+            with self.assertRaisesRegex(LearnError, "ntu cli setup") as raised:
+                await session.get(COURSES)
+            self.assertNotIn(location, str(raised.exception))
+            self.assertEqual(session.auth._login_not_before, 0.0)
+
     async def test_ultra_document_files_are_scoped_to_the_document_and_refreshed(self):
         base = f"{PREFIX}/courses/_1_1/contents"
         resource = "/bbcswebdav/pid-3-dt-content-rid-72_1/xid-72_1"

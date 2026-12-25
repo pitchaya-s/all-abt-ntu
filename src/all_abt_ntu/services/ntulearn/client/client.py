@@ -506,7 +506,9 @@ class LearnClient:
                     raise
                 document = await self._document_files(course_id, content_id, refresh)
                 if document is None:
-                    raise
+                    raise LearnError(
+                        "This NTULearn item cannot hold attachments. Folders, tests and external links have none; list a folder's contents to find the files inside it."
+                    ) from None
                 files, freshness = document
                 end = offset + limit
                 attachments = [file.attachment for file in files[offset:end]]

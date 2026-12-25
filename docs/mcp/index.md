@@ -173,16 +173,12 @@ The process uses MCP stdio, so it stays open while its MCP client is connected. 
 
 ## Chromium
 
-Browser-based services need Playwright and its matching Chromium build. You can list personal MCP tools and use public tools before installing Chromium. With an installed `ntu`, run `ntu mcp setup` and select Chromium installation.
+Browser-based services need Playwright and its matching Chromium build. You can list personal MCP tools and use public tools before installing Chromium. With an installed `ntu`, run `ntu mcp setup` or `ntu cli setup` and select Chromium installation.
 
 If your client launches the server through `uvx`, install Chromium through the same package selection.
 
 ```sh
 uvx --python '>=3.10,<3.15' --from 'all-abt-ntu[mcp,personal]@latest' playwright install chromium
-```
-
-```sh
-ntu cli setup
 ```
 
 For a repository checkout, include `--extra personal` in the appropriate `uv sync` command above, then run `uv run --no-sync playwright install chromium`. Playwright versions can require different Chromium builds, so repeat the matching command after upgrading. NTULearn can reuse an existing validated browser session for reads without launching Chromium.
