@@ -98,11 +98,12 @@ def _read(backend) -> dict | None:
         return None
     try:
         record = json.loads(secret)
-        if not isinstance(record, dict) or set(record) != {
+        # A later release may add fields, and other installed copies share this entry.
+        if not isinstance(record, dict) or not {
             "username",
             "password",
             "revision",
-        }:
+        }.issubset(record):
             raise ValueError
         _validate(record["username"], record["password"])
         if not isinstance(record["revision"], str) or not re.fullmatch(

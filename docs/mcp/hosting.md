@@ -4,7 +4,7 @@ Run All About NTU on your own machine or server. To connect to the existing All 
 
 ## Stdio server
 
-One installation with the `mcp` and `personal` extras supports both stdio profiles. Start `ntu mcp --profile public` for public tools or `ntu mcp --profile personal` to include authenticated tools. For the personal profile, set up [NTU credentials](../getting-started.md#credentials) on the machine that runs it. That machine also holds any downloaded files.
+One installation with the `mcp` and `personal` extras supports both stdio profiles. Start `ntu mcp --profile public` for public tools or `ntu mcp --profile personal` to include authenticated tools. If no choices are saved on that machine, the tools of services added since the first releases, such as InPlace and Student Intranet, stay off until you run `ntu update --profile personal` there. For the personal profile, set up [NTU credentials](../getting-started.md#credentials) on the machine that runs it. That machine also holds any downloaded files.
 
 ### On the same computer
 

@@ -17,6 +17,19 @@ For a new integration or a change to an upstream adapter:
 
 Run `uv run ntu --help` for the local CLI and `uv run ntu mcp` for the stdio server. Test direct commands without a transport and cover local action prompts separately from MCP dispatch. Expose service capabilities through family commands and keep temporary One Stop draft operations inside standalone workflows. Preserve the existing configuration and keyring entries.
 
+### Keeping upgrades safe
+
+An upgrade must not break the settings, scripts and MCP client entries people already have. `tests/interface.txt` records the names they depend on: commands and options, tools and parameters, settings and their limits, and the names of the saved file, keyring entry and client entry. A test compares it with the code. Record an addition with `uv run python -m tests.interface`, and treat a removed line or part in its diff as a breaking change.
+
+- **Add rather than change.** Give a new option or parameter a default that keeps the old behavior. To rename something, add the new name, keep the old one working, and say in the release notes when it will go.
+- **Settings:** a removed setting is ignored where it was saved, so its value is lost. When renaming one, read the old name as well. Do not narrow a setting's limits: a value saved earlier would be refused.
+- **Saved file:** a new key that is safe to ignore needs nothing more. For a change that an earlier release would misread, such as a new way to restrict tools, raise `CONFIG_VERSION` and convert older files in `read_config`. Earlier releases then refuse the file, except 0.1.0-beta.8 and older, which do not check. Test the conversion with a file from the previous layout.
+- **Tools:** a renamed tool counts as a new one, so it is off in the personal profile until reviewed, and saved choices no longer apply to it. Never add a name to `UNRECORDED_TOOLS`.
+- **Update command:** `ntu update` starts the version it has just installed as `ntu update --no-upgrade --profile NAME`, so earlier releases need both options to stay.
+- **Dependencies:** people install without the lockfile. Keep the upper limits in `pyproject.toml`, and raise a lower limit when the code needs a newer release.
+
+Result fields follow the pages of each NTU service and are not recorded. Remove or rename one only when the service gives no other choice, and say so in the release notes.
+
 ### Python package layout
 
 Keep service operations independent of the CLI and MCP transports and register them in the shared catalog. When a responsibility grows into several related modules, group those modules in a named subpackage such as `client`, `models`, `parser`, `services`, or a domain-specific package. Keep transport, parsing, domain rules, and operation orchestration in their respective layers. Update imports to canonical package paths when reorganizing, and use `__init__.py` for the package's actual public exports. Do not retain old module-path shims unless an explicit external API requires them. Do not create folders solely to shorten files or make every package contain empty layers.

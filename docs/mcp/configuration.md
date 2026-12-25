@@ -12,10 +12,7 @@ Local settings are stored in `$XDG_CONFIG_HOME/all-abt-ntu/tools.json` (normally
     "write": true,
     "enabled": ["stars_save_stars_plan"],
     "disabled": ["mazemap_get_directions"],
-    "families": {
-      "enabled": ["stars", "mazemap"],
-      "disabled": ["news"]
-    }
+    "families": {"disabled": ["news"]}
   },
   "env": {
     "stars": {"cache_ttl_seconds": 3600},
@@ -34,7 +31,7 @@ ntu config set tools.write false
 ntu config unset tools.write
 ```
 
-All sections are optional, and omitted values use their defaults. To view the settings on demand, run this command.
+All sections are optional, and omitted values use their defaults. A setting that your version does not have, such as one saved by a newer release, is ignored and named in a message on stderr, and it stays in the file until you remove it with `ntu config unset`. An invalid value stops the command and names the setting to correct. A file saved in a layout newer than your version understands is refused, so that no restriction in it is missed; upgrade that copy to use it. To view the settings on demand, run this command.
 
 ```sh
 uvx --from 'all-abt-ntu[cli]@latest' ntu config list

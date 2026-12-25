@@ -27,9 +27,11 @@ from .config import (
     SETTINGS,
     ConfigError,
     load_config,
+    read_config,
     save_config,
     service_environment,
     setting_entry,
+    setting_errors,
     visible_settings,
 )
 from .helpers import Profile
@@ -372,7 +374,7 @@ def microsoft_logout():
 def config_list():
     """Show saved service settings as JSON."""
     try:
-        current = load_config(validate_mcp=False)
+        current = read_config()
         settings = visible_settings(current["env"])
         tools = current.get("tools", {})
         if isinstance(tools, dict):
@@ -394,7 +396,7 @@ def config_set(
 ):
     """Set a service setting for the CLI and MCP."""
     try:
-        current = load_config(validate_mcp=False)
+        current = read_config()
         if name == "tools.write":
             tools = current.setdefault("tools", {})
             if not isinstance(tools, dict) or value.lower() not in ("true", "false"):
@@ -412,6 +414,8 @@ def config_set(
             kind = SETTINGS[section][key][1] if section != "other" else str
             parsed = rendered == "true" if kind is bool else kind(rendered)
             current["env"].setdefault(section, {})[key] = parsed
+            if error := setting_errors(current["env"]).get(name):
+                raise ConfigError(error)
         path = save_config(current)
         print(f"Updated setting in {path}.")
     except ConfigError as error:
@@ -430,7 +434,7 @@ def config_unset(
         section, separator, key = name.partition(".")
         if not separator or not section or not key:
             raise ConfigError("Use a setting name such as ntulearn.headless.")
-        current = load_config(validate_mcp=False)
+        current = read_config()
         if name == "tools.write":
             tools = current.get("tools", {})
             if not isinstance(tools, dict):

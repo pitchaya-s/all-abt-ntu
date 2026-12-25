@@ -8,6 +8,7 @@ from all_abt_ntu.shared.browser import chromium_installed
 from all_abt_ntu.shared.modules import run_module
 
 from ..config import ConfigError, load_config, save_config
+from .baseline import UNRECORDED_TOOLS
 
 FAMILY_LABELS = {
     "careeraxis": "CareerAxis",
@@ -26,27 +27,6 @@ FAMILY_LABELS = {
     "service": "Campus services",
     "stars": "STARS",
 }
-
-
-# Families that shipped before new tools needed a review. A configuration
-# without tools.known treats everything outside them as new. Never add to this.
-_ORIGINAL_FAMILIES = frozenset(
-    {
-        "careeraxis",
-        "drntu",
-        "faculty",
-        "library",
-        "mazemap",
-        "microsoft",
-        "news",
-        "ntulearn",
-        "omnibus",
-        "onestop",
-        "outlook",
-        "service",
-        "stars",
-    }
-)
 
 
 # Sign-in tools are not chosen on their own. They are on while a service that
@@ -148,19 +128,28 @@ def unreviewed_tools(config: dict, profile: str, names) -> set[str]:
     if profile != "personal":
         return set()
     tools = config["tools"]
-    known = set(tools["known"]) if "known" in tools else None
-    decided = set(tools["enabled"]) | set(tools["disabled"])
+    reviewed = {
+        *tools.get("known", UNRECORDED_TOOLS),
+        *tools["enabled"],
+        *tools["disabled"],
+    }
     return {
         name
         for name in names
-        if name not in decided
-        and family_of(name) not in SIGN_IN_FAMILIES
-        and (
-            name not in known
-            if known is not None
-            else family_of(name) not in _ORIGINAL_FAMILIES
-        )
+        if name not in reviewed and family_of(name) not in SIGN_IN_FAMILIES
     }
+
+
+def profile_option(config: dict, profile: str) -> str:
+    """What a suggested command needs in order to act on `profile`."""
+    return "" if profile == config["profile"] else f" --profile {profile}"
+
+
+def waiting_message(config: dict, profile: str, unreviewed: set[str]) -> str:
+    return (
+        f"{len(unreviewed)} new tool(s) are off until you review them. "
+        f"Run `ntu update{profile_option(config, profile)}`."
+    )
 
 
 def effective_disabled(config: dict, profile: str, registered=None) -> set[str]:
@@ -362,20 +351,16 @@ def apply_choices(tools, families, selected, chosen) -> None:
     """Save exactly what the family and tool lists showed, for those families."""
     enabled_tools = set(tools["enabled"])
     disabled_tools = set(tools["disabled"])
-    enabled_families = set(tools["families"]["enabled"])
     disabled_families = set(tools["families"]["disabled"])
     for family, members in families.items():
         enabled_tools -= members
         disabled_tools -= members
         if family in selected:
-            enabled_families.add(family)
             disabled_families.discard(family)
             disabled_tools |= members - chosen[family]
         else:
             disabled_families.add(family)
-            enabled_families.discard(family)
     # Sign-in tools follow their services; drop choices earlier versions saved.
-    enabled_families -= set(SIGN_IN_FAMILIES)
     disabled_families -= set(SIGN_IN_FAMILIES)
     tools["enabled"] = sorted(
         name for name in enabled_tools if family_of(name) not in SIGN_IN_FAMILIES
@@ -383,10 +368,7 @@ def apply_choices(tools, families, selected, chosen) -> None:
     tools["disabled"] = sorted(
         name for name in disabled_tools if family_of(name) not in SIGN_IN_FAMILIES
     )
-    tools["families"] = {
-        "enabled": sorted(enabled_families),
-        "disabled": sorted(disabled_families),
-    }
+    tools["families"]["disabled"] = sorted(disabled_families)
 
 
 def setup(profile_override: str | None = None) -> bool:
@@ -508,9 +490,7 @@ def tools_command(
             if any(family_of(name) == family for name in available):
                 print(sign_in_note(family))
         if unreviewed:
-            print(
-                f"{len(unreviewed)} new tool(s) are off until you review them. Run `ntu update`."
-            )
+            print(waiting_message(config, profile, unreviewed))
         return
     for name in names:
         if family_of(name) in SIGN_IN_FAMILIES:
@@ -526,7 +506,6 @@ def tools_command(
     disabled = set(tools["disabled"])
     enabled = set(tools["enabled"])
     disabled_families = set(tools["families"]["disabled"])
-    enabled_families = set(tools["families"]["enabled"])
     family_names = set(names) & set(families)
     individual_names = set(names) - family_names
     if action == "enable":
@@ -534,7 +513,6 @@ def tools_command(
             *(families[name] for name in family_names)
         )
         disabled_families.difference_update(family_names)
-        enabled_families.update(family_names)
         disabled.difference_update(expanded)
         enabled.update(expanded)
     else:
@@ -542,14 +520,10 @@ def tools_command(
             *(families[name] for name in family_names)
         )
         disabled_families.update(family_names)
-        enabled_families.difference_update(family_names)
         disabled.update(expanded)
         enabled.difference_update(expanded)
     tools["enabled"], tools["disabled"] = sorted(enabled), sorted(disabled)
-    tools["families"] = {
-        "enabled": sorted(enabled_families),
-        "disabled": sorted(disabled_families),
-    }
+    tools["families"]["disabled"] = sorted(disabled_families)
     path = save_config(config)
     print(
         f"Updated {len(set(names))} selection(s) in {path}. Restart the server to apply."
@@ -579,8 +553,10 @@ def review_new_tools(profile_override: str | None = None) -> None:
         print(f"{len(offered)} new tool(s) stay off until you choose:")
         for name in offered:
             print(f"  {name}")
+        option = profile_option(config, profile)
         print(
-            "Run `ntu update` in a terminal to choose, or `ntu mcp tools enable <name>`."
+            f"Run `ntu update{option}` in a terminal to choose, "
+            f"or `ntu mcp{option} tools enable <name>`."
         )
         return
     else:

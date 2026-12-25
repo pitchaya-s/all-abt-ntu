@@ -8,7 +8,11 @@ from .config import ConfigError, load_config, service_environment
 def run_server(profile=None):
     try:
         current = load_config()
-        from .tools.commands import effective_disabled, unreviewed_tools
+        from .tools.commands import (
+            effective_disabled,
+            unreviewed_tools,
+            waiting_message,
+        )
         from all_abt_ntu.server import main
 
         selected = profile or current["profile"]
@@ -18,10 +22,7 @@ def run_server(profile=None):
                 current, selected, [tool.name for tool in registered]
             )
             if waiting:
-                print(
-                    f"{len(waiting)} new tool(s) are off until you review them. Run `ntu update`.",
-                    file=sys.stderr,
-                )
+                print(waiting_message(current, selected, waiting), file=sys.stderr)
             return effective_disabled(current, selected, registered)
 
         with service_environment(current):

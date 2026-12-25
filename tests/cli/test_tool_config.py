@@ -221,7 +221,6 @@ class ToolConfigTests(unittest.TestCase):
         )
         config = load_config()
         self.assertEqual(config["tools"]["disabled"], ["outlook_send_message"])
-        self.assertEqual(config["tools"]["families"]["enabled"], ["news", "outlook"])
         self.assertEqual(
             effective_disabled(
                 config,

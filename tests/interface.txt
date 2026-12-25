@@ -1,0 +1,481 @@
+client entry | all-abt-ntu-mcp uvx_--python_>=3.10,<3.15_--from_all-abt-ntu[mcp,personal]@latest_ntu_mcp
+ntu | --install-completion --show-completion --version
+ntu auth |
+ntu auth delete |
+ntu auth login | !<1> <1>
+ntu auth microsoft |
+ntu auth microsoft login |
+ntu auth microsoft logout |
+ntu auth microsoft status | --json -j
+ntu auth save |
+ntu auth status | --json -j
+ntu bus |
+ntu bus arrivals | --json --route --source --stop -j
+ntu bus live | --json --route -j
+ntu bus routes | --json -j
+ntu bus status | --json --route -j
+ntu bus stops | --json --limit --offset --route -j -l <1>
+ntu career |
+ntu career appointments |
+ntu career appointments topics | --json --limit --page --refresh -j -l -p -r <1>
+ntu career auth |
+ntu career auth status | --json -j
+ntu career employers |
+ntu career employers search | --current-only --json --limit --page --refresh -j -l -p -r <1>
+ntu career events |
+ntu career events search | --json --limit --page --refresh -j -l -p -r <1>
+ntu career internships |
+ntu career internships search | --json --limit --page --refresh -j -l -p -r <1>
+ntu career opportunities |
+ntu career opportunities search | --json --limit --page --refresh -j -l -p -r <1>
+ntu career opportunities show | !<1> --json --refresh -j -r <1>
+ntu career record | !<1> --json --refresh -j -r <1>
+ntu career resources |
+ntu career resources search | --json --limit --page --refresh -j -l -p -r <1>
+ntu cli |
+ntu cli setup |
+ntu config |
+ntu config list |
+ntu config set | !<1> !<2> <1> <2>
+ntu config unset | !<1> <1>
+ntu faculty |
+ntu faculty interests | --json --limit --offset --refresh -j -l -r <1>
+ntu faculty search | --interest --json --page --refresh -j -p -r <1>
+ntu inplace |
+ntu inplace calendar | --end-date --json --start-date -j
+ntu inplace documents | --archived --json --no-archived -j
+ntu inplace download | !<1> !<2> --json -j <1> <2>
+ntu inplace filters | --json -j
+ntu inplace opportunities | --applications --include-past-applications --json --limit --new-only --no-include-past-applications --no-new-only --no-shortlisted-only --offset --shortlisted-only --starts-after --starts-before --tag --type-id -j -l <1>
+ntu inplace opportunity | !<1> --json -j <1>
+ntu inplace overview | --json -j
+ntu inplace placements | --json --status -j
+ntu inplace read | !<1> --json --max-chars --max-pages -j <1>
+ntu inplace requirements | --json -j
+ntu inplace shortlist | !<1> --json --remove -j <1>
+ntu intranet |
+ntu intranet documents | --json --limit -j -l <1>
+ntu intranet download | !<1> !<2> --json -j <1> <2>
+ntu intranet eservices | --category --json --limit --office --offset --school -j -l <1>
+ntu intranet events | --end-date --json --limit --site --start-date -j -l
+ntu intranet filters | --json -j
+ntu intranet navigation | --json -j
+ntu intranet page | !<1> --json --max-chars -j <1>
+ntu intranet pages | --cursor --json --limit --site --title-contains -j -l
+ntu intranet read | !<1> --json --max-chars --max-pages -j <1>
+ntu intranet search | !<1> --file-type --json --kind --limit --modified-after --modified-before --site --start -j -l <1>
+ntu intranet sites | --json -j <1>
+ntu learn |
+ntu learn announcements | !<1> --json --limit --offset --refresh -j -l -r <1>
+ntu learn attachments | !<1> --json --limit --offset --refresh -j -l -r <1> <2>
+ntu learn auth |
+ntu learn auth status | --json -j
+ntu learn calendar | --course --json --limit --offset --refresh --since --until -j -l -r
+ntu learn content |
+ntu learn content __default__ | !<1> --json --limit --offset --parent --refresh -j -l -r <1>
+ntu learn content show | !<1> --json --limit --offset --parent --refresh -j -l -r <1>
+ntu learn content tree | !<1> --json --max-depth --max-nodes --max-requests --refresh -j -r <1>
+ntu learn courses |
+ntu learn courses __default__ | --json --limit --offset --refresh -j -l -r
+ntu learn courses download | !--output !<1> --json --max-depth --max-files --max-nodes --max-requests --max-total-mb --output --refresh -j -o -r <1>
+ntu learn courses list | --json --limit --offset --refresh -j -l -r
+ntu learn digest | --course-ids --json --max-items --max-requests --refresh --since --until -j -r
+ntu learn files |
+ntu learn files download | !--output !<1> !<2> --json --max-bytes --output -j -o <1> <2> <3>
+ntu learn files read | !<1> !<2> --json --max-chars --max-pages -j <1> <2> <3>
+ntu learn grades | !<1> --grades-offset --json --limit --offset --refresh -j -l -r <1>
+ntu learn groups |
+ntu learn groups __default__ | !<1> --json --limit --offset --refresh -j -l -r <1>
+ntu learn groups list | !<1> --json --limit --offset --refresh -j -l -r <1>
+ntu learn groups members | !<1> !<2> --json --limit --offset --refresh -j -l -r <1> <2>
+ntu learn messages |
+ntu learn messages list | --course --folder --json --limit --max-requests --offset --refresh --since --unread-only -j -l -r
+ntu learn messages read | !<1> --conversation-id --course --json --max-requests --refresh -j -r <1>
+ntu learn search |
+ntu learn search __default__ | !<1> !<2> --json --max-depth --max-nodes --max-requests --max-results --refresh -j -r <1> <2>
+ntu learn search all | !<1> --course-ids --json --max-depth --max-nodes --max-requests --max-results --refresh -j -r <1>
+ntu learn search course | !<1> !<2> --json --max-depth --max-nodes --max-requests --max-results --refresh -j -r <1> <2>
+ntu learn upcoming | --course-ids --item-type --json --max-requests --refresh --since --until -j -r
+ntu learn users | !<1> --json --limit --offset --refresh -j -l -r <1>
+ntu learn videos |
+ntu learn videos download | !--output !<1> --json --max-mb --output -j -o <1> <2>
+ntu library |
+ntu library availability | !<1> --context --json --refresh -j -r <1>
+ntu library exam-papers |
+ntu library exam-papers download | !<1> !<2> --json -j <1> <2>
+ntu library exam-papers read | !<1> --json --max-chars --max-pages -j <1>
+ntu library exam-papers search | !<1> --academic-year --json --level --limit --offset --semester -j -l -s -y <1>
+ntu library facilities |
+ntu library facilities __default__ | --json --refresh -j -r
+ntu library facilities list | --json --refresh -j -r
+ntu library facilities schedule | !--date --date --group --json --location --refresh --space -j -r
+ntu library map |
+ntu library map availability | !--date !--time !<1> --date --json --refresh --time -j -r <1>
+ntu library record | !<1> --context --json --refresh -j -r <1>
+ntu library search | !<1> --field --json --limit --match --offset --refresh --resource-type -j -l -r <1>
+ntu map |
+ntu map buildings | --campus --json --query --refresh -j -r
+ntu map campuses | --json --refresh -j -r
+ntu map directions | !<1> !<2> --accessible --constraint --json --refresh -j -r <1> <2>
+ntu map place | !<1> --json --refresh -j -r <1>
+ntu map search | !<1> --campus --json --limit --offset --refresh -j -l -r <1>
+ntu mcp | --profile
+ntu mcp setup |
+ntu mcp tools |
+ntu mcp tools disable | !<1...> <1...>
+ntu mcp tools enable | !<1...> <1...>
+ntu mcp tools list | --all
+ntu news |
+ntu news article | !<1> --json --max-chars --offset --refresh -j -r <1>
+ntu news categories | --json --refresh -j -r
+ntu news search | --category --json --page --refresh --sort -j -p -r <1>
+ntu onestop |
+ntu onestop appointments |
+ntu onestop appointments book | !<1> <1>
+ntu onestop attachments |
+ntu onestop attachments delete | !<1> !<2> --json --record-id -j <1> <2>
+ntu onestop attachments download | !--output !<1> !<2> --json --output --record-id -j -o <1> <2>
+ntu onestop attachments list | !<1> --json --record-id -j <1>
+ntu onestop attachments upload | !<1> !<2> --json --record-id -j <1> <2>
+ntu onestop auth |
+ntu onestop auth status | --json -j
+ntu onestop catalog |
+ntu onestop catalog categories | --json --refresh -j -r
+ntu onestop catalog item | !<1> --json --refresh -j -r <1>
+ntu onestop catalog search | --category --json --limit --offset --refresh -j -l -r <1>
+ntu onestop dashboard | --json -j
+ntu onestop knowledge |
+ntu onestop knowledge article | !<1> --json --max-chars --offset --refresh -j -r <1>
+ntu onestop knowledge search | !<1> --json --limit --offset --refresh -j -l -r <1>
+ntu onestop payments |
+ntu onestop payments checkout-link | !<1> --json -j <1>
+ntu onestop payments service | !<1> --json -j <1>
+ntu onestop payments services | --json --limit --offset -j -l <1>
+ntu onestop requests |
+ntu onestop requests action | !<1> !<2> --json --record-id -j <1> <2>
+ntu onestop requests activity | !<1> --json --record-id -j <1>
+ntu onestop requests apply | !<1> <1>
+ntu onestop requests list | --json --kind --limit --offset --refresh --status -j -l -r
+ntu onestop requests reply | !--text !<1> --json --record-id --text -j <1>
+ntu onestop requests show | !<1> --json --refresh -j -r <1>
+ntu outlook |
+ntu outlook archive | !<1> --json -j <1>
+ntu outlook calendar | --json -j
+ntu outlook calendar create | --json -j
+ntu outlook calendar delete | !--title !<1> --json --title -j <1>
+ntu outlook calendar list | --json -j
+ntu outlook calendar show | !--title !<1> --json --title -j <1>
+ntu outlook calendar update | !--current-title !--end !--start !--title !<1> --current-title --end --json --start --title -j <1>
+ntu outlook compose | --body-file --json -j
+ntu outlook delete | !<1> --json -j <1>
+ntu outlook download-attachment | !<1> !<2> !<3> --item-id --json --message-offset -j <1> <2> <3>
+ntu outlook draft | !--body-file !--subject !--to --body-file --json --subject --to -j
+ntu outlook folders | --json -j
+ntu outlook forward | !--to !<1> --body-file --json --to -j <1>
+ntu outlook inbox | --cursor --filter --json --limit --pinned --view -j -l
+ntu outlook interact | !<1> --json -j <1>
+ntu outlook mark-read | !<1> --json -j <1>
+ntu outlook mark-unread | !<1> --json -j <1>
+ntu outlook messages | !<1> --cursor --filter --json --limit --pinned -j -l <1>
+ntu outlook move | !<1> !<2> --json -j <1> <2>
+ntu outlook people | --json -j
+ntu outlook people create | !--first-name --email --first-name --json --last-name -j
+ntu outlook people delete | !<1> --json -j <1>
+ntu outlook people list | --json -j
+ntu outlook people update | !--first-name !<1> --email --first-name --json --last-name -j <1>
+ntu outlook pin | !<1> --json -j <1>
+ntu outlook read | !<1> --body-limit --body-offset --json --mark-read --message-limit --message-offset -j <1>
+ntu outlook reply | !<1> --body-file --json --reply-all -j <1>
+ntu outlook search | !<1> --cursor --folder --json --limit -j -l <1>
+ntu outlook send | !--body-file !--subject !--to --body-file --json --subject --to -j
+ntu outlook settings | --json -j
+ntu outlook shell |
+ntu outlook tasks | --json -j
+ntu outlook tasks add | !<1> --json --list -j <1>
+ntu outlook tasks complete | !<1> --json --list -j <1>
+ntu outlook tasks delete | !<1> --json --list -j <1>
+ntu outlook tasks list | --json --list -j
+ntu outlook tasks rename | !<1> !<2> --json --list -j <1> <2>
+ntu outlook tasks reopen | !<1> --json --list -j <1>
+ntu outlook unpin | !<1> --json -j <1>
+ntu outlook workspace | --controls-limit --controls-offset --json -j <1>
+ntu research |
+ntu research browse |
+ntu research browse collections | --community --json --page --page-size --refresh -j -p -r
+ntu research browse communities | --community --json --page --page-size --refresh -j -p -r
+ntu research bundle |
+ntu research bundle files | !<1> --json --page --page-size --refresh -j -p -r <1>
+ntu research dataset | !<1> --json --limit --offset --refresh --version -j -l -r <1>
+ntu research facets | --entity-type --facet --filters --json --page --page-size --query --refresh --scope -j -p -r
+ntu research item |
+ntu research item __default__ | !<1> --json --refresh -j -r <1>
+ntu research item bundles | !<1> --json --page --page-size --refresh -j -p -r <1>
+ntu research item show | !<1> --json --refresh -j -r <1>
+ntu research oai |
+ntu research oai formats | --json --refresh -j -r <1>
+ntu research oai info | --json --refresh -j -r
+ntu research oai record | !<1> --json --prefix --refresh -j -r <1>
+ntu research oai records | --from-date --headers-only --json --limit --offset --prefix --refresh --set --token --until-date -j -l -r
+ntu research oai sets | --json --limit --offset --refresh --token -j -l -r
+ntu research search | !<1> --entity-type --filters --json --page --page-size --refresh --scope -j -p -r <1>
+ntu services |
+ntu services filters | --json --refresh -j -r
+ntu services search | --category --json --limit --location --offset --refresh --type -j -l -r <1>
+ntu stars |
+ntu stars audit | --json -j
+ntu stars auth |
+ntu stars auth status | --json -j
+ntu stars course | !--semester !--year !<1> --json --semester --year -j -s -y <1>
+ntu stars courses |
+ntu stars courses search | !--semester !--year !<1> --json --limit --offset --semester --study-mode --year -j -l -s -y <1>
+ntu stars exams | !<1> --json --semester --year -j -s -y <1>
+ntu stars graduate | !<1> --json -j <1>
+ntu stars index | !--semester !--year !<1> !<2> --json --semester --year -j -s -y <1> <2>
+ntu stars indexes |
+ntu stars indexes __default__ | !--semester !--year !<1> --json --limit --offset --semester --year -j -l -s -y <1>
+ntu stars indexes compare | !--semester !--year !<1> !<2...> --against --json --semester --year -j -s -y <1> <2...>
+ntu stars indexes list | !--semester !--year !<1> --json --limit --offset --semester --year -j -l -s -y <1>
+ntu stars indexes match | !--semester !--year !<1> --against --constraints --json --semester --year -j -s -y <1>
+ntu stars planner |
+ntu stars planner save | !--courses !--semester !--year !<1> --courses --json --semester --year -j -s -y <1>
+ntu stars planner show | --json --refresh -j -r
+ntu stars prerequisites | !--semester !--year !<1> --completed --dependent-depth --eligible-only --include-corequisites --json --max-nodes --prerequisite-depth --semester --year -j -s -y <1>
+ntu stars rooms |
+ntu stars rooms available | !--day !--from !--semester !--until !--year --buffer-minutes --day --exclude-venue --filters --from --json --limit --offset --refresh --room-type --semester --until --venue-contains --venue-prefix --week --year -j -l -r -s -y
+ntu stars rooms schedule | !--semester !--year !<1> --day --end-time --json --limit --offset --refresh --semester --start-time --week --year -j -l -r -s -y <1>
+ntu update | --no-upgrade --profile
+personal tool careeraxis_auth_status |
+personal tool careeraxis_get_opportunity | !url refresh refresh:boolean url url:string
+personal tool careeraxis_get_record | !url refresh refresh:boolean url url:string
+personal tool careeraxis_search_appointment_topics | limit limit:integer page page:integer query query:string refresh refresh:boolean
+personal tool careeraxis_search_events | limit limit:integer page page:integer query query:string refresh refresh:boolean
+personal tool careeraxis_search_internship_jobs | limit limit:integer page page:integer query query:string refresh refresh:boolean
+personal tool careeraxis_search_opportunities | limit limit:integer page page:integer query query:string refresh refresh:boolean
+personal tool careeraxis_search_organisations | current_opportunities_only current_opportunities_only:boolean limit limit:integer name name:string page page:integer refresh refresh:boolean
+personal tool careeraxis_search_resources | limit limit:integer page page:integer query query:string refresh refresh:boolean
+personal tool drntu_browse | community_id community_id:null community_id:string kind kind:string kind=collections kind=communities page page:integer page_size page_size:integer refresh refresh:boolean
+personal tool drntu_get_dataset | !persistent_id limit limit:integer offset offset:integer persistent_id persistent_id:string refresh refresh:boolean version version:null version:string
+personal tool drntu_get_facets | entity_type entity_type:string entity_type=Person entity_type=Publication entity_type=all facet facet:null facet:string filters filters:array filters:null page page:integer page_size page_size:integer query query:string refresh refresh:boolean scope_id scope_id:null scope_id:string
+personal tool drntu_get_item | !item_id item_id item_id:string refresh refresh:boolean
+personal tool drntu_list_bundles | !item_id item_id item_id:string page page:integer page_size page_size:integer refresh refresh:boolean
+personal tool drntu_list_files | !bundle_id bundle_id bundle_id:string page page:integer page_size page_size:integer refresh refresh:boolean
+personal tool drntu_oai_get_record | !identifier identifier identifier:string metadata_prefix metadata_prefix:string refresh refresh:boolean
+personal tool drntu_oai_identify | refresh refresh:boolean
+personal tool drntu_oai_list_metadata_formats | identifier identifier:null identifier:string refresh refresh:boolean
+personal tool drntu_oai_list_records | from_date from_date:null from_date:string headers_only headers_only:boolean limit limit:integer metadata_prefix metadata_prefix:null metadata_prefix:string offset offset:integer refresh refresh:boolean resumption_token resumption_token:null resumption_token:string set_spec set_spec:null set_spec:string until_date until_date:null until_date:string
+personal tool drntu_oai_list_sets | limit limit:integer offset offset:integer refresh refresh:boolean resumption_token resumption_token:null resumption_token:string
+personal tool drntu_search | !query entity_type entity_type:string entity_type=Person entity_type=Publication entity_type=all filters filters:array filters:null page page:integer page_size page_size:integer query query:string refresh refresh:boolean scope_id scope_id:null scope_id:string
+personal tool faculty_list_interests | limit limit:integer offset offset:integer query query:string refresh refresh:boolean
+personal tool faculty_search | interest_id interest_id:null interest_id:string page page:integer query query:string refresh refresh:boolean
+personal tool inplace_download_file | !destination !file_id destination destination:string file_id file_id:string
+personal tool inplace_get_opportunity | !opportunity_id opportunity_id opportunity_id:string
+personal tool inplace_get_overview |
+personal tool inplace_get_requirements |
+personal tool inplace_list_calendar | end_date end_date:null end_date:string start_date start_date:null start_date:string
+personal tool inplace_list_documents | archived archived:boolean
+personal tool inplace_list_filters |
+personal tool inplace_list_opportunities | applications applications:null applications:string applications=closed applications=not_yet_open applications=open include_past_applications include_past_applications:boolean limit limit:integer new_only new_only:boolean offset offset:integer query query:null query:string shortlisted_only shortlisted_only:boolean starts_after starts_after:null starts_after:string starts_before starts_before:null starts_before:string tag_ids tag_ids:array tag_ids:null type_id type_id:null type_id:string
+personal tool inplace_list_placements | status status:string status=all status=completed status=current status=to_be_finalised status=upcoming
+personal tool inplace_read_file | !file_id file_id file_id:string max_chars max_chars:integer max_pages max_pages:integer
+personal tool inplace_shortlist_opportunity | !opportunity_id opportunity_id opportunity_id:string shortlisted shortlisted:boolean
+personal tool intranet_download_file | !destination !url destination destination:string url url:string
+personal tool intranet_get_navigation |
+personal tool intranet_list_documents | folder folder:null folder:string limit limit:integer
+personal tool intranet_list_eservices | category category:null category:string limit limit:integer office office:null office:string offset offset:integer query query:null query:string school school:null school:string
+personal tool intranet_list_events | end_date end_date:null end_date:string limit limit:integer site site:null site:string start_date start_date:null start_date:string
+personal tool intranet_list_filters |
+personal tool intranet_list_pages | cursor cursor:null cursor:string limit limit:integer site site:null site:string title_contains title_contains:null title_contains:string
+personal tool intranet_list_sites | query query:null query:string
+personal tool intranet_read_document | !url max_chars max_chars:integer max_pages max_pages:integer url url:string
+personal tool intranet_read_page | !url max_chars max_chars:integer url url:string
+personal tool intranet_search | !query file_type file_type:null file_type:string kind kind:null kind:string kind=document kind=event kind=page kind=site limit limit:integer modified_after modified_after:null modified_after:string modified_before modified_before:null modified_before:string query query:string site site:null site:string start start:integer
+personal tool library_download_exam_paper | !destination !paper_id destination destination:string paper_id paper_id:integer
+personal tool library_get_availability | !record_id context context:string context=L context=PC record_id record_id:string refresh refresh:boolean
+personal tool library_get_facility_schedule | !date date date:string group_id group_id:integer group_id:null location_id location_id:integer location_id:null refresh refresh:boolean space_id space_id:integer space_id:null
+personal tool library_get_map_availability | !date !map_slug !time date date:string map_slug map_slug:string refresh refresh:boolean time time:string
+personal tool library_get_record | !record_id context context:string context=L context=PC record_id record_id:string refresh refresh:boolean
+personal tool library_list_facilities | refresh refresh:boolean
+personal tool library_read_exam_paper | !paper_id max_chars max_chars:integer max_pages max_pages:integer paper_id paper_id:integer
+personal tool library_search | !query field field:string field=any field=creator field=isbn field=issn field=sub field=title limit limit:integer match match:string match=contains match=exact offset offset:integer query query:string refresh refresh:boolean resource_type resource_type:null resource_type:string
+personal tool library_search_exam_papers | !course_code academic_year academic_year:integer academic_year:null course_code course_code:string level level:null level:string level=graduate level=undergraduate limit limit:integer offset offset:integer semester semester:null semester=1 semester=2 semester=S
+personal tool mazemap_get_directions | !from_poi_id !to_poi_id constraint constraint:string constraint=NO_CONSTRAINT constraint=PREFER_ACCESSIBLE constraint=REQUIRE_ACCESSIBLE from_poi_id from_poi_id:integer refresh refresh:boolean to_poi_id to_poi_id:integer
+personal tool mazemap_get_place | !poi_id poi_id poi_id:integer refresh refresh:boolean
+personal tool mazemap_list_buildings | campus_id campus_id:integer query query:null query:string refresh refresh:boolean
+personal tool mazemap_list_campuses | refresh refresh:boolean
+personal tool mazemap_search_places | !query campus_id campus_id:integer campus_id:null limit limit:integer offset offset:integer query query:string refresh refresh:boolean
+personal tool microsoft_auth_logout |
+personal tool microsoft_auth_start | remember remember:boolean
+personal tool microsoft_auth_status |
+personal tool news_get_article | !url max_chars max_chars:integer offset offset:integer refresh refresh:boolean url url:string
+personal tool news_list_categories | refresh refresh:boolean
+personal tool news_search | category_id category_id:null category_id:string page page:integer query query:string refresh refresh:boolean sort sort:string sort=latest sort=oldest
+personal tool ntulearn_auth_status |
+personal tool ntulearn_download_course | !course_id !destination course_id course_id:string destination destination:string max_depth max_depth:integer max_files max_files:integer max_nodes max_nodes:integer max_requests max_requests:integer max_total_mb max_total_mb:integer refresh refresh:boolean
+personal tool ntulearn_download_file | !attachment_id !content_id !course_id !destination attachment_id attachment_id:string content_id content_id:string course_id course_id:string destination destination:string max_bytes max_bytes:integer max_bytes:null
+personal tool ntulearn_download_video | !content_id !course_id !destination content_id content_id:string course_id course_id:string destination destination:string max_mb max_mb:integer
+personal tool ntulearn_get_announcements | !course_id course_id course_id:string limit limit:integer offset offset:integer refresh refresh:boolean
+personal tool ntulearn_get_calendar | course_id course_id:null course_id:string limit limit:integer offset offset:integer refresh refresh:boolean since since:null since:string until until:null until:string
+personal tool ntulearn_get_content_attachments | !content_id !course_id content_id content_id:string course_id course_id:string limit limit:integer offset offset:integer refresh refresh:boolean
+personal tool ntulearn_get_content_tree | !course_id course_id course_id:string max_depth max_depth:integer max_nodes max_nodes:integer max_requests max_requests:integer refresh refresh:boolean
+personal tool ntulearn_get_course_contents | !course_id course_id course_id:string limit limit:integer offset offset:integer parent_id parent_id:null parent_id:string refresh refresh:boolean
+personal tool ntulearn_get_gradebook | !course_id course_id course_id:string grades_offset grades_offset:integer limit limit:integer offset offset:integer refresh refresh:boolean
+personal tool ntulearn_get_group_members | !course_id !group_id course_id course_id:string group_id group_id:string limit limit:integer offset offset:integer refresh refresh:boolean
+personal tool ntulearn_get_upcoming | course_ids course_ids:array course_ids:null item_type item_type:null item_type:string max_requests max_requests:integer refresh refresh:boolean since since:null since:string until until:null until:string
+personal tool ntulearn_list_course_groups | !course_id course_id course_id:string limit limit:integer offset offset:integer refresh refresh:boolean
+personal tool ntulearn_list_course_users | !course_id course_id course_id:string limit limit:integer offset offset:integer refresh refresh:boolean
+personal tool ntulearn_list_courses | limit limit:integer offset offset:integer refresh refresh:boolean
+personal tool ntulearn_list_messages | course_id course_id:null course_id:string folder folder:string folder=inbox folder=sent limit limit:integer max_requests max_requests:integer offset offset:integer refresh refresh:boolean since since:null since:string unread_only unread_only:boolean
+personal tool ntulearn_read_file_content | !attachment_id !content_id !course_id attachment_id attachment_id:string content_id content_id:string course_id course_id:string max_chars max_chars:integer max_pages max_pages:integer
+personal tool ntulearn_read_message | !message_id conversation_id conversation_id:null conversation_id:string course_id course_id:null course_id:string max_requests max_requests:integer message_id message_id:string refresh refresh:boolean
+personal tool ntulearn_search_all_courses | !query course_ids course_ids:array course_ids:null max_depth max_depth:integer max_nodes max_nodes:integer max_requests max_requests:integer max_results max_results:integer query query:string refresh refresh:boolean
+personal tool ntulearn_search_course_content | !course_id !query course_id course_id:string max_depth max_depth:integer max_nodes max_nodes:integer max_requests max_requests:integer max_results max_results:integer query query:string refresh refresh:boolean
+personal tool ntulearn_whats_new | course_ids course_ids:array course_ids:null max_items max_items:integer max_requests max_requests:integer refresh refresh:boolean since since:null since:string until until:null until:string
+personal tool omnibus_get_arrivals | route_filter route_filter:null route_filter:string route_filter=179 route_filter=179A route_filter=179B route_filter=199 route_filter=Blue route_filter=Brown route_filter=Green route_filter=Grey route_filter=Red source source:string source=all source=lta source=shuttle stop_query stop_query:string
+personal tool omnibus_get_live_buses | route_code route_code:string route_code=Blue route_code=Brown route_code=Green route_code=Grey route_code=Red
+personal tool omnibus_get_service_status | route_code route_code:string route_code=Blue route_code=Brown route_code=Green route_code=Grey route_code=Red
+personal tool omnibus_list_routes |
+personal tool omnibus_list_stops | limit limit:integer offset offset:integer query query:string route_code route_code:null route_code:string route_code=179 route_code=179A route_code=179B route_code=199 route_code=Blue route_code=Brown route_code=Green route_code=Grey route_code=Red
+personal tool onestop_auth_status |
+personal tool onestop_book_appointment | !draft_id !slot_id draft_id draft_id:string slot_id slot_id:string
+personal tool onestop_delete_attachment | !attachment_id !target attachment_id attachment_id:string target
+personal tool onestop_discard_request_draft | !draft_id draft_id draft_id:string
+personal tool onestop_download_attachment | !attachment_id !destination !target attachment_id attachment_id:string destination destination:string target
+personal tool onestop_get_appointment_slots | !date !draft_id date date:string draft_id draft_id:string
+personal tool onestop_get_catalog_item | !item_id item_id item_id:string refresh refresh:boolean
+personal tool onestop_get_dashboard |
+personal tool onestop_get_knowledge_article | !article_id article_id article_id:string max_chars max_chars:integer offset offset:integer refresh refresh:boolean
+personal tool onestop_get_my_request | !request_id refresh refresh:boolean request_id request_id:string
+personal tool onestop_get_payment_service | !service_id service_id service_id:string
+personal tool onestop_get_request_activity | !request_id record_id record_id:null record_id:string request_id request_id:string
+personal tool onestop_get_request_draft | !draft_id draft_id draft_id:string
+personal tool onestop_list_attachments | !target target
+personal tool onestop_list_catalog_categories | refresh refresh:boolean
+personal tool onestop_list_catalog_items | category_id category_id:null category_id:string limit limit:integer offset offset:integer query query:string refresh refresh:boolean
+personal tool onestop_list_my_requests | kind kind:string kind=all kind=case kind=request limit limit:integer offset offset:integer refresh refresh:boolean status status:string status=all status=closed status=open
+personal tool onestop_list_payment_services | limit limit:integer offset offset:integer query query:string
+personal tool onestop_prepare_payment | !service_id service_id service_id:string
+personal tool onestop_prepare_request | !item_id item_id item_id:string values values:null values:object
+personal tool onestop_reply_to_request | !request_id !text record_id record_id:null record_id:string request_id request_id:string text text:string
+personal tool onestop_search_form_references | !draft_id !field_name !query draft_id draft_id:string field_name field_name:string limit limit:integer query query:string
+personal tool onestop_search_knowledge | !query limit limit:integer offset offset:integer query query:string refresh refresh:boolean
+personal tool onestop_submit_request | !draft_id draft_id draft_id:string
+personal tool onestop_take_request_action | !action !request_id action action:string action=accept_solution action=close action=reject_solution action=reopen record_id record_id:null record_id:string request_id request_id:string
+personal tool onestop_update_request_draft | !draft_id !values draft_id draft_id:string values values:object
+personal tool onestop_upload_attachment | !file_path !target file_path file_path:string target
+personal tool outlook_archive_message | !message_id message_id message_id:string
+personal tool outlook_calendar_view |
+personal tool outlook_create_calendar_event | !event event event:object
+personal tool outlook_create_contact | !contact contact contact:object
+personal tool outlook_create_draft | !body !subject !to body body:string subject subject:string to to:array
+personal tool outlook_create_task | !title list_name list_name:null list_name:string title title:string
+personal tool outlook_delete_calendar_event | !target target target:object
+personal tool outlook_delete_contact | !target target target:string
+personal tool outlook_delete_message | !message_id message_id message_id:string
+personal tool outlook_delete_task | !title list_name list_name:null list_name:string title title:string
+personal tool outlook_download_attachment | !attachment_name !destination !message_id attachment_name attachment_name:string destination destination:string item_id item_id:null item_id:string message_id message_id:string message_offset message_offset:integer message_offset:null
+personal tool outlook_forward_message | !message_id !to body body:string message_id message_id:string to to:array
+personal tool outlook_list_contacts |
+personal tool outlook_list_folders |
+personal tool outlook_list_inbox | cursor cursor:null cursor:string filter filter:string filter=all filter=flagged filter=has_files filter=mentions_me filter=to_me filter=unread limit limit:integer pinned pinned:string pinned=exclude pinned=include pinned=only view view:string view=focused view=other
+personal tool outlook_list_messages | !folder cursor cursor:null cursor:string filter filter:string filter=all filter=flagged filter=has_files filter=mentions_me filter=to_me filter=unread folder folder:string limit limit:integer pinned pinned:string pinned=exclude pinned=include pinned=only
+personal tool outlook_list_tasks | list_name list_name:null list_name:string
+personal tool outlook_mark_as_read | !message_id message_id message_id:string
+personal tool outlook_mark_as_unread | !message_id message_id message_id:string
+personal tool outlook_move_message | !folder !message_id folder folder:string message_id message_id:string
+personal tool outlook_pin_message | !message_id message_id message_id:string
+personal tool outlook_read_calendar_event | !target target target:object
+personal tool outlook_read_message | !message_id body_limit body_limit:integer body_offset body_offset:integer mark_read mark_read:boolean message_id message_id:string message_limit message_limit:integer message_offset message_offset:integer
+personal tool outlook_read_messages | !message_ids body_limit body_limit:integer message_ids message_ids:array message_limit message_limit:integer
+personal tool outlook_rename_task | !new_title !title list_name list_name:null list_name:string new_title new_title:string title title:string
+personal tool outlook_reply_message | !body !message_id body body:string message_id message_id:string reply_all reply_all:boolean
+personal tool outlook_search_messages | !query cursor cursor:null cursor:string folder folder:null folder:string limit limit:integer query query:string
+personal tool outlook_send_message | !body !subject !to body body:string subject subject:string to to:array
+personal tool outlook_set_task_completion | !completed !title completed completed:boolean list_name list_name:null list_name:string title title:string
+personal tool outlook_unpin_message | !message_id message_id message_id:string
+personal tool outlook_update_calendar_event | !event !target event event:object target target:object
+personal tool outlook_update_contact | !contact !target contact contact:object target target:string
+personal tool outlook_workspace | area area:null area:string area=calendar area=mail area=people area=settings area=tasks controls_limit controls_limit:integer controls_offset controls_offset:integer
+personal tool outlook_workspace_action | !action action action:object
+personal tool service_list_filters | refresh refresh:boolean
+personal tool service_search | category_id category_id:null category_id:string limit limit:integer location_contains location_contains:string offset offset:integer query query:string refresh refresh:boolean type_id type_id:null type_id:string
+personal tool stars_auth_status |
+personal tool stars_compare_indexes | !academic_year !course_code !indexes !semester academic_year academic_year:integer against_sessions against_sessions:array against_sessions:null course_code course_code:string indexes indexes:array semester semester=1 semester=2 semester=S
+personal tool stars_find_available_rooms | !academic_year !semester !window academic_year academic_year:integer filters filters:null filters:object limit limit:integer offset offset:integer refresh refresh:boolean semester semester=1 semester=2 semester=S window window:object
+personal tool stars_find_matching_indexes | !academic_year !course_code !semester academic_year academic_year:integer against_sessions against_sessions:array against_sessions:null constraints constraints:null constraints:object course_code course_code:string semester semester=1 semester=2 semester=S
+personal tool stars_get_course_indexes | !academic_year !course_code !semester academic_year academic_year:integer course_code course_code:string limit limit:integer offset offset:integer semester semester=1 semester=2 semester=S
+personal tool stars_get_course_metadata | !academic_year !course_code !semester academic_year academic_year:integer course_code course_code:string semester semester=1 semester=2 semester=S
+personal tool stars_get_degree_audit |
+personal tool stars_get_graduate_course_schedule | !course_code course_code course_code:string
+personal tool stars_get_index | !academic_year !course_code !index !semester academic_year academic_year:integer course_code course_code:string index index:string semester semester=1 semester=2 semester=S
+personal tool stars_get_prerequisite_tree | !academic_year !course_code !semester academic_year academic_year:integer completed_courses completed_courses:array completed_courses:null course_code course_code:string dependent_depth dependent_depth:integer include_corequisites include_corequisites:boolean max_nodes max_nodes:integer only_eligible only_eligible:boolean prerequisite_depth prerequisite_depth:integer semester semester=1 semester=2 semester=S
+personal tool stars_get_room_schedule | !academic_year !semester !venue academic_year academic_year:integer day day:null day:string day=FRI day=MON day=SAT day=SUN day=THU day=TUE day=WED end_time end_time:null end_time:string limit limit:integer offset offset:integer refresh refresh:boolean semester semester=1 semester=2 semester=S start_time start_time:null start_time:string teaching_weeks teaching_weeks:array teaching_weeks:null venue venue:string
+personal tool stars_get_stars_planner | refresh refresh:boolean
+personal tool stars_get_undergraduate_exam_schedule | !course_code academic_year academic_year:integer academic_year:null course_code course_code:string semester semester:integer semester:null semester=1 semester=2
+personal tool stars_save_stars_plan | !academic_year !courses !plan_number !semester academic_year academic_year:integer courses courses:array plan_number plan_number:integer plan_number=1 plan_number=2 plan_number=3 semester semester:integer semester=1 semester=2
+personal tool stars_search_courses | !academic_year !query !semester academic_year academic_year:integer limit limit:integer offset offset:integer query query:string semester semester=1 semester=2 semester=S study_mode study_mode:string study_mode=full_time study_mode=part_time
+public tool drntu_browse | community_id community_id:null community_id:string kind kind:string kind=collections kind=communities page page:integer page_size page_size:integer refresh refresh:boolean
+public tool drntu_get_dataset | !persistent_id limit limit:integer offset offset:integer persistent_id persistent_id:string refresh refresh:boolean version version:null version:string
+public tool drntu_get_facets | entity_type entity_type:string entity_type=Person entity_type=Publication entity_type=all facet facet:null facet:string filters filters:array filters:null page page:integer page_size page_size:integer query query:string refresh refresh:boolean scope_id scope_id:null scope_id:string
+public tool drntu_get_item | !item_id item_id item_id:string refresh refresh:boolean
+public tool drntu_list_bundles | !item_id item_id item_id:string page page:integer page_size page_size:integer refresh refresh:boolean
+public tool drntu_list_files | !bundle_id bundle_id bundle_id:string page page:integer page_size page_size:integer refresh refresh:boolean
+public tool drntu_oai_get_record | !identifier identifier identifier:string metadata_prefix metadata_prefix:string refresh refresh:boolean
+public tool drntu_oai_identify | refresh refresh:boolean
+public tool drntu_oai_list_metadata_formats | identifier identifier:null identifier:string refresh refresh:boolean
+public tool drntu_oai_list_records | from_date from_date:null from_date:string headers_only headers_only:boolean limit limit:integer metadata_prefix metadata_prefix:null metadata_prefix:string offset offset:integer refresh refresh:boolean resumption_token resumption_token:null resumption_token:string set_spec set_spec:null set_spec:string until_date until_date:null until_date:string
+public tool drntu_oai_list_sets | limit limit:integer offset offset:integer refresh refresh:boolean resumption_token resumption_token:null resumption_token:string
+public tool drntu_search | !query entity_type entity_type:string entity_type=Person entity_type=Publication entity_type=all filters filters:array filters:null page page:integer page_size page_size:integer query query:string refresh refresh:boolean scope_id scope_id:null scope_id:string
+public tool faculty_list_interests | limit limit:integer offset offset:integer query query:string refresh refresh:boolean
+public tool faculty_search | interest_id interest_id:null interest_id:string page page:integer query query:string refresh refresh:boolean
+public tool library_get_availability | !record_id context context:string context=L context=PC record_id record_id:string refresh refresh:boolean
+public tool library_get_map_availability | !date !map_slug !time date date:string map_slug map_slug:string refresh refresh:boolean time time:string
+public tool library_get_record | !record_id context context:string context=L context=PC record_id record_id:string refresh refresh:boolean
+public tool library_list_facilities | refresh refresh:boolean
+public tool library_search | !query field field:string field=any field=creator field=isbn field=issn field=sub field=title limit limit:integer match match:string match=contains match=exact offset offset:integer query query:string refresh refresh:boolean resource_type resource_type:null resource_type:string
+public tool mazemap_get_directions | !from_poi_id !to_poi_id constraint constraint:string constraint=NO_CONSTRAINT constraint=PREFER_ACCESSIBLE constraint=REQUIRE_ACCESSIBLE from_poi_id from_poi_id:integer refresh refresh:boolean to_poi_id to_poi_id:integer
+public tool mazemap_get_place | !poi_id poi_id poi_id:integer refresh refresh:boolean
+public tool mazemap_list_buildings | campus_id campus_id:integer query query:null query:string refresh refresh:boolean
+public tool mazemap_list_campuses | refresh refresh:boolean
+public tool mazemap_search_places | !query campus_id campus_id:integer campus_id:null limit limit:integer offset offset:integer query query:string refresh refresh:boolean
+public tool news_get_article | !url max_chars max_chars:integer offset offset:integer refresh refresh:boolean url url:string
+public tool news_list_categories | refresh refresh:boolean
+public tool news_search | category_id category_id:null category_id:string page page:integer query query:string refresh refresh:boolean sort sort:string sort=latest sort=oldest
+public tool omnibus_get_arrivals | route_filter route_filter:null route_filter:string route_filter=179 route_filter=179A route_filter=179B route_filter=199 route_filter=Blue route_filter=Brown route_filter=Green route_filter=Grey route_filter=Red source source:string source=all source=lta source=shuttle stop_query stop_query:string
+public tool omnibus_get_live_buses | route_code route_code:string route_code=Blue route_code=Brown route_code=Green route_code=Grey route_code=Red
+public tool omnibus_get_service_status | route_code route_code:string route_code=Blue route_code=Brown route_code=Green route_code=Grey route_code=Red
+public tool omnibus_list_routes |
+public tool omnibus_list_stops | limit limit:integer offset offset:integer query query:string route_code route_code:null route_code:string route_code=179 route_code=179A route_code=179B route_code=199 route_code=Blue route_code=Brown route_code=Green route_code=Grey route_code=Red
+public tool service_list_filters | refresh refresh:boolean
+public tool service_search | category_id category_id:null category_id:string limit limit:integer location_contains location_contains:string offset offset:integer query query:string refresh refresh:boolean type_id type_id:null type_id:string
+public tool stars_compare_indexes | !academic_year !course_code !indexes !semester academic_year academic_year:integer against_sessions against_sessions:array against_sessions:null course_code course_code:string indexes indexes:array semester semester=1 semester=2 semester=S
+public tool stars_find_available_rooms | !academic_year !semester !window academic_year academic_year:integer filters filters:null filters:object limit limit:integer offset offset:integer refresh refresh:boolean semester semester=1 semester=2 semester=S window window:object
+public tool stars_find_matching_indexes | !academic_year !course_code !semester academic_year academic_year:integer against_sessions against_sessions:array against_sessions:null constraints constraints:null constraints:object course_code course_code:string semester semester=1 semester=2 semester=S
+public tool stars_get_course_indexes | !academic_year !course_code !semester academic_year academic_year:integer course_code course_code:string limit limit:integer offset offset:integer semester semester=1 semester=2 semester=S
+public tool stars_get_course_metadata | !academic_year !course_code !semester academic_year academic_year:integer course_code course_code:string semester semester=1 semester=2 semester=S
+public tool stars_get_graduate_course_schedule | !course_code course_code course_code:string
+public tool stars_get_index | !academic_year !course_code !index !semester academic_year academic_year:integer course_code course_code:string index index:string semester semester=1 semester=2 semester=S
+public tool stars_get_prerequisite_tree | !academic_year !course_code !semester academic_year academic_year:integer completed_courses completed_courses:array completed_courses:null course_code course_code:string dependent_depth dependent_depth:integer include_corequisites include_corequisites:boolean max_nodes max_nodes:integer only_eligible only_eligible:boolean prerequisite_depth prerequisite_depth:integer semester semester=1 semester=2 semester=S
+public tool stars_get_room_schedule | !academic_year !semester !venue academic_year academic_year:integer day day:null day:string day=FRI day=MON day=SAT day=SUN day=THU day=TUE day=WED end_time end_time:null end_time:string limit limit:integer offset offset:integer refresh refresh:boolean semester semester=1 semester=2 semester=S start_time start_time:null start_time:string teaching_weeks teaching_weeks:array teaching_weeks:null venue venue:string
+public tool stars_get_undergraduate_exam_schedule | !course_code academic_year academic_year:integer academic_year:null course_code course_code:string semester semester:integer semester:null semester=1 semester=2
+public tool stars_search_courses | !academic_year !query !semester academic_year academic_year:integer limit limit:integer offset offset:integer query query:string semester semester=1 semester=2 semester=S study_mode study_mode:string study_mode=full_time study_mode=part_time
+saved credentials | all-abt-ntu-mcp/ntu-account
+saved settings | all-abt-ntu/tools.json version=1
+setting browser.browsers_path | PLAYWRIGHT_BROWSERS_PATH str
+setting browser.idle_seconds | NTU_BROWSER_IDLE_SECONDS int max=86400 min=60
+setting careeraxis.cache_ttl_seconds | CAREERAXIS_CACHE_TTL_SECONDS int max=3600 min=0
+setting careeraxis.headless | CAREERAXIS_HEADLESS bool
+setting downloads.dir | NTU_DOWNLOAD_DIR str
+setting ntulearn.browser_cookies | NTULEARN_BROWSER_COOKIES bool
+setting ntulearn.cache_ttl_seconds | NTULEARN_CACHE_TTL_SECONDS int max=86400 min=0
+setting ntulearn.headless | NTULEARN_HEADLESS bool
+setting ntulearn.request_concurrency | NTULEARN_REQUEST_CONCURRENCY int max=8 min=1
+setting ntulearn.request_interval_seconds | NTULEARN_REQUEST_INTERVAL_SECONDS float max=5 min=0
+setting ntulearn.timeout_seconds | NTULEARN_TIMEOUT_SECONDS float max=120 min=1
+setting onestop.upload_dir | NTU_ONESTOP_UPLOAD_DIR str
+setting outlook.upload_dir | NTU_OUTLOOK_UPLOAD_DIR str
+setting public_http.concurrency | NTU_PUBLIC_HTTP_CONCURRENCY int max=8 min=1
+setting public_http.interval_seconds | NTU_PUBLIC_HTTP_INTERVAL_SECONDS float max=10 min=0
+setting public_http.max_retry_delay_seconds | NTU_PUBLIC_HTTP_MAX_RETRY_DELAY_SECONDS float max=30 min=0
+setting public_http.timeout_seconds | NTU_PUBLIC_HTTP_TIMEOUT_SECONDS float max=120 min=1
+setting stars.cache_ttl_seconds | NTU_CACHE_TTL_SECONDS int min=0
+setting stars.personal_cache_ttl_seconds | NTU_PERSONAL_CACHE_TTL_SECONDS int max=86400 min=0

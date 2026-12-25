@@ -62,7 +62,7 @@ ntu config unset ntulearn.headless
 
 #### Arguments and options
 
-- `NAME`: **Required.** The dotted setting name to remove.
+- `NAME`: **Required.** The dotted setting name to remove. It can be invalid or unknown to your version.
 - `--help`, `-h`: Show help.
 
 #### Notes

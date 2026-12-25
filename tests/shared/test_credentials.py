@@ -74,6 +74,13 @@ class KeyringTests(unittest.TestCase):
             self.assertNotIn("test-secret", json.dumps(credential_status()))
         delete_credentials()  # Corrupt entries can still be removed.
 
+    def test_a_field_added_by_another_version_does_not_block_sign_in(self):
+        save_credentials("student001", "test-secret")
+        record = json.loads(self.backend.get_password(SERVICE, ACCOUNT))
+        record["added_later"] = True
+        self.backend.set_password(SERVICE, ACCOUNT, json.dumps(record))
+        self.assertEqual(read_credentials().password, "test-secret")
+
     def test_locked_keyring_and_unconfirmed_changes_fail_without_secret_details(self):
         with patch.object(
             self.backend,

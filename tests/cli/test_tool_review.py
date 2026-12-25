@@ -25,7 +25,7 @@ def tool(name, *, read_only=True, description="Fixture tool. More detail."):
 # "canvas" stands for a service that a later release adds.
 CATALOGUE = [
     tool("news_search"),
-    tool("outlook_search_mail"),
+    tool("outlook_search_messages"),
     tool("canvas_list_courses", description="List Canvas courses. More detail."),
     tool("canvas_submit", read_only=False),
 ]
@@ -82,17 +82,30 @@ class ToolReviewTests(unittest.TestCase):
         # The public profile has no account access and is not gated.
         self.assertEqual(effective_disabled(config, "public", CATALOGUE), set())
 
+    def test_a_later_tool_of_an_original_family_is_off_without_a_recorded_review(self):
+        catalogue = [*CATALOGUE, tool("outlook_empty_mailbox", read_only=False)]
+        with patch(
+            "all_abt_ntu.cli.tools.commands.registered_tools", return_value=catalogue
+        ):
+            # This saves a choice, but not which tools were reviewed.
+            self.call("mcp", "tools", "disable", "news_search")
+        config = load_config()
+        self.assertNotIn("known", config["tools"])
+        disabled = effective_disabled(config, "personal", catalogue)
+        self.assertIn("outlook_empty_mailbox", disabled)
+        self.assertNotIn("outlook_search_messages", disabled)
+
     def test_after_a_review_any_tool_outside_it_is_off_unless_enabled_by_name(self):
         config = load_config()
         config["tools"]["known"] = ["news_search"]
         self.assertEqual(
             effective_disabled(config, "personal", CATALOGUE),
-            {"outlook_search_mail", "canvas_list_courses", "canvas_submit"},
+            {"outlook_search_messages", "canvas_list_courses", "canvas_submit"},
         )
         config["tools"]["enabled"] = ["canvas_submit"]
         self.assertEqual(
             effective_disabled(config, "personal", CATALOGUE),
-            {"outlook_search_mail", "canvas_list_courses"},
+            {"outlook_search_messages", "canvas_list_courses"},
         )
 
     def test_server_start_removes_unreviewed_tools_and_says_how_to_review(self):
@@ -108,10 +121,30 @@ class ToolReviewTests(unittest.TestCase):
         self.assertIn("2 new tool(s)", errors.getvalue())
         self.assertIn("ntu update", errors.getvalue())
 
+    def test_a_profile_that_is_not_the_saved_one_is_named_in_the_command_to_run(self):
+        from all_abt_ntu.cli.mcp import run_server
+
+        config = load_config()
+        config["profile"] = "public"
+        save_config(config)
+        errors = StringIO()
+        with patch("all_abt_ntu.server.main") as run, redirect_stderr(errors):
+            run_server("personal")
+            run.call_args.kwargs["select_disabled_tools"](CATALOGUE)
+        self.assertIn("Run `ntu update --profile personal`.", errors.getvalue())
+        self.assertIn(
+            "Run `ntu update --profile personal`.",
+            self.call("mcp", "--profile", "personal", "tools", "list"),
+        )
+        output = self.call(
+            "update", "--no-upgrade", "--profile", "personal", terminal=False
+        )
+        self.assertIn("`ntu mcp --profile personal tools enable <name>`", output)
+
     def test_list_marks_tools_waiting_for_review(self):
         listing = self.call("mcp", "tools", "list", "--all")
         self.assertIn("[ ] canvas_submit (new)", listing)
-        self.assertIn("[x] outlook_search_mail\n", listing)
+        self.assertIn("[x] outlook_search_messages\n", listing)
         self.assertIn("2 new tool(s)", listing)
         self.assertIn(
             "[ ] canvas (canvas; 0/2 tools; 2 new)", self.call("mcp", "tools", "list")
@@ -188,7 +221,7 @@ class ToolReviewTests(unittest.TestCase):
         output, _ = self.review(["canvas"])
         self.assertIn("Enabled 2 of 2 new tool(s)", output)
         config = load_config()
-        self.assertIn("canvas", config["tools"]["families"]["enabled"])
+        self.assertNotIn("canvas", config["tools"]["families"]["disabled"])
         self.assertEqual(effective_disabled(config, "personal", CATALOGUE), set())
 
     def test_a_new_tool_in_a_family_already_on_starts_off(self):
